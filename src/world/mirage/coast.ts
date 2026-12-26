@@ -15,7 +15,7 @@ import { buildFlora } from './flora.ts';
 import { glslVector } from './glsl.ts';
 import { withFlowerBanks } from './flower-banks.ts';
 import { clearHill } from './clearings.ts';
-import { LAND, layeredNoise, VERGE, vergeHeight } from './ground-plan.ts';
+import { LAND, layeredNoise, SEAWARD, VERGE, vergeHeight } from './ground-plan.ts';
 import { buildLand, GROUND_PARS, groundLaid, horizonOf } from './land.ts';
 import { mouthBanks, mouthSlopes, withMouthDress } from './mouth-slope.ts';
 import { muralTexture, MURALS } from './murals.ts';
@@ -26,6 +26,7 @@ import { withEdgePlants } from './roadside-plants.ts';
 import { withSlopePlants } from './slope-plants.ts';
 import { buildRocks } from './rocks.ts';
 import { buildScree } from './scree.ts';
+import { SHOULDER, shoulderStrips } from './shoulder.ts';
 import { buildPoles } from './poles.ts';
 import { buildTown } from './town.ts';
 import { buildTownLife } from './town-life.ts';
@@ -42,7 +43,10 @@ export const COAST = {
   weathered: [0.67, 0.76, 0.89],
   stone: [1.42, 1.2, 0.94],
   wall: { lateral: 12.98, lean: 0.05, thick: 0.62, coping: [0.12, 0.13], step: 1.5, rises: [-0.4, 0.2, 0.5, 1, 1.75, 2.7, 3.6] },
-  verge: { ...VERGE, step: 1.2, points: 9, ragged: 0.8 },
+  verge: {
+    ...VERGE, step: 1.2, points: 9, ragged: 0.8,
+    gravel: { mask: [0, 0.96, 0.02], ground: [0, 0.62, 0.26], until: [0.5, 2.6], pale: 0.62, tint: [1.16, 1.02, 0.84] }, lip: { wide: 0.07, dark: 0.42, least: 0.001 },
+  },
 } as const;
 
 export const BANK = {
@@ -107,8 +111,7 @@ export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageA
 
 export function* assembleCoast(track: Track, shared: MirageUniforms, assets: MirageAssets): Generator<void, CoastView> {
   const group = new THREE.Group(), unshaded: THREE.Object3D[] = [];
-  const add = (mesh: THREE.Mesh, key: string, shadow = true): THREE.Mesh => {
-    takesLight(mesh, { key });
+  const show = (mesh: THREE.Mesh, shadow: boolean): THREE.Mesh => {
     mesh.castShadow = shadow;
     mesh.receiveShadow = true;
     mesh.layers.set(UNREFLECTED_LAYER);
@@ -117,6 +120,7 @@ export function* assembleCoast(track: Track, shared: MirageUniforms, assets: Mir
     unshaded.push(mesh);
     return mesh;
   };
+  const add = (mesh: THREE.Mesh, key: string, shadow = true): THREE.Mesh => show(takesLight(mesh, { key }), shadow);
   const slopes = mouthSlopes(track, assets.land.geometry), dress = withMouthDress(track, slopes, assets.dress);
   const mouth = { ...frameAlong(track, STATION.tunnelFrom, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), lift: roadLift(STATION.tunnelFrom) }, horizon = horizonOf(track, assets.land.geometry, mouth);
   const land = buildLand(assets.land, shared, mouth), rocks = buildRocks(assets.rocks, assets.land, dress, shared, horizon), barrier = buildBarrier(track, shared);
@@ -161,18 +165,24 @@ ${DAY_FILL_GLSL}`,
     const lateral = verge.from + (verge.to - verge.from) * i / (verge.points - 1);
     return { lateral, y: vergeHeight(lateral) };
   });
-  const seaward = [{ lateral: -13.6, y: -0.06 }, { lateral: -12.4, y: 0.05 }, { lateral: -11.6, y: 0.03 }, { lateral: -verge.from, y: verge.lift }];
+  const seaward = SEAWARD.map(([away, y]) => ({ lateral: -away, y }));
   const verged = (from: number, to: number, profile: readonly ProfilePoint[]): THREE.BufferGeometry => {
     const made = extrude(track, from, to, verge.step, profile), across = new Float32Array(made.getAttribute('position').count);
     for (let i = 0; i < across.length; i++) across[i] = Math.abs(profile[i % profile.length]?.lateral ?? 0);
     return made.setAttribute('aAcross', new THREE.BufferAttribute(across, 1));
   };
-  const shoulder = add(new THREE.Mesh(mergeGeometries(spans.flatMap(([from, to]) => [verged(from, to, slope), verged(from, to, seaward)])), finish(new THREE.MeshStandardMaterial({ roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), shared, 'verge', {
+  const { gravel, lip } = verge, soil = finish(new THREE.MeshStandardMaterial({ roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), shared, 'verge', {
     family: 'grounds', world: 'both', probes: true, uniforms: assets.land.ground, vertex: { declare: 'attribute float aAcross;\nvarying float vAcross;', body: 'vAcross = aAcross;' }, declare: `varying float vAcross;\n${GROUND_PARS}`,
-    normal: groundLaid({ found: 'groundMask = vec3(0.0, 0.62, 0.26);', dressed: `float edgeGrain = groundLuma(texture2D(tGrass, vMirage.xz / 2.1).rgb) * 2.2 + groundLuma(texture2D(tSoil, vMirage.xz / 9.0).rgb) * 1.6;
-if (vAcross < ${float(verge.from)} + edgeGrain * ${float(verge.ragged)}) discard;` }),
-  })), 'verge', false);
+    normal: groundLaid({ found: `groundMask = mix(${glslVector(gravel.mask)}, ${glslVector(gravel.ground)}, smoothstep(${gravel.until.map(float).join(', ')}, vAcross - ${float(verge.from)}));`, dressed: `float edgeGrain = groundLuma(texture2D(tGrass, vMirage.xz / 2.1).rgb) * 2.2 + groundLuma(texture2D(tSoil, vMirage.xz / 9.0).rgb) * 1.6;
+float edgeOver = vAcross - ${float(verge.from)} - edgeGrain * ${float(verge.ragged)}, edgePrint = max(fwidth(vAcross), ${float(lip.least)});
+if (edgeOver < 0.0) discard;
+ground.colour = mix(ground.colour, groundLuma(ground.colour) * ${glslVector(gravel.tint)}, ${float(gravel.pale)} * (1.0 - smoothstep(${gravel.until.map(float).join(', ')}, vAcross - ${float(verge.from)})));
+ground.colour *= 1.0 - ${float(lip.dark)} * (1.0 - smoothstep(0.0, ${float(lip.wide)} + edgePrint, edgeOver)) * min(1.0, ${float(lip.wide)} / edgePrint);` }),
+  });
+  const shoulder = add(new THREE.Mesh(mergeGeometries(spans.flatMap(([from, to]) => [verged(from, to, slope), verged(from, to, seaward)])), soil), 'verge', false);
   mayOpen(track, shoulder, 'coast');
+  const loose = show(new THREE.Mesh(shoulderStrips(track), soil), false);
+  loose.name = SHOULDER.name;
 
   const front = buildTunnelFront(track, shared, assets.land);
   add(front.stone, 'headwall');

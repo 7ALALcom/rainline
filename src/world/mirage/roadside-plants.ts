@@ -7,6 +7,7 @@ import { COAT } from './flora-coat.ts';
 import { terraced } from './ground-plan.ts';
 import { tileAt } from './place.ts';
 import { footing, ROADSIDE } from './roadside-plan.ts';
+import { SHOULDER } from './shoulder.ts';
 
 export interface EdgeBank {
   readonly kinds: readonly string[];
@@ -18,6 +19,7 @@ export interface EdgeBank {
 }
 
 const LAP = COURSE_METRES, whole = [ROADSIDE.span] as const, walled = [[ROADSIDE.span[0], 2258], [2474, LAP + 116]] as const;
+const laid = (side: 1 | -1): readonly (readonly [number, number])[] => SHOULDER.spans.filter((span) => span.side === side).map(({ from, until }) => [from + SHOULDER.grows, until - SHOULDER.grows]);
 
 export const EDGE_PLANTS = {
   seed: 71,
@@ -34,6 +36,10 @@ export const EDGE_PLANTS = {
     { kinds: ['straw'], spans: whole, each: 1.5, lateral: [-12.2, -11.3], scale: [0.9, 1.7], fall: 0 },
     { kinds: ['scrub', 'lucida', 'burchell'], spans: walled, each: 2.7, lateral: [-15.4, -13.35], scale: [0.85, 1.35], fall: 0.42 },
     { kinds: ['grass'], spans: walled, each: 0.8, lateral: [-13.6, -13.05], scale: [1.1, 1.7], fall: 0.42 },
+    { kinds: ['grass'], spans: laid(1), each: 0.55, lateral: [9.5, 11.2], scale: [0.22, 0.52], fall: 0 },
+    { kinds: ['straw'], spans: laid(1), each: 1.9, lateral: [9.4, 11], scale: [0.7, 1.4], fall: 0 },
+    { kinds: ['grass'], spans: laid(-1), each: 0.55, lateral: [-11.6, -9.2], scale: [0.22, 0.52], fall: 0 },
+    { kinds: ['straw'], spans: laid(-1), each: 1.9, lateral: [-11.4, -8.9], scale: [0.7, 1.4], fall: 0 },
   ] as readonly EdgeBank[],
 } as const;
 

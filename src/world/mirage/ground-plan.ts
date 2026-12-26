@@ -159,6 +159,7 @@ export function insideHarbour({ lateral, back }: SitePlace): boolean {
 }
 
 export const VERGE = { from: 10.55, to: 15.8, lift: 0.012, rise: 0.62 } as const;
+export const SEAWARD = [[13.6, -0.06], [12.4, 0.05], [11.6, 0.03], [VERGE.from, VERGE.lift]] as const;
 
 export function vergeHeight(lateral: number): number {
   const share = Math.min(1, Math.max(0, (lateral - VERGE.from) / (VERGE.to - VERGE.from)));

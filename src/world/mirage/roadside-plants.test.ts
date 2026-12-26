@@ -7,14 +7,17 @@ import { PLANT_ROW, type Dress } from './dress.ts';
 import { LAUNCH_DAY, planPoles } from './festa-plan.ts';
 import { COAT } from './flora-coat.ts';
 import { EDGE_PLANTS, edgePlants, quietSeed, seaFall, SHADE_TREES, shadeTrees, withEdgePlants } from './roadside-plants.ts';
+import { SHOULDER } from './shoulder.ts';
 import { DAY } from './sky.ts';
 
 const track = buildTrack(MIRAGE_COAST), names = ['grass-a', 'grass-b', 'straw-a', 'scrub-a', 'lucida-a', 'rooibos-a', 'cypress-a'], wide = Object.keys(PLANT_ROW).length;
 
 test('only soft grass grows where a car can drive', () => {
-  for (const { kinds, lateral } of EDGE_PLANTS.banks) {
-    const nearest = Math.min(...lateral.map(Math.abs));
-    assert.ok(nearest > WIDTH.road + 0.5, `${kinds.join()} ${nearest}`);
+  const wander = SHOULDER.wanders.reduce((sum, [, metres]) => sum + metres / 2, 0);
+  for (const { kinds, lateral, spans } of EDGE_PLANTS.banks) {
+    const nearest = Math.min(...lateral.map(Math.abs)), side = Math.sign(lateral[0]);
+    const onLooseGround = spans.every(([from, to]) => SHOULDER.spans.some((loose) => loose.side === side && from >= loose.from + SHOULDER.grows && to <= loose.until - SHOULDER.grows && nearest > loose.edge + wander));
+    assert.ok(nearest > WIDTH.road + 0.5 || onLooseGround, `${kinds.join()} ${nearest}`);
     if (nearest < WIDTH.wall) assert.ok(kinds.every((kind) => kind === 'grass' || kind === 'straw'), kinds.join());
   }
 });

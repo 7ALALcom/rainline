@@ -7,6 +7,7 @@ import { ROAD, SOFT_GRAIN } from '../road-material.ts';
 import { flatFill } from './day-fill.ts';
 import { BAKE, BLAZE } from './finish.ts';
 import { glslNumber as n, glslVector as v } from './glsl.ts';
+import { looseBeside, SHOULDER } from './shoulder.ts';
 
 export const ROAD_LINE = { reach: [-12, 48], step: 6, corner: [0.0012, 0.0075], easy: 0.16, landing: { from: -4, full: 6, until: 26, gone: 72 }, blend: 12 } as const;
 
@@ -176,7 +177,7 @@ sealed *= (1.0 - wearFar) * mix(1.0, ${n(tar.wet)}, uTurn);
 diffuseColor.rgb = mix(diffuseColor.rgb * max(tone, 0.2), ${v(tar.colour)}, sealed * ${n(tar.cover)});
 rough = mix(rough, ${n(tar.rough)}, sealed * ${n(tar.cover)});
 float wearDry = (1.0 - uTurn) * (1.0 - mirageInside);
-float dusty = smoothstep(${dust.reach.map(n).join(', ')}, vergeAway + broad * ${n(dust.stray)}) * wearDry * (1.0 - wearDeck);
+float dusty = smoothstep(${dust.reach.map(n).join(', ')}, vergeAway + ${looseBeside('wearAt.x', 'wearAt.y')} * ${n(SHOULDER.veil.nearer)} + broad * ${n(dust.stray)}) * wearDry * (1.0 - wearDeck);
 diffuseColor.rgb = mix(diffuseColor.rgb, ${v(dust.colour)} * (1.0 + broad * 0.2), dusty * ${n(dust.share)});
 diffuseColor.rgb = mix(diffuseColor.rgb, ${v(dust.colour)}, smoothstep(${sun.edge.reach.map(n).join(', ')}, vergeAway + broad * ${n(sun.edge.stray)}) * wearDry * (1.0 - wearDeck) * (1.0 - dusty) * ${n(sun.edge.share)});
 rough = mix(rough, 1.0, dusty);
