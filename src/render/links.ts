@@ -6,7 +6,7 @@ interface Linked {
 }
 
 export interface Links {
-  linked(): Promise<void>;
+  linked(progress?: (share: number) => void): Promise<void>;
   read(): void;
 }
 
@@ -16,9 +16,16 @@ const pause = (ms: number): Promise<void> => new Promise((resolve) => { setTimeo
 export function createLinks(programs: () => readonly object[] | null, wait: (ms: number) => Promise<void> = pause, now: () => number = () => performance.now()): Links {
   const known = new WeakSet<object>(), made = (): Linked[] => (programs() ?? []).filter(isLinked);
   return {
-    async linked() {
+    async linked(progress) {
       const asked = made(), from = now();
-      while (!asked.every((program) => program.isReady()) && now() - from < LINKS.longestMs) await wait(LINKS.pollMs);
+      let linked = 0;
+      while (linked < asked.length) {
+        const before = linked;
+        while (asked[linked]?.isReady()) linked++;
+        if (linked > before) progress?.(linked / asked.length);
+        if (linked === asked.length || now() - from >= LINKS.longestMs) break;
+        await wait(LINKS.pollMs);
+      }
     },
     read() {
       for (const program of made()) {

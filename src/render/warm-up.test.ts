@@ -102,6 +102,38 @@ test('opening compiles several batches before waiting for links, then primes eac
   assert.deepEqual(primed.flat(), root.children.map(({ name }) => name));
 });
 
+test('parallel linking receives all visible programs before waiting and keeps the small draw steps', async () => {
+  const root = new THREE.Group(), count = WARM_UP.materials * (WARM_UP.atOnce * WARM_UP.compileBatches + 1);
+  const visible = Array.from({ length: count }, (_, i) => part(`house ${i}`));
+  const hidden = part('launch site');
+  hidden.visible = false;
+  root.add(hidden, ...visible);
+  const calls: string[][] = [], sizes: number[] = [], shares: number[] = [];
+  const warm = createWarmUp({
+    parallel: true,
+    report(share) { shares.push(share); },
+    async compile(selection, progress) {
+      const parts: string[] = [];
+      selection.traverse((mesh) => parts.push(mesh.name));
+      calls.push(parts);
+      progress?.(0.5);
+    },
+    prime(parts) { sizes.push(parts.length); },
+    rest: () => Promise.resolve(),
+  });
+  const done = warm.prepare(root);
+  assert.deepEqual(calls, [visible.map((mesh) => mesh.name)]);
+  const halfway = Math.floor(count / WARM_UP.materials / 2);
+  assert.equal(shares.at(-1), halfway / WARM_UP.expectedSteps);
+  assert.deepEqual(sizes, []);
+  warm.open();
+  await done;
+  assert.equal(sizes[0], WARM_UP.materials);
+  assert.equal(sizes.reduce((sum, size) => sum + size, 0), count);
+  assert.equal(shares.length, 2 * count / WARM_UP.materials);
+  assert.equal(hidden.layers.mask, 0);
+});
+
 test('steps grow while the graphics card is quick', async () => {
   const root = new THREE.Group(), { warmUp, primed } = watch(1);
   root.add(...Array.from({ length: WARM_UP.materials * 7 }, (_, i) => part(`wall ${i}`)));

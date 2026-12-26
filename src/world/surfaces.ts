@@ -29,6 +29,7 @@ async function transcodeScans(renderer: THREE.WebGLRenderer): Promise<void> {
   const ktx = new KTX2Loader(manager).detectSupport(renderer).setWorkerLimit(SURFACES.workerLimit);
   const supported = ktx.workerConfig;
   if (!(supported.etc1Supported || supported.etc2Supported || supported.dxtSupported || supported.bptcSupported || supported.pvrtcSupported)) return;
+  void ktx.init().catch(() => undefined);
   const scans = (['asphalt', 'concrete'] as const).flatMap(name =>
     (['diff', 'nor_gl', 'rough'] as const).map(kind => surfaceUrl(name, kind)));
   let accepting = true;

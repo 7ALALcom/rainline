@@ -4,6 +4,7 @@ import { frameAlong, type Track } from '../../../sim/track.ts';
 
 export const LAND = {
   coarseStep: 6,
+  coarseGroup: 16,
   seaLevel: -7,
   seabed: -26,
   flankReach: 40,
@@ -59,17 +60,28 @@ export interface Bearing {
 }
 
 export function coarseLocator(track: Track): (x: number, z: number) => Bearing {
-  const samples = track.samples.filter((_, i) => i % LAND.coarseStep === 0);
+  const samples = track.samples.filter((_, i) => i % LAND.coarseStep === 0), first = samples[0];
+  if (!first) return () => ({ station: 0, lateral: 0 });
+  const groups = Array.from({ length: Math.ceil(samples.length / LAND.coarseGroup) }, (_, i) => {
+    const part = samples.slice(i * LAND.coarseGroup, (i + 1) * LAND.coarseGroup), xs = part.map(({ x }) => x), zs = part.map(({ z }) => z);
+    return { part, west: Math.min(...xs), east: Math.max(...xs), north: Math.min(...zs), south: Math.max(...zs) };
+  });
+  let previous = first;
   return (x, z) => {
-    let best = Number.POSITIVE_INFINITY, found = samples[0];
-    for (const sample of samples) {
-      const dx = x - sample.x, dz = z - sample.z, distance = dx * dx + dz * dz;
-      if (distance < best) {
-        best = distance;
-        found = sample;
+    const px = x - previous.x, pz = z - previous.z, limit = px * px + pz * pz;
+    let best = Number.POSITIVE_INFINITY, found = first;
+    for (const group of groups) {
+      const gapX = Math.max(group.west - x, 0, x - group.east), gapZ = Math.max(group.north - z, 0, z - group.south);
+      if (gapX * gapX + gapZ * gapZ > Math.min(best, limit)) continue;
+      for (const sample of group.part) {
+        const dx = x - sample.x, dz = z - sample.z, distance = dx * dx + dz * dz;
+        if (distance < best) {
+          best = distance;
+          found = sample;
+        }
       }
     }
-    if (!found) return { station: 0, lateral: 0 };
+    previous = found;
     const dx = x - found.x, dz = z - found.z, across = dx * found.nx + dz * found.nz;
     return { station: mod(found.s + dx * found.tx + dz * found.tz, track.length), lateral: Math.sign(across || 1) * Math.sqrt(best) };
   };

@@ -789,6 +789,7 @@ async function boot(): Promise<void> {
   closeEarly();
   opened = true;
   finishBoot(window, hud, audio, enterLobby, capture !== null);
+  if (new URLSearchParams(window.location.search).get('diagnostics') === '1') console.info(`Rainline ready after ${Math.round(performance.now())} ms`);
 }
 
 boot().catch((error: unknown) => explainStop(element('#hud', HTMLElement), error));

@@ -47,7 +47,14 @@ async function receive(answer: Response, expected: number, moved: FileReport): P
   return { answer, packed: new Blob(parts, { type: headers.get('content-type') ?? '' }) };
 }
 
-export function openEarly(files: readonly EarlyFile[], report: FileReport = () => undefined, load: Load = (url, signal) => fetch(assetUrl(url), signal ? { signal } : {}), watch: Watch = clock): void {
+export function startPriority(file: string): RequestPriority {
+  if (/\.(?:glb|bin)$/.test(file) || /^(?:small\/)?(?:hdr|mirage\/sky)\//.test(file)) return 'auto';
+  return 'low';
+}
+
+const startFetch: Load = (file, signal) => fetch(assetUrl(file), { signal: signal ?? null, priority: startPriority(file) });
+
+export function openEarly(files: readonly EarlyFile[], report: FileReport = () => undefined, load: Load = startFetch, watch: Watch = clock): void {
   const got = files.map(() => 0), silence = new AbortController(), all = files.reduce((sum, [, size]) => sum + size, 0);
   let sum = 0, heard = watch.now(), coming = files.length;
   const moved = (index: number, size: number, share: number): void => {

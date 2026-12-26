@@ -9,7 +9,7 @@ import { createRain } from './fx/rain.ts';
 import { SKID_WHEELS, SkidMarks } from './fx/skid-marks.ts';
 import type { Hud } from './hud/hud.ts';
 import { createTouchControls } from './hud/touch-controls.ts';
-import { createWorldMode, type WorldMode, type WorldModeHooks } from './open-world/world-mode.ts';
+import type { WorldMode, WorldModeHooks } from './open-world/world-mode.ts';
 import { createArcadeScores, readArcade, type ArcadeScores } from './portal/arcade.ts';
 import { UNREFLECTED_LAYER } from './render/reflection.ts';
 import type { Sky } from './render/sky.ts';
@@ -22,13 +22,10 @@ import { prepareMirage } from './world/mirage/assets.ts';
 import { openingTextures } from './world/mirage/land.ts';
 import { CAR_PAINTS, loadCar, type CarVisual } from './world/car-model.ts';
 import { loadCockpit, type Cockpit } from './world/cockpit.ts';
-import { buildCityVenue } from './world/city-venue.ts';
-import { buildCoastVenue } from './world/coast/venue.ts';
-import { buildMirageVenue } from './world/mirage/venue.ts';
-import { loadTownTreeAssets, type TownTreeAssets } from './world/open-world/town-trees.ts';
-import { OPEN_WORLD_SCENERY } from './world/open-world/scenery-list.ts';
-import { buildOpenWorldVenue, type OpenWorldVenue } from './world/open-world/venue.ts';
-import { loadRider, type Rider } from './world/rider.ts';
+import { buildMirageVenue, openingVenue } from './world/mirage/venue.ts';
+import type { TownTreeAssets } from './world/open-world/town-trees.ts';
+import type { OpenWorldVenue } from './world/open-world/venue.ts';
+import type { Rider } from './world/rider.ts';
 import { prepareSurfaceScans } from './world/surfaces.ts';
 import { loadTrafficView, type TrafficView } from './world/traffic-view.ts';
 import { venueAddress, venueInfo, VENUE_STORAGE_KEY, type Venue, type VenueId, type VenueInfo } from './world/venue.ts';
@@ -112,9 +109,14 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
   skids.object.layers.set(UNREFLECTED_LAYER);
   stage.scene.add(skids.object);
 
+  let loadedVenues: typeof import('./other-venues.ts') | undefined;
+  const otherVenues = () => {
+    if (!loadedVenues) throw new Error('Load the other venues before using them');
+    return loadedVenues;
+  };
   let townTrees: TownTreeAssets | null = null;
   const prepareTownTrees = async (): Promise<void> => {
-    townTrees = await loadTownTreeAssets();
+    townTrees = await otherVenues().loadTownTreeAssets();
   };
 
   const seatCabin = async (car: CarVisual): Promise<void> => {
@@ -151,7 +153,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
 
   const ensureRider = async (): Promise<Rider> => {
     if (!riderCache) {
-      riderCache = loadRider().then((rider) => {
+      riderCache = otherVenues().loadRider().then((rider) => {
         loadedRider = rider;
         rider.root.visible = false;
         stage.scene.add(rider.root);
@@ -192,15 +194,15 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
   };
 
   const buildVenue = (key: BackdropKey, initiallyActive: boolean): Venue => {
-    if (key === 'city') return buildCityVenue(venueInfo('city'), stage, initiallyActive);
+    if (key === 'city') return otherVenues().buildCityVenue(venueInfo('city'), stage, initiallyActive);
     if (key === 'mirage') return buildMirageVenue(venueInfo('mirage'), stage, initiallyActive);
-    return buildCoastVenue(venueInfo('coast'), stage, initiallyActive);
+    return otherVenues().buildCoastVenue(venueInfo('coast'), stage, initiallyActive);
   };
 
   const ensureBackdrop = (key: BackdropKey, initiallyActive: boolean, built?: Venue): CachedBackdrop => {
     const existing = backdrops.get(key);
     if (existing) return existing;
-    const openWorld = key === 'world' ? buildOpenWorldVenue(venueInfo('world'), stage, initiallyActive, townTrees, OPEN_WORLD_SCENERY) : null;
+    const openWorld = key === 'world' ? otherVenues().buildOpenWorldVenue(venueInfo('world'), stage, initiallyActive, townTrees, otherVenues().OPEN_WORLD_SCENERY) : null;
     const venue = built ?? openWorld?.venue ?? buildVenue(key, initiallyActive);
     const rain = createRain(venue.rainColour, venue.rainDensity);
     rain.object.layers.set(UNREFLECTED_LAYER);
@@ -216,11 +218,12 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
   const prepareScenery = async (id: VenueId): Promise<Venue | undefined> => {
     const opening = !stage.awake && id === 'mirage';
     await Promise.all([prepareSurfaceScans(stage.renderer), id === 'mirage' ? prepareMirage(opening ? pictures.read : undefined) : undefined]);
-    return opening ? buildVenue('mirage', false) : undefined;
+    return opening ? openingVenue(venueInfo('mirage'), stage) : undefined;
   };
 
   const switcher: VenueSwitcher<ActiveVenue> = createVenueSwitcher<ActiveVenue, PreparedVehicle>(
     async id => {
+      if (id !== 'mirage') loadedVenues ??= await import('./other-venues.ts');
       const [vehicle, built] = await Promise.all([loadVehicle(id), prepareScenery(id)]);
       if (built || switcher.current) ensureBackdrop(backdropKeyFor(id), false, built);
       return vehicle;
@@ -253,7 +256,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
       let roam: WorldMode | null = null;
       if (openWorld) {
         if (!backdrop.roam) {
-          backdrop.roam = createWorldMode(openWorld.world, stage.scene, hudRoot, (object) => stage.hideFromAo(object), (object) => stage.compile(object), paint, garageHooks, openWorld.activity);
+          backdrop.roam = otherVenues().createWorldMode(openWorld.world, stage.scene, hudRoot, (object) => stage.hideFromAo(object), (object) => stage.compile(object), paint, garageHooks, openWorld.activity);
         } else {
           backdrop.roam.setActive(true);
           backdrop.roam.setPaint(paint);

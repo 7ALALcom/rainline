@@ -225,19 +225,24 @@ export function buildFlora(assets: FloraAssets, dress: Dress, shared: MirageUnif
   const group = new THREE.Group(), wide = Object.keys(PLANT_ROW).length, { plants, note } = dress, count = plants.length / wide;
   const read = (row: number, field: keyof typeof PLANT_ROW): number => plants[row * wide + PLANT_ROW[field]] ?? 0;
   const place = new THREE.Vector3(), turn = new THREE.Quaternion(), tall = new THREE.Vector3(), euler = new THREE.Euler();
-  const vineyard = note.plants.map((full) => full.startsWith('vine-')), vines = Array.from({ length: count }, (_, row) => row).filter((row) => vineyard[read(row, 'piece')]);
-  const yaws = new Map(rowYaws(vines.map((row) => ({ x: read(row, 'x'), y: read(row, 'y'), z: read(row, 'z'), yaw: read(row, 'yaw'), seed: read(row, 'seed') }))).map((yaw, i) => [vines[i] ?? -1, yaw]));
+  const vineyard = note.plants.map((full) => full.startsWith('vine-')), vines: number[] = [], byPiece = note.plants.map((): number[] => []);
+  for (let row = 0; row < count; row++) {
+    const piece = read(row, 'piece');
+    byPiece[piece]?.push(row);
+    if (vineyard[piece]) vines.push(row);
+  }
+  const yaws = rowYaws(vines.map((row) => ({ x: read(row, 'x'), y: read(row, 'y'), z: read(row, 'z'), yaw: read(row, 'yaw'), seed: read(row, 'seed') })));
+  let vine = 0;
   const spots = createSpots(count, (row, into) => {
-    const scale = read(row, 'scale');
-    into.compose(place.set(read(row, 'x'), read(row, 'y'), read(row, 'z')), turn.setFromEuler(euler.set(read(row, 'lean') * Math.sin(row), yaws.get(row) ?? read(row, 'yaw'), read(row, 'lean') * Math.cos(row), 'YXZ')), tall.set(scale, scale * (0.88 + 0.24 * read(row, 'seed')), scale));
+    const scale = read(row, 'scale'), lean = read(row, 'lean'), yaw = vines[vine] === row ? yaws[vine++] : undefined;
+    into.compose(place.set(read(row, 'x'), read(row, 'y'), read(row, 'z')), turn.setFromEuler(euler.set(lean * Math.sin(row), yaw ?? read(row, 'yaw'), lean * Math.cos(row), 'YXZ')), tall.set(scale, scale * (0.88 + 0.24 * read(row, 'seed')), scale));
   });
-  const grow = new Float32Array(count), byPiece = note.plants.map((): number[] => []);
+  const grow = new Float32Array(count);
   for (let row = 0; row < count; row++) {
     const station = read(row, 'station');
     spots.size[row] = clamp(read(row, 'scale'), ...FLORA.sizes);
     spots.cut[row] = station > FLORA.cutFrom && station < FLORA.cutTo ? 1 : 0;
     grow[row] = read(row, 'seed');
-    byPiece[read(row, 'piece')]?.push(row);
   }
   const materials = new Map<string, Omit<HerdPart, 'geometry'>>(), herds = createHerds(shared, 'detail', horizon);
   note.plants.forEach((full, piece) => {
@@ -255,7 +260,7 @@ export function buildFlora(assets: FloraAssets, dress: Dress, shared: MirageUnif
       spots.room[row] = (spots.room[row] ?? 0) * (1 + stretch) + lean * scale;
       spots.tall[row] = high + (bump + dome) * scale + (crown ? Math.max(high - crown.base * scale, 0) * crown.thick[0] : 0);
     }
-    const patches = new Map(FLORA.cells.map((cell): [number, Patches] => [cell, patchesOf(spots, rows, cell)]));
+    const patches = new Map<number, Patches>();
     FLORA.levels.forEach((level, step) => {
       const parts = shapes(level).flatMap(({ material: sheet, geometry }): HerdPart[] => {
         const maps = assets.sheets.get(`${name}-${sheet}`), key = `${name}-${sheet}`;
@@ -272,8 +277,10 @@ export function buildFlora(assets: FloraAssets, dress: Dress, shared: MirageUnif
         materials.set(key, { material, depth });
         return [{ geometry, material, depth }];
       });
-      const ground = patches.get(FLORA.cells[step] ?? 0);
-      if (!ground || parts.length === 0) return;
+      const cell = FLORA.cells[step];
+      if (cell === undefined || parts.length === 0) return;
+      const ground = patches.get(cell) ?? patchesOf(spots, rows, cell);
+      patches.set(cell, ground);
       const inner = reach[step - 1] ?? 0, outer = reach[step] ?? 0, last = step === FLORA.levels.length - 1, mirrored = last && outer > FLORA.mirrored;
       for (const mesh of herds.add({ name: 'flora', spots, patches: ground, parts, kept: [{ name: 'aGrow', wide: 1, from: grow }], step: FLORA.restep[step] ?? 0, inner, outer: last ? -outer * CROSSFADE.leaving : outer, shade: shade < outer ? shade : 0, casts: inner < shade, mirrored })) {
         mesh.renderOrder = DRAW_ORDER.plants;

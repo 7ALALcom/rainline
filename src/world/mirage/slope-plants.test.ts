@@ -18,6 +18,17 @@ test('one site at most is picked in each cell', () => {
   assert.ok(sites.length > 60 && sites.length < 90, String(sites.length));
 });
 
+test('preselected sites preserve vertex order and random draws for every growth', () => {
+  const position = new THREE.PlaneGeometry(48, 40, 96, 80).rotateX(-Math.PI / 2).getAttribute('position');
+  const candidates = Array.from({ length: position.count }, (_, i) => i).filter((i) => position.getX(i) > -11);
+  const all = seededRandom(SLOPE_PLANTS.seed), some = seededRandom(SLOPE_PLANTS.seed);
+  for (const { cell, share } of SLOPE_PLANTS.growths) {
+    const expected = pickSites(position, (x, _y, z) => x > -11 && z < 9, cell, share, all);
+    assert.deepEqual(pickSites(position, (_x, _y, z) => z < 9, cell, share, some, candidates), expected);
+    assert.equal(some(), all());
+  }
+});
+
 test('slope plants stand on the ground they were picked from, above the sea and off the road', () => {
   const middle = tileAt(track, { station: 246, lateral: -44, y: 0, size: [1, 1, 1] }), land = new THREE.PlaneGeometry(160, 160, 60, 60).rotateX(-Math.PI / 2).translate(middle.x, 9, middle.z), empty = new Float32Array(0);
   const dress: Dress = { note: { rocks: [], plants: ['scrub-a', 'umbrella-a', 'grass-a'], houses: [], paints: [], poles: [] }, rocks: empty, plants: empty, houses: empty, poles: empty }, plants = slopePlants(track, land, dress);

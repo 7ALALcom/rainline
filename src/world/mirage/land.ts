@@ -8,7 +8,7 @@ import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { DRAW_ORDER } from './draw-order.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { HILLSIDE_GLSL } from './hillside.ts';
-import { bored, HORIZON, Horizon, reliefOf, type Gap, type Spot } from './horizon.ts';
+import { bored, HORIZON, Horizon, reliefsOf, type Gap, type Spot } from './horizon.ts';
 import { openPack } from './pack.ts';
 import { growScrub, SCRUB_SHEET } from './scrub-sheet.ts';
 import { TORN_GLSL } from './torn-ground.ts';
@@ -290,12 +290,12 @@ export function horizonOf(track: Track, land: THREE.BufferGeometry, mouth: Tunne
     return side > road[0] && side < road[1] || ahead > before[0] && ahead < before[1] && left > beside[0] && left < beside[1] && y > mouth.lift + rise;
   };
   const bore: Spot[] = [];
-  for (let station: number = STATION.tunnelFrom; station <= STATION.tunnelTo; station += HORIZON.probe) for (let across: number = road[0]; across <= road[1]; across += HORIZON.probe) {
+  for (let station: number = STATION.tunnelFrom; station <= STATION.tunnelTo; station += HORIZON.probe) {
     const { x, z, nx, nz } = frameAlong(track, station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 });
-    bore.push({ x: x + nx * across, z: z + nz * across });
+    for (let across: number = road[0]; across <= road[1]; across += HORIZON.probe) bore.push({ x: x + nx * across, z: z + nz * across });
   }
-  const day = reliefOf(land, opened);
-  return new Horizon({ day, night: bored(reliefOf(land, (x, y, z, side, cut) => cut > 0 || opened(x, y, z, side, cut)), bore), tunnel: bored(day, bore) });
+  const { day, night } = reliefsOf(land, opened);
+  return new Horizon({ day, night: bored(night, bore), tunnel: bored(day, bore) });
 }
 
 export function buildLand(assets: LandAssets, shared: MirageUniforms, mouth: TunnelMouth): THREE.Mesh {

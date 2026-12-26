@@ -37,7 +37,8 @@ import { RearView } from './rear-view.ts';
 import { coastalAirSteps } from './quality/coastal-air-steps.ts';
 import { exhaustHeat } from './quality/exhaust-heat.ts';
 import { shutter as tierShutter } from './quality/shutter.ts';
-import { openGraphics, recoverGraphics } from './graphics-recovery.ts';
+import { crashedLately, openGraphics, recoverGraphics } from './graphics-recovery.ts';
+import { holdsLess, ownDevice } from './small-pictures.ts';
 import { createShadowTwins, createSheets, LampsOf, partsIn, passMaterials, wearingAll } from './twin-materials.ts';
 import { createWarmUp, type Report } from './warm-up.ts';
 import { drawAlone, type Drawn } from './draw-alone.ts';
@@ -314,15 +315,18 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
   let lightsStale = false;
   let alsoPrimed: (() => void) | null = null;
   const noLights = new THREE.Object3D(), blank = new THREE.Scene(), lamps = new LampsOf(scene), shadowTwins = createShadowTwins(), sheets = createSheets(), links = createLinks(() => renderer.info.programs);
-  const compile = async (object: THREE.Object3D): Promise<void> => {
+  const compile = async (object: THREE.Object3D, progress?: Report): Promise<void> => {
     const previous = renderer.getRenderTarget(), parts = partsIn(object);
-    renderer.setRenderTarget(scenePass.target);
-    renderer.compile(object, camera, scene);
-    renderer.compile(shadowTwins(parts), camera, lamps);
-    if (ao.enabled) renderer.compile(wearingAll(parts, ao.normalMaterial), camera, scene);
-    renderer.setRenderTarget(previous);
-    lightsStale = true;
-    await links.linked();
+    try {
+      renderer.setRenderTarget(awake ? scenePass.target : primer.target);
+      renderer.compile(object, camera, scene);
+      renderer.compile(shadowTwins(parts), camera, lamps);
+      if (ao.enabled) renderer.compile(wearingAll(parts, ao.normalMaterial), camera, scene);
+    } finally {
+      renderer.setRenderTarget(previous);
+      lightsStale = true;
+    }
+    await links.linked(progress);
   };
   const freshLights = (): void => {
     if (!lightsStale) return;
@@ -348,7 +352,8 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
       renderer.setRenderTarget(previous);
     }
   };
-  const warmUp = createWarmUp({ compile, prime, rest, settled: picturesSettled, report });
+  const parallel = !holdsLess(ownDevice()) && !crashedLately() && renderer.extensions.has('KHR_parallel_shader_compile');
+  const warmUp = createWarmUp({ parallel, compile, prime, rest, settled: picturesSettled, report });
   const compilePasses = (target: THREE.WebGLRenderTarget): Pass[] => {
     const passes = composer.passes.filter(({ enabled }) => enabled), last = passes.at(-1), previous = renderer.getRenderTarget();
     try {

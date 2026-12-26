@@ -135,16 +135,19 @@ export function rampSections(main: Track): DeckSection[] {
 
 export const slipSections = (main: Track): DeckSection[] => [...sectionsOf(main, SKY.slipFrom + DECK.short, SKY.closes - DECK.short, slipRow), ...sectionsOf(main, SKY.closes, slipTo(main), slipRow)];
 
-export function underDeck(main: Track, x: number, y: number, z: number, crown: number): boolean {
+export function underDeck(main: Track): (x: number, y: number, z: number, crown: number) => boolean {
   const { crossing, bare: { from, until, beside, under, verge } } = DECK, { sky, bridge } = waysOf(main), start = sampleAt(sky.track, Math.round(from / sky.track.spacing)), end = sampleAt(sky.track, Math.round(until / sky.track.spacing));
-  if (Math.hypot(x - (start.x + end.x) / 2, z - (start.z + end.z) / 2) > until - from) return false;
-  const { progress, lateral } = nearestOn(sky.track, x, z, from - 20, until + 20);
-  if (progress < from || progress > until) return false;
-  const road = nearestOn(bridge.track, x, z, sky.toMain(from) - 20, sky.toMain(until) + 20);
-  if (road.progress > crossing.from && road.progress < crossing.until && road.lateral > crossing.lateral[0] && road.lateral < crossing.lateral[1]) return true;
-  if (road.lateral > verge) return false;
-  const { left, right } = slipRow(main, Math.min(progress, slipTo(main))), room = beside + crown;
-  return lateral < left + room && lateral > right - room && y > floorAt(sky.track, progress, lateral) - under;
+  const middleX = (start.x + end.x) / 2, middleZ = (start.z + end.z) / 2, roadFrom = sky.toMain(from) - 20, roadTo = sky.toMain(until) + 20, last = slipTo(main);
+  return (x, y, z, crown) => {
+    if (Math.hypot(x - middleX, z - middleZ) > until - from) return false;
+    const { progress, lateral } = nearestOn(sky.track, x, z, from - 20, until + 20);
+    if (progress < from || progress > until) return false;
+    const road = nearestOn(bridge.track, x, z, roadFrom, roadTo);
+    if (road.progress > crossing.from && road.progress < crossing.until && road.lateral > crossing.lateral[0] && road.lateral < crossing.lateral[1]) return true;
+    if (road.lateral > verge) return false;
+    const { left, right } = slipRow(main, Math.min(progress, last)), room = beside + crown;
+    return lateral < left + room && lateral > right - room && y > floorAt(sky.track, progress, lateral) - under;
+  };
 }
 
 export function nearestOn(track: Track, x: number, z: number, from: number, to: number): TrackLocation {

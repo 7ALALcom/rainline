@@ -6,7 +6,7 @@ import { buildTrack } from '../../../sim/track.ts';
 import { PLANT_ROW, ROCK_ROW, type Dress } from './dress.ts';
 import { FRONT } from './front-stone.ts';
 import { LAND } from './ground-plan.ts';
-import { clearFront, fillHeight, heightsAt, mouthBanks, mouthPlants, mouthRocks, shoulderHeight, SLOPE, soilHeight, withMouthDress, yawToward } from './mouth-slope.ts';
+import { clearFront, fillHeight, heightsAt, mouthBanks, mouthPlants, mouthRocks, mouthSlopes, shoulderHeight, SLOPE, soilHeight, withMouthDress, yawToward } from './mouth-slope.ts';
 import { atMouth, inWorld, mouths } from './mouth.ts';
 import { TUNNEL } from './tunnel.ts';
 
@@ -85,6 +85,13 @@ test('the slopes are whole, keep off the road and stay behind the face of the wa
       if (corners.every(([s]) => s * mouth.sea > 16.5 && s * mouth.sea < 22.4) && corners.some(([, , out]) => out > face)) assert.ok(corners.every(([, y]) => y < 0), corners.join(' '));
     }
   });
+});
+
+test('sharing tunnel heights preserves the bank vertices, rocks and seeded plants', () => {
+  const slopes = mouthSlopes(track, land), positions = (mesh: THREE.BufferGeometry) => mesh.getAttribute('position').array;
+  assert.deepEqual(mouthBanks(track, slopes).map(positions), mouthBanks(track, land).map(positions));
+  assert.deepEqual(mouthRocks(track, slopes, rocks), mouthRocks(track, land, rocks));
+  assert.deepEqual(mouthPlants(track, slopes, plants), mouthPlants(track, land, plants));
 });
 
 test('rocks and plants stand beside the road, above the sea, and use only kinds that exist', () => {

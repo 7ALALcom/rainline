@@ -8,7 +8,7 @@ import { createMirageUniforms } from './finish.ts';
 import { HORIZON, Horizon, type Relief } from './horizon.ts';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
-import { alongTrack, createHerds, createSpots, measure, mostWithin, patchesOf, shellOf, stays, type Spots } from './herd.ts';
+import { alongTrack, createHerds, createSpots, HERD, measure, mostWithin, patchesOf, shellOf, stays, type Spots } from './herd.ts';
 
 const EDGES = [0, 12, 30, 80, 200] as const, STEPS = [1.5, 3, 6, 12] as const, SHADE = 150, PLANTS = 900, WIDE = 420, BOX = 150;
 const mixed = (seed: number): number => { const value = Math.sin(seed * 12.9898) * 43758.5453; return value - Math.floor(value); };
@@ -139,6 +139,29 @@ test('plants behind a hill are left out until a camera could see over it, and th
   camera.updateMatrixWorld(true);
   built.herds.update(at);
   assert.ok(between(covers(built, camera, 'view'), 70, 190) > 40);
+});
+
+test('the bounds of a leaning plant match all eight transformed corners', () => {
+  const rows = [0, 1, 2, 3, 4], shape = new THREE.BoxGeometry(2, 4, 6).translate(0.5, 1, -1);
+  const spots = createSpots(rows.length, (row, into) => into.makeRotationFromEuler(new THREE.Euler(row, row * 0.3, -row, 'YXZ')).scale(new THREE.Vector3(2, 1, 0.75)).setPosition(row, 8, 3));
+  measure(spots, rows, [shape]);
+  for (const row of rows) {
+    const basis = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().fromArray(spots.matrices, row * 16));
+    const corners = Array.from({ length: 8 }, (_, i) => new THREE.Vector3(i & 1 ? 1.5 : -0.5, i & 2 ? 3 : -1, i & 4 ? 2 : -4).applyMatrix3(basis));
+    assert.equal(spots.room[row], Math.fround(Math.max(...corners.map(({ x, z }) => Math.hypot(x, z)))));
+    assert.equal(spots.tall[row], Math.fround(Math.max(...corners.map(({ y }) => y))));
+  }
+});
+
+test('patches retain cell and plant order with the same centre, reach and top', () => {
+  const spots = createSpots(4, (row, into) => into.makeTranslation(row % 2 ? -row : row, row, row * 2));
+  spots.tall.set([2, 4, 1, 1]);
+  const patches = patchesOf(spots, [2, 3, 0, 1], 8);
+  assert.deepEqual([...patches.rows], [2, 0, 3, 1]);
+  assert.deepEqual(patches.list, [
+    { x: 1, z: 2, reach: Math.hypot(1, 2), top: 2 + HERD.taller, rows: Int32Array.of(2, 0) },
+    { x: -2, z: 4, reach: Math.hypot(1, 2), top: 1 + 4 * HERD.taller, rows: Int32Array.of(3, 1) },
+  ]);
 });
 
 test('the room kept for a list is enough anywhere on the ground', () => {

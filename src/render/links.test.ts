@@ -22,6 +22,13 @@ test('a program that never links does not hold the game back for ever', async ()
   assert.equal(clock, LINKS.longestMs);
 });
 
+test('linked programs move the opening bar in order without repeatedly polling completed programs', async () => {
+  const all = [program(0), program(1), program(1), program(0)], shares: number[] = [];
+  await createLinks(() => all, async () => undefined).linked((share) => shares.push(share));
+  assert.deepEqual(shares, [0.25, 0.5, 1]);
+  assert.deepEqual(all.map(({ state }) => state.asked), [1, 2, 2, 1]);
+});
+
 test('a linked program is read once, before it draws, and one still linking is left alone', () => {
   const quick = program(0), slow = program(1), links = createLinks(() => [quick, slow, {}]);
   links.read();

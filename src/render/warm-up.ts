@@ -9,7 +9,8 @@ type Visit = (object: THREE.Object3D) => void;
 export type Report = (share: number) => void;
 
 export interface WarmTools {
-  readonly compile: (selection: THREE.Object3D) => Promise<void>;
+  readonly parallel?: boolean;
+  readonly compile: (selection: THREE.Object3D, progress?: Report) => Promise<void>;
   readonly prime: (parts: readonly Drawn[]) => void;
   readonly rest: Rest;
   readonly settled?: () => Promise<void>;
@@ -60,7 +61,7 @@ function onStage(part: THREE.Object3D): boolean {
   return true;
 }
 
-export function createWarmUp({ compile, prime, rest, settled = () => Promise.resolve(), report = nothing, now = () => performance.now(), pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) }: WarmTools) {
+export function createWarmUp({ parallel = false, compile, prime, rest, settled = () => Promise.resolve(), report = nothing, now = () => performance.now(), pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) }: WarmTools) {
   const queue: Batch[] = [], late: Batch[] = [], ready: Batch[] = [], met = new WeakSet<Drawn>(), held = new Set<Drawn>(), rounds = new Set<Promise<void>>();
   let waiting = new Set<Drawn>(), working: readonly Drawn[] = [], compiling = 0, priming = false, opened = false, awake = false, stride = 1, steps = 0, taken = 0;
 
@@ -115,11 +116,20 @@ export function createWarmUp({ compile, prime, rest, settled = () => Promise.res
     while (compiling < WARM_UP.atOnce) {
       const batch = queue.shift() ?? nextQuiet();
       if (!batch) return;
-      const batches = awake ? [batch] : [batch, ...queue.splice(0, WARM_UP.compileBatches - 1)];
+      const batches = awake ? [batch] : [batch, ...queue.splice(0, parallel ? queue.length : WARM_UP.compileBatches - 1)];
       compiling++;
-      void compile(new Selection(batches.flatMap(({ parts }) => parts))).catch((error: unknown) => console.error(error)).then(async () => {
+      let linked = 0;
+      const progress = (share: number): void => {
+        const count = Math.floor(batches.length * share);
+        while (linked < count && linked < batches.length) {
+          const next = batches[linked++];
+          if (next) stepped(next);
+        }
+      };
+      const selection = new Selection(batches.flatMap(({ parts }) => parts));
+      void compile(selection, parallel && !awake ? progress : undefined).catch((error: unknown) => console.error(error)).then(async () => {
         compiling--;
-        batches.forEach(stepped);
+        progress(1);
         ready.push(...batches);
         if (queue.length > 0) pump();
         await primeReady();

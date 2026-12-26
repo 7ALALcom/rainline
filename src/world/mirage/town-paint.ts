@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { houseNeighbours, type Spot } from './house-neighbours.ts';
+export type { Spot } from './house-neighbours.ts';
 
 export const TOWN_PAINT = {
   washes: [
@@ -34,7 +36,6 @@ export const TOWN_PAINT = {
   shutters: { spread: 7.31, near: 21, closest: 3 },
 } as const;
 
-export type Spot = readonly [number, number];
 export type Quarter = 'hill' | 'quay' | 'street';
 
 const lumaOf = ([r, g, b]: readonly [number, number, number]): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -56,13 +57,14 @@ export function clashOf(wash: number, other: number): number {
   return Math.abs((LUMAS[wash] ?? 0) - (LUMAS[other] ?? 0)) > apart ? clash.apart : 0;
 }
 
-export function washHouses(places: readonly Spot[], seeds: readonly number[], pale: readonly boolean[] = [], quarters: readonly Quarter[] = []): number[] {
+export function washHouses(places: readonly Spot[], seeds: readonly number[], pale: readonly boolean[] = [], quarters: readonly Quarter[] = [], neighbours = houseNeighbours(places, TOWN_PAINT.near)): number[] {
   const { spread, golden, tries, near, light } = TOWN_PAINT, picked: number[] = [];
-  places.forEach(([x, z], row) => {
-    const beside = picked.filter((_, other) => {
-      const place = places[other];
-      return place !== undefined && Math.hypot(place[0] - x, place[1] - z) < near;
-    });
+  neighbours.forEach((rows, row) => {
+    const beside: number[] = [];
+    for (const { row: other, away } of rows) {
+      const wash = picked[other];
+      if (wash !== undefined && away < near) beside.push(wash);
+    }
     let best = 0, least = Infinity;
     for (let k = 0; k < tries && least > 0; k++) {
       const wash = washAt((seeds[row] ?? 0) * spread + k * golden, quarters[row]), clash = beside.reduce((sum, other) => sum + clashOf(wash, other), 0);
@@ -75,14 +77,14 @@ export function washHouses(places: readonly Spot[], seeds: readonly number[], pa
   return picked;
 }
 
-export function shutterHues(places: readonly Spot[], seeds: readonly number[], hues: number): number[] {
+export function shutterHues(places: readonly Spot[], seeds: readonly number[], hues: number, neighbours = houseNeighbours(places, TOWN_PAINT.shutters.near)): number[] {
   const { spread, near, closest } = TOWN_PAINT.shutters, picked: number[] = [];
-  places.forEach(([x, z], row) => {
+  neighbours.forEach((rows, row) => {
     const first = Math.floor((((seeds[row] ?? 0) * spread) % 1) * hues), worn = new Array<number>(hues).fill(0);
-    picked.forEach((hue, other) => {
-      const place = places[other], away = place ? Math.hypot(place[0] - x, place[1] - z) : near;
-      if (away < near) worn[hue] = (worn[hue] ?? 0) + 1 / Math.max(closest, away);
-    });
+    for (const { row: other, away } of rows) {
+      const hue = picked[other];
+      if (hue !== undefined && away < near) worn[hue] = (worn[hue] ?? 0) + 1 / Math.max(closest, away);
+    }
     let best = first;
     for (let k = 1; k < hues; k++) if ((worn[(first + k) % hues] ?? 0) < (worn[best] ?? 0)) best = (first + k) % hues;
     picked.push(best);

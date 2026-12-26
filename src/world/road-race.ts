@@ -1,3 +1,4 @@
+import { InstancedBufferGeometry } from 'three';
 import type { CarState } from '../../sim/car.ts';
 import type { Fixtures } from '../../sim/coastline/fixtures.ts';
 import type { CircuitDrive } from '../../sim/coastline/race.ts';
@@ -49,8 +50,21 @@ export const ROAD_RACE = {
 
 export const sprayOn = (on: Device): number => (holdsLess(on) ? ROAD_RACE.spray.touch : ROAD_RACE.spray.full);
 
+type GridStage = Pick<Stage, 'scene' | 'awake' | 'settleIn'>;
+
+export async function addToGrid(stage: GridStage, group: Parameters<Stage['settleIn']>[0]): Promise<void> {
+  stage.scene.add(group);
+  if (stage.awake) await stage.settleIn(group, 'grid');
+}
+
+export function showRivalParticles({ overlays }: Pick<RivalPools, 'overlays'>): void {
+  for (const mesh of overlays) {
+    if (mesh.geometry instanceof InstancedBufferGeometry) mesh.visible = mesh.geometry.instanceCount > 0;
+  }
+}
+
 export interface RoadRaceOptions {
-  readonly stage: Pick<Stage, 'scene' | 'camera' | 'hideFromAo' | 'settleIn' | 'setMovers' | 'firstPicture'>;
+  readonly stage: GridStage & Pick<Stage, 'camera' | 'hideFromAo' | 'setMovers' | 'firstPicture'>;
   readonly hud: Pick<Hud, 'toast' | 'setRun' | 'onRun' | 'behindVeil' | 'setLoading'>;
   readonly capture: boolean;
   readonly search: string;
@@ -98,13 +112,9 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
 
   const contacts = new RoadContacts(() => here && { track: here.track, circuit: drive().circuit, way: drive().way.name, craft: last?.ride.craft, traffic, rivals: racing, bodyY: last?.ride.bodyY ?? null, advance });
 
-  const show = async (group: Parameters<Stage['settleIn']>[0]): Promise<void> => {
-    stage.scene.add(group);
-    await stage.settleIn(group, 'grid');
-  };
   const loadCars = (): void => {
     carsLoading ??= loadTrafficView(false, roadModels(ROAD_TRAFFIC.cars)).then(async (loaded) => {
-      await show(loaded.group);
+      await addToGrid(stage, loaded.group);
       cars = loaded;
     }).catch((error: unknown) => {
       carsLoading = null;
@@ -113,7 +123,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
   };
   const loadRivals = (active: ActiveVenue): void => {
     rivalsLoading ??= loadRivalView(active.carVisual.root).then(async (loaded) => {
-      await show(loaded.group);
+      await addToGrid(stage, loaded.group);
       rivals = loaded;
       void stage.firstPicture.then(() => loaded.fitCraft((part) => stage.settleIn(part))).catch((error: unknown) => console.error(error));
     }).catch((error: unknown) => {
@@ -143,7 +153,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     if (racing && !pools) {
       pools = rivalPools();
       fx = createRivalFx(pools);
-      show(pools.group).catch((error: unknown) => console.error(error));
+      addToGrid(stage, pools.group).catch((error: unknown) => console.error(error));
     }
     if (traffic) loadCars();
     if (racing && here) loadRivals(here);
@@ -212,7 +222,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       road = here && createRoadTraffic(active.track, random);
       field = here && (field ?? createRivals(active.track, active.track.relief, RIVALS.grid.map((_, seat) => fleetCar(seat).id), () => drive().ways));
       hiddenFromAo.clear();
-      if (here) show(craftFx.group).catch((error: unknown) => console.error(error));
+      if (here) addToGrid(stage, craftFx.group).catch((error: unknown) => console.error(error));
       hud.setRun(here && !capture ? run : null);
     },
     finish(): void {
@@ -257,6 +267,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       if (racing && pools && fx) {
         hide(pools);
         fx.update(racing.rivals, { track: here.track, ways: drive().ways, skids: here.skids, dt: running ? dt : 0, wet, daylight, wheels: rivals?.wheels, bodies: rivals?.movers, tyres });
+        showRivalParticles(pools);
       }
       hide(craftFx);
       craftFx.update(crew(here.carVisual.root, drive().ride.craft, car.speed, racing?.rivals ?? [], !drive().ride.grounded), { dt: running ? dt : 0, seconds, daylight, eye: stage.camera.position, share });

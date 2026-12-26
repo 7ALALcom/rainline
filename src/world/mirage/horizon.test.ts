@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { seededRandom } from '../random.ts';
-import { bored, HORIZON, Horizon, reliefOf, sawFrom, strayed, type Eye, type Gap, type Relief } from './horizon.ts';
+import { bored, HORIZON, Horizon, reliefsOf, sawFrom, strayed, type Eye, type Gap, type Relief } from './horizon.ts';
 
 const GRID = 3, HALF = 240, ROW = HALF * 2 / GRID + 1, closed: Gap = () => false, HILLS = [[-150, 40, 34, 26], [-50, 100, 30, 22], [30, 50, 26, 20], [130, 90, 40, 28]] as const;
 const height = (x: number, z: number): number => HILLS.reduce((sum, [hillX, hillZ, high, wide]) => sum + high * Math.exp(-(((x - hillX) ** 2 + (z - hillZ) ** 2) / wide ** 2)), 2 * Math.sin(x * 0.13) * Math.cos(z * 0.11));
@@ -36,7 +36,7 @@ function seesPast(from: Eye, to: Eye): boolean {
 }
 
 const over = ({ sure, wide, x, z }: Relief, px: number, pz: number): number => sure[Math.floor((pz - z) / HORIZON.cell) * wide + Math.floor((px - x) / HORIZON.cell)] ?? NaN;
-const day = reliefOf(land(), closed), flat = { day, night: day, tunnel: day };
+const { day } = reliefsOf(land(), closed), flat = { day, night: day, tunnel: day };
 
 test('the relief never stands above the land around it', () => {
   const random = seededRandom(5), spot = (): number => (random() * 2 - 1) * (HALF - HORIZON.cell * 2);
@@ -88,8 +88,14 @@ test('every side of a thing counts, not only its middle', () => {
   assert.deepEqual([1, 20].map((room) => horizon.hides(0, 23, 150, room)), [true, false], 'its far side, lower than the eye');
 });
 
+test('the shared terrain pass keeps day heights and opens every cell touched by a night cut', () => {
+  const road: Gap = (_x, _y, _z, side) => side > 0 && side < 60, terrain = land(80), both = reliefsOf(terrain, road);
+  assert.deepEqual(both.day, reliefsOf(land(), road).day);
+  assert.deepEqual(both.night, reliefsOf(terrain, (x, y, z, side, cut) => cut > 0 || road(x, y, z, side, cut)).day);
+});
+
 test('land that is cut away hides nothing', () => {
-  const road: Gap = (_x, _y, _z, side) => side > 0 && side < 60, night: Gap = (_x, _y, _z, _side, cut) => cut > 0, whole = new Horizon(flat), parted = new Horizon({ day: reliefOf(land(), road), night: reliefOf(land(80), night), tunnel: day }), eye = { x: 0, y: 4, z: -60 };
+  const road: Gap = (_x, _y, _z, side) => side > 0 && side < 60, whole = new Horizon(flat), parted = new Horizon({ day: reliefsOf(land(), road).day, night: reliefsOf(land(80), closed).night, tunnel: day }), eye = { x: 0, y: 4, z: -60 };
   const asked = (horizon: Horizon, turned: boolean): boolean[] => {
     horizon.look({ ...eye }, 0, turned);
     return ([[50, 130], [190, 160], [-190, 70]] as const).map(([x, z]) => horizon.hides(x, 6, z, 2));

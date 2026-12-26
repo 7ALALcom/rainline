@@ -17,7 +17,7 @@ import { withFlowerBanks } from './flower-banks.ts';
 import { clearHill } from './clearings.ts';
 import { LAND, layeredNoise, VERGE, vergeHeight } from './ground-plan.ts';
 import { buildLand, GROUND_PARS, groundLaid, horizonOf } from './land.ts';
-import { mouthBanks, withMouthDress } from './mouth-slope.ts';
+import { mouthBanks, mouthSlopes, withMouthDress } from './mouth-slope.ts';
 import { muralTexture, MURALS } from './murals.ts';
 import { mayOpen } from './openings.ts';
 import { extrude, type ProfilePoint } from './place.ts';
@@ -99,6 +99,13 @@ export function bankProfile(station: number): ProfilePoint[] {
 }
 
 export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageAssets): CoastView {
+  const steps = assembleCoast(track, shared, assets);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+export function* assembleCoast(track: Track, shared: MirageUniforms, assets: MirageAssets): Generator<void, CoastView> {
   const group = new THREE.Group(), unshaded: THREE.Object3D[] = [];
   const add = (mesh: THREE.Mesh, key: string, shadow = true): THREE.Mesh => {
     takesLight(mesh, { key });
@@ -110,9 +117,17 @@ export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageA
     unshaded.push(mesh);
     return mesh;
   };
-  const dress = withMouthDress(track, assets.land.geometry, assets.dress);
+  const slopes = mouthSlopes(track, assets.land.geometry), dress = withMouthDress(track, slopes, assets.dress);
   const mouth = { ...frameAlong(track, STATION.tunnelFrom, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), lift: roadLift(STATION.tunnelFrom) }, horizon = horizonOf(track, assets.land.geometry, mouth);
-  const land = buildLand(assets.land, shared, mouth), rocks = buildRocks(assets.rocks, assets.land, dress, shared, horizon), barrier = buildBarrier(track, shared), flora = buildFlora(assets.flora, clearHill(track, withTownPlants(track, withSlopePlants(track, assets.land.geometry, withFlowerBanks(track, withEdgePlants(track, dress))))), shared, horizon), town = buildTown(assets.town, assets.dress, shared, track), life = buildTownLife(assets.town, assets.dress, shared), poles = buildPoles(assets.poles, assets.dress, shared), roadside = buildRoadside(track, shared, assets), scree = buildScree(track, assets.land, shared);
+  const land = buildLand(assets.land, shared, mouth), rocks = buildRocks(assets.rocks, assets.land, dress, shared, horizon), barrier = buildBarrier(track, shared);
+  yield;
+  const plants = clearHill(track, withTownPlants(track, withSlopePlants(track, assets.land.geometry, withFlowerBanks(track, withEdgePlants(track, dress)))));
+  yield;
+  const flora = buildFlora(assets.flora, plants, shared, horizon);
+  yield;
+  const town = buildTown(assets.town, assets.dress, shared, track), life = buildTownLife(assets.town, assets.dress, shared), poles = buildPoles(assets.poles, assets.dress, shared);
+  yield;
+  const roadside = buildRoadside(track, shared, assets), scree = buildScree(track, assets.land, shared);
   group.add(land, scree, rocks.group, barrier, flora.group, town.group, life.group, poles.group, roadside.group);
   unshaded.push(land, scree, rocks.group, barrier, flora.group, town.group, life.group, poles.group, roadside.group);
   add(buildVineyard(track, assets.land, shared), 'terraces');
@@ -130,7 +145,7 @@ export function buildCoast(track: Track, shared: MirageUniforms, assets: MirageA
   });
   add(new THREE.Mesh(mergeGeometries(paintings), finish(new THREE.MeshStandardMaterial({ map: muralTexture(), normalMap: surfaceMaps('stucco', 1).normalMap, roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), shared, 'murals', { family: 'painted', baked: true })), 'murals', false);
 
-  add(new THREE.Mesh(mergeGeometries([...BANK.spans.map(([from, to]) => extrude(track, from, to, BANK.step, bankProfile)), ...mouthBanks(track, assets.land.geometry)]), finish(new THREE.MeshStandardMaterial({ roughness: 0.97, side: THREE.DoubleSide }), shared, 'bank', {
+  add(new THREE.Mesh(mergeGeometries([...BANK.spans.map(([from, to]) => extrude(track, from, to, BANK.step, bankProfile)), ...mouthBanks(track, slopes)]), finish(new THREE.MeshStandardMaterial({ roughness: 0.97, side: THREE.DoubleSide }), shared, 'bank', {
     family: 'slopes', world: 'both', probes: true, uniforms: assets.land.ground, declare: GROUND_PARS,
     normal: `vec3 bankUp = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
 bankUp *= bankUp.y < 0.0 ? -1.0 : 1.0;

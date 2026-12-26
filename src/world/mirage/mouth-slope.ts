@@ -95,14 +95,14 @@ type Triangle = readonly [Triple, Triple, Triple];
 export type Heights = (flank: number, out: number) => number;
 
 export function heightsAt(geometry: THREE.BufferGeometry, mouth: Mouth): Heights {
-  const position = geometry.getAttribute('position'), index = geometry.getIndex(), { flank: [fromFlank, toFlank], out: [fromOut, toOut], cell, sunk } = SLOPE.window, wide = Math.ceil((toFlank - fromFlank) / cell), deep = Math.ceil((toOut - fromOut) / cell), bins = Array.from({ length: wide * deep }, (): Triangle[] => []), floor = LAND.seaLevel - sunk - mouth.lift;
-  const near = (at: number): boolean => Math.hypot(position.getX(at) - mouth.at[0], position.getZ(at) - mouth.at[1]) < SLOPE.window.reach, corner = (at: number): Triple => {
+  const position = geometry.getAttribute('position'), index = geometry.getIndex(), { flank: [fromFlank, toFlank], out: [fromOut, toOut], cell, sunk, reach } = SLOPE.window, wide = Math.ceil((toFlank - fromFlank) / cell), deep = Math.ceil((toOut - fromOut) / cell), bins = Array.from({ length: wide * deep }, (): Triangle[] => []), floor = LAND.seaLevel - sunk - mouth.lift;
+  const corner = (at: number): Triple => {
     const [s, y, out] = atMouth(mouth, position.getX(at), position.getY(at), position.getZ(at));
     return [s * mouth.sea, y, out];
   };
   for (let i = 0; i < (index?.count ?? 0); i += 3) {
-    const first = index?.getX(i) ?? 0;
-    if (!near(first)) continue;
+    const first = index?.getX(i) ?? 0, dx = position.getX(first) - mouth.at[0], dz = position.getZ(first) - mouth.at[1];
+    if (Math.abs(dx) >= reach || Math.abs(dz) >= reach || Math.hypot(dx, dz) >= reach) continue;
     const a = corner(first), b = corner(index?.getX(i + 1) ?? 0), c = corner(index?.getX(i + 2) ?? 0), span = (at: 0 | 2, from: number, most: number): Pair => [Math.max(Math.floor((Math.min(a[at], b[at], c[at]) - from) / cell), 0), Math.min(Math.floor((Math.max(a[at], b[at], c[at]) - from) / cell), most - 1)], [left, right] = span(0, fromFlank, wide), [back, front] = span(2, fromOut, deep);
     for (let column = left; column <= right; column++) for (let row = back; row <= front; row++) bins[row * wide + column]?.push([a, b, c]);
   }
@@ -165,9 +165,15 @@ function sheet(mouth: Mouth, flanks: readonly number[], outs: readonly number[],
   return geometry;
 }
 
-export function mouthBanks(track: Track, land: THREE.BufferGeometry): THREE.BufferGeometry[] {
-  return mouths(track).flatMap((mouth) => {
-    const ground = heightsAt(land, mouth), { fill, shoulder } = SLOPE;
+type Slopes = readonly { readonly mouth: Mouth; readonly ground: Heights }[];
+
+export function mouthSlopes(track: Track, land: THREE.BufferGeometry | Slopes): Slopes {
+  return land instanceof THREE.BufferGeometry ? mouths(track).map((mouth) => ({ mouth, ground: heightsAt(land, mouth) })) : land;
+}
+
+export function mouthBanks(track: Track, land: THREE.BufferGeometry | Slopes): THREE.BufferGeometry[] {
+  return mouthSlopes(track, land).flatMap(({ mouth, ground }) => {
+    const { fill, shoulder } = SLOPE;
     return [
       sheet(mouth, fill.flanks, [fill.outs[0] + 0.3, ...fill.outs], (flank, out) => {
         if (out > fill.outs[0]) return fillHeight(mouth, ground, flank, fill.outs[0]) - (flank < fill.skirtFrom ? fill.skirt : 0);
@@ -180,10 +186,9 @@ export function mouthBanks(track: Track, land: THREE.BufferGeometry): THREE.Buff
 
 const twinOf = (piece: string): string => piece.endsWith('-a') ? `${piece.slice(0, -1)}b` : `${piece.slice(0, -1)}a`;
 
-export function mouthRocks(track: Track, land: THREE.BufferGeometry, names: readonly string[]): Float32Array {
+export function mouthRocks(track: Track, land: THREE.BufferGeometry | Slopes, names: readonly string[]): Float32Array {
   const random = seededRandom(SLOPE.seed), wide = Object.keys(ROCK_ROW).length;
-  return Float32Array.from(mouths(track).flatMap((mouth) => {
-    const ground = heightsAt(land, mouth);
+  return Float32Array.from(mouthSlopes(track, land).flatMap(({ mouth, ground }) => {
     return SLOPE.rocks.flatMap(({ piece, flank, above = 0, level, out, turn, pitch, scale, tall }) => {
       const row = new Array<number>(wide).fill(0), at = inWorld(mouth, [flank * mouth.sea, level ?? soilHeight(mouth, ground, flank, out) + above, out]), way = turn * mouth.sea, index = names.indexOf(mouth.sea > 0 ? piece : twinOf(piece));
       if (index < 0) return [];
@@ -222,10 +227,10 @@ export function yawToward(row: number, lean: number, heading: number): number {
   return heading - Math.atan2(-Math.sin(across), Math.cos(across) * Math.sin(ahead));
 }
 
-export function mouthPlants(track: Track, land: THREE.BufferGeometry, names: readonly string[], before = 0): Float32Array {
+export function mouthPlants(track: Track, land: THREE.BufferGeometry | Slopes, names: readonly string[], before = 0): Float32Array {
   const random = seededRandom(SLOPE.seed + 1), wide = Object.keys(PLANT_ROW).length, rows: number[][] = [];
-  for (const mouth of mouths(track)) {
-    const ground = heightsAt(land, mouth), away = Math.atan2(mouth.out[0], mouth.out[1]);
+  for (const { mouth, ground } of mouthSlopes(track, land)) {
+    const away = Math.atan2(mouth.out[0], mouth.out[1]);
     for (const { kinds, flank: flanks, out: outs, count, scale, level, lean: leans } of SLOPE.plants) {
       const pieces = names.flatMap((name, piece) => kinds.includes(name.split('-')[0] ?? '') ? [piece] : []);
       for (let i = 0; i < count && pieces.length > 0; i++) {
@@ -255,5 +260,7 @@ const joined = (first: Float32Array, second: Float32Array): Float32Array => {
   return all;
 };
 
-export const withMouthDress = (track: Track, land: THREE.BufferGeometry, dress: Dress): Dress =>
-  ({ ...dress, rocks: joined(clearFront(track, dress.rocks, dress.note.rocks), mouthRocks(track, land, dress.note.rocks)), plants: joined(dress.plants, mouthPlants(track, land, dress.note.plants, dress.plants.length / Object.keys(PLANT_ROW).length)) });
+export function withMouthDress(track: Track, land: THREE.BufferGeometry | Slopes, dress: Dress): Dress {
+  const slopes = mouthSlopes(track, land);
+  return { ...dress, rocks: joined(clearFront(track, dress.rocks, dress.note.rocks), mouthRocks(track, slopes, dress.note.rocks)), plants: joined(dress.plants, mouthPlants(track, slopes, dress.note.plants, dress.plants.length / Object.keys(PLANT_ROW).length)) };
+}

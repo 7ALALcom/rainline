@@ -11,7 +11,7 @@ import type { Venue, VenueInfo } from '../venue.ts';
 import { mirageAssets } from './assets.ts';
 import { loadLight } from './baked.ts';
 import { buildBridge } from './bridge.ts';
-import { buildCoast } from './coast.ts';
+import { assembleCoast } from './coast.ts';
 import { DISTANT, settles } from './distant.ts';
 import { createMirageUniforms } from './finish.ts';
 import { buildGlimmer } from './glimmer.ts';
@@ -40,16 +40,37 @@ export const MIRAGE = {
 } as const;
 
 export function buildMirageVenue(info: VenueInfo, stage: Stage, initiallyActive = true): Venue {
+  const steps = assembleVenue(info, stage, initiallyActive);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+export async function openingVenue(info: VenueInfo, stage: Stage): Promise<Venue> {
+  const steps = assembleVenue(info, stage, false);
+  let step = steps.next();
+  while (!step.done) {
+    await new Promise<void>((resume) => { setTimeout(resume, 0); });
+    step = steps.next();
+  }
+  return step.value;
+}
+
+function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean): Generator<void, Venue> {
   const track = buildTrack(info.layout);
   const shared = createMirageUniforms();
   const sky = createMirageSky(stage.scene, stage.renderer, shared, initiallyActive, mirageAssets().sky);
+  yield;
   const ground = buildGround(track, stage.reflection, shared);
   const tunnel = buildTunnel(track, shared);
-  const coast = buildCoast(track, shared, mirageAssets());
+  yield;
+  const coast = yield* assembleCoast(track, shared, mirageAssets());
+  yield;
   const harbour = buildHarbour(track, shared);
   const city = buildNight(track, shared, stage.reflection), bridge = buildBridge(track, shared), monorail = buildMonorail(track, shared), lamps = createCarLamps(track, shared);
   const water = buildWater(track, stage.waterReflection, shared, mirageAssets().land.shore);
   const ahead = new THREE.Vector3(), size = new THREE.Vector2(), pixels = (): number => stage.renderer.getDrawingBufferSize(size).y, glimmer = buildGlimmer(track, mirageAssets().land.geometry, pixels);
+  yield;
   const landmarks = buildLandmarks({ track, shared, stage }), car = new THREE.Vector3();
   const group = new THREE.Group(), distant = new THREE.Group(), settleBridge = settles(bridge.group, group, distant, DISTANT.bridge);
   group.add(ground.group, tunnel.group, coast.group, city.group, monorail.group, bridge.group, lamps.group, harbour.group, landmarks.group, water.mesh, glimmer.points, distant);

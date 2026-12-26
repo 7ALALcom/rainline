@@ -47,6 +47,7 @@ export interface Patches {
   readonly cell: number;
   readonly list: readonly Patch[];
   readonly cells: ReadonlyMap<number, Patch>;
+  readonly rows: Int32Array;
 }
 
 export interface Kept {
@@ -98,42 +99,61 @@ export function measure(spots: Spots, rows: Iterable<number>, geometries: readon
     if (geometry.boundingBox) box.union(geometry.boundingBox);
   }
   if (box.isEmpty()) return;
-  const { min, max } = box, corners = [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => [x, y, z] as const)));
+  const { min, max } = box, xs = [min.x, max.x], ys = [min.y, max.y];
   for (const row of rows) {
-    const at = row * 16, turned = (axis: number, [x, y, z]: readonly [number, number, number]): number => (matrices[at + axis] ?? 0) * x + (matrices[at + 4 + axis] ?? 0) * y + (matrices[at + 8 + axis] ?? 0) * z;
-    for (const corner of corners) {
-      room[row] = Math.max(room[row] ?? 0, Math.hypot(turned(0, corner), turned(2, corner)));
-      tall[row] = Math.max(tall[row] ?? 0, turned(1, corner));
+    const at = row * 16, xx = matrices[at] ?? 0, xy = matrices[at + 1] ?? 0, xz = matrices[at + 2] ?? 0;
+    const yx = matrices[at + 4] ?? 0, yy = matrices[at + 5] ?? 0, yz = matrices[at + 6] ?? 0;
+    const zx = matrices[at + 8] ?? 0, zy = matrices[at + 9] ?? 0, zz = matrices[at + 10] ?? 0;
+    let reach = room[row] ?? 0;
+    for (const x of xs) for (const y of ys) {
+      const px = xx * x + yx * y, pz = xz * x + yz * y;
+      reach = Math.max(reach, Math.hypot(px + zx * min.z, pz + zz * min.z), Math.hypot(px + zx * max.z, pz + zz * max.z));
     }
+    room[row] = reach;
+    tall[row] = Math.max(tall[row] ?? 0, Math.max(xy * min.x, xy * max.x) + Math.max(yy * min.y, yy * max.y) + Math.max(zy * min.z, zy * max.z));
   }
 }
 
 const cellOf = (across: number, along: number): number => (across + HERD.middleCell) * HERD.middleCell * 2 + along + HERD.middleCell;
+const cellAt = (matrices: Float32Array, row: number, cell: number): number => cellOf(Math.floor((matrices[row * 16 + 12] ?? 0) / cell), Math.floor((matrices[row * 16 + 14] ?? 0) / cell));
 
-function binned({ matrices }: Spots, rows: Iterable<number>, cell: number): Map<number, number[]> {
-  const cells = new Map<number, number[]>();
+export function patchesOf({ matrices, tall }: Spots, rows: readonly number[], cell = Infinity): Patches {
+  const bins = new Map<number, number[]>(), cells = new Map<number, Patch>(), grouped = new Int32Array(rows.length);
   for (const row of rows) {
-    const key = cellOf(Math.floor((matrices[row * 16 + 12] ?? 0) / cell), Math.floor((matrices[row * 16 + 14] ?? 0) / cell)), held = cells.get(key);
+    const key = cellAt(matrices, row, cell), held = bins.get(key);
     if (held) held.push(row);
-    else cells.set(key, [row]);
+    else bins.set(key, [row]);
   }
-  return cells;
+  let offset = 0;
+  for (const [key, held] of bins) {
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, top = -Infinity;
+    for (const row of held) {
+      const at = row * 16, x = matrices[at + 12] ?? 0, z = matrices[at + 14] ?? 0;
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minZ = Math.min(minZ, z);
+      maxZ = Math.max(maxZ, z);
+      top = Math.max(top, (matrices[at + 13] ?? 0) + (tall[row] ?? 0) * HERD.taller);
+    }
+    const x = (minX + maxX) / 2, z = (minZ + maxZ) / 2;
+    let reach = 0;
+    for (const row of held) reach = Math.max(reach, Math.hypot((matrices[row * 16 + 12] ?? 0) - x, (matrices[row * 16 + 14] ?? 0) - z));
+    grouped.set(held, offset);
+    cells.set(key, { x, z, reach, top, rows: grouped.subarray(offset, offset + held.length) });
+    offset += held.length;
+  }
+  return { cell, cells, list: [...cells.values()], rows: grouped };
 }
 
-export function patchesOf(spots: Spots, rows: readonly number[], cell = Infinity): Patches {
-  const { matrices, tall } = spots, middle = (values: readonly number[]): number => (values.reduce((low, value) => Math.min(low, value), Infinity) + values.reduce((high, value) => Math.max(high, value), -Infinity)) / 2;
-  const cells = new Map([...binned(spots, rows, cell)].map(([key, held]): [number, Patch] => {
-    const xs = held.map((row) => matrices[row * 16 + 12] ?? 0), zs = held.map((row) => matrices[row * 16 + 14] ?? 0), x = middle(xs), z = middle(zs);
-    return [key, { x, z, reach: xs.reduce((far, value, i) => Math.max(far, Math.hypot(value - x, (zs[i] ?? 0) - z)), 0), top: held.reduce((top, row) => Math.max(top, (matrices[row * 16 + 13] ?? 0) + (tall[row] ?? 0) * HERD.taller), -Infinity), rows: Int32Array.from(held) }];
-  }));
-  return { cell, cells, list: [...cells.values()] };
-}
-
-export function mostWithin(spots: Spots, rows: readonly number[], reach: number): number {
+export function mostWithin({ matrices }: Spots, rows: readonly number[] | Int32Array, reach: number): number {
   if (!Number.isFinite(reach)) return rows.length;
-  const around = new Map<number, number>();
+  const cell = Math.max(HERD.smallestCell, reach), totals = new Map<number, number>(), around = new Map<number, number>();
+  for (const row of rows) {
+    const key = cellAt(matrices, row, cell);
+    totals.set(key, (totals.get(key) ?? 0) + 1);
+  }
   let most = 0;
-  for (const [key, { length }] of binned(spots, rows, Math.max(HERD.smallestCell, reach))) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+  for (const [key, length] of totals) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
     const near = key + cellOf(i, j) - cellOf(0, 0), sum = (around.get(near) ?? 0) + length;
     around.set(near, sum);
     most = Math.max(most, sum);
@@ -206,8 +226,15 @@ export function createHerds(shared: Pick<MirageUniforms, 'uWatch' | 'uTime' | 'u
   let half: number = MIRAGE_SKY.shadowWide.halfExtent, measured = half, wideUntil = -1, turning = false;
   return {
     add({ name, spots, patches, parts, kept = [], step, inner = 0, outer = 0, shade = 0, casts = false, mirrored = false, share, phase = (herds.length * HERD.spread) % 1 }) {
-      const { matrices, size, room, tall, cut } = spots, rows = patches.list.flatMap((patch) => [...patch.rows]), sizes = rows.map((row) => size[row] ?? 1), biggest = sizes.reduce((most, value) => Math.max(most, value), 0), smallest = sizes.reduce((least, value) => Math.min(least, value), Infinity), roomiest = rows.reduce((most, row) => Math.max(most, room[row] ?? 0), 0);
-      if (sizes.some((large) => [outer, casts ? shade : 0].some((edge) => !fadesApart(inner * large, edge * large)))) throw new Error(`${name} leaves before it has come`);
+      const { matrices, size, room, tall, cut } = spots, { rows } = patches;
+      let biggest = 0, smallest = Infinity, roomiest = 0;
+      for (const row of rows) {
+        const large = size[row] ?? 1;
+        biggest = Math.max(biggest, large);
+        smallest = Math.min(smallest, large);
+        roomiest = Math.max(roomiest, room[row] ?? 0);
+        if (!fadesApart(inner * large, outer * large) || casts && !fadesApart(inner * large, shade * large)) throw new Error(`${name} leaves before it has come`);
+      }
       const most = Math.max(1, mostWithin(spots, rows, outer === 0 ? Infinity : fadeEnd(outer * biggest) + step)), held = new Int32Array(most).fill(-1), used = SHOWN_FIRST.map(() => 0);
       picks.forEach((pick, group) => { if (pick.length < rows.length) picks[group] = new Int32Array(rows.length); });
       const places = instanced(most, 16), fades = instanced(most, 4), copies = kept.map((one) => ({ ...one, into: instanced(most, one.wide) })), counts = { shown: 0, cast: 0, wide: 0, all: 0 };

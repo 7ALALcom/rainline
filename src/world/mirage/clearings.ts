@@ -18,6 +18,7 @@ export const CLEARINGS = {
 
 const sizeOf = (sizes: Readonly<Record<string, number>>, name: string): number => Object.entries(sizes).find(([kind]) => name.startsWith(kind))?.[1] ?? 0;
 const crownOf = (name: string): number => sizeOf(CLEARINGS.crowns, name);
+const wide = Object.keys(PLANT_ROW).length;
 
 export function throughStone(x: number, z: number, crown: number): boolean {
   const { half, from, to, stone } = CLEARINGS.ruin;
@@ -27,7 +28,7 @@ export function throughStone(x: number, z: number, crown: number): boolean {
 
 export function beforeLetters(name: string, across: number, ahead: number): boolean {
   const { trees, shrubs } = CLEARINGS.board, within = (room: { readonly across: number; readonly ahead: readonly [number, number] }): boolean => Math.abs(across) < room.across && ahead > room.ahead[0] && ahead < room.ahead[1];
-  return crownOf(name) > 0 && within(trees) || CLEARINGS.shrubs.some((kind) => name.startsWith(kind)) && within(shrubs);
+  return within(trees) && crownOf(name) > 0 || within(shrubs) && CLEARINGS.shrubs.some((kind) => name.startsWith(kind));
 }
 
 export function throughHill(name: string, lateral: number, foot: number, hill: number): boolean {
@@ -35,27 +36,36 @@ export function throughHill(name: string, lateral: number, foot: number, hill: n
   return name.startsWith(kind) && Math.abs(lateral) < near && hill > foot && hill < foot + top;
 }
 
+function withoutRows(dress: Dress, gone: readonly number[]): Dress {
+  if (!gone.length) return dress;
+  const { plants } = dress, cleared = new Float32Array(plants.length - gone.length * wide);
+  let from = 0, into = 0;
+  for (const row of gone) {
+    cleared.set(plants.subarray(from, row), into);
+    into += row - from;
+    from = row + wide;
+  }
+  cleared.set(plants.subarray(from), into);
+  return { ...dress, plants: cleared };
+}
+
 export function clearHill(track: Track, dress: Dress): Dress {
-  const { plants, note } = dress, wide = Object.keys(PLANT_ROW).length, gone = new Set<number>();
+  const { plants, note } = dress, gone: number[] = [];
   for (let row = 0; row < plants.length; row += wide) {
     const near = plants[row + PLANT_ROW.station] ?? 0, name = note.plants[plants[row + PLANT_ROW.piece] ?? 0] ?? '';
     if (near < HUMP.from || near > HUMP.to || !name.startsWith(CLEARINGS.hill.kind)) continue;
     const { lateral, progress } = locate(track, plants[row + PLANT_ROW.x] ?? 0, plants[row + PLANT_ROW.z] ?? 0, null);
-    if (throughHill(name, lateral, (plants[row + PLANT_ROW.y] ?? 0) - (track.relief?.height(progress, 0, 0) ?? 0), humpHeight(progress))) gone.add(row);
+    if (throughHill(name, lateral, (plants[row + PLANT_ROW.y] ?? 0) - (track.relief?.height(progress, 0, 0) ?? 0), humpHeight(progress))) gone.push(row);
   }
-  return gone.size === 0 ? dress : { ...dress, plants: plants.filter((_, i) => !gone.has(i - i % wide)) };
+  return withoutRows(dress, gone);
 }
 
 export function clearPlants(track: Track, dress: Dress): Dress {
-  const { plants, note } = dress, wide = Object.keys(PLANT_ROW).length, kept: number[] = [], board = beforeBoard(track), ruin = ruinPlace(track).invert(), at = new THREE.Vector3(), crowns = note.plants.map(crownOf), tops = note.plants.map((name) => sizeOf(CLEARINGS.tops, name));
+  const { plants, note } = dress, gone: number[] = [], board = beforeBoard(track), deck = underDeck(track), ruin = ruinPlace(track).invert(), at = new THREE.Vector3(), crowns = note.plants.map(crownOf), tops = note.plants.map((name) => sizeOf(CLEARINGS.tops, name));
   for (let row = 0; row < plants.length; row += wide) {
     const field = (name: keyof typeof PLANT_ROW): number => plants[row + PLANT_ROW[name]] ?? 0, x = field('x'), y = field('y'), z = field('z'), piece = field('piece'), crown = (crowns[piece] ?? 0) * field('scale');
     at.set(x, y, z).applyMatrix4(ruin);
-    if (throughStone(at.x, at.z, crown) || inStation(x, y, z, crown, (tops[piece] ?? 0) * field('scale')) || beforeLetters(note.plants[piece] ?? '', ...board(x, z)) || onLookout(track, field('station'), x, z) || underDeck(track, x, y, z, crown)) continue;
-    kept.push(row);
+    if (throughStone(at.x, at.z, crown) || inStation(x, y, z, crown, (tops[piece] ?? 0) * field('scale')) || beforeLetters(note.plants[piece] ?? '', ...board(x, z)) || onLookout(track, field('station'), x, z) || deck(x, y, z, crown)) gone.push(row);
   }
-  if (kept.length * wide === plants.length) return dress;
-  const cleared = new Float32Array(kept.length * wide);
-  kept.forEach((from, row) => cleared.set(plants.subarray(from, from + wide), row * wide));
-  return { ...dress, plants: cleared };
+  return withoutRows(dress, gone);
 }

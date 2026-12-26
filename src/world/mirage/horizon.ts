@@ -45,23 +45,28 @@ function lowestAround(from: Float32Array, wide: number, deep: number): Float32Ar
   return sure;
 }
 
-export function reliefOf(land: THREE.BufferGeometry, gap: Gap): Relief {
+export function reliefsOf(land: THREE.BufferGeometry, gap: Gap): Pick<Reliefs, 'day' | 'night'> {
   const place = land.getAttribute('position').array, sides = land.getAttribute('aSide').array, cuts = land.getAttribute('aCut').array, corners = land.getIndex()?.array ?? [], { cell } = HORIZON;
   land.computeBoundingBox();
   const { min, max } = land.boundingBox ?? { min: { x: 0, z: 0 }, max: { x: 0, z: 0 } }, x = Math.floor(min.x / cell) * cell, z = Math.floor(min.z / cell) * cell, wide = Math.ceil((max.x - x) / cell) + 1, deep = Math.ceil((max.z - z) / cell) + 1;
-  const lows = new Float32Array(wide * deep).fill(Infinity), open = Uint8Array.from(sides, (side, corner) => (gap(place[corner * 3] ?? 0, place[corner * 3 + 1] ?? 0, place[corner * 3 + 2] ?? 0, side, cuts[corner] ?? 0) ? 1 : 0));
+  const lows = new Float32Array(wide * deep).fill(Infinity), missingAtNight = new Uint8Array(lows.length), open = new Uint8Array(sides.length);
+  for (let i = 0; i < sides.length; i++) if (gap(place[i * 3] ?? 0, place[i * 3 + 1] ?? 0, place[i * 3 + 2] ?? 0, sides[i] ?? 0, cuts[i] ?? 0)) open[i] = 1;
   for (let i = 0; i < corners.length; i += 3) {
     const a = corners[i] ?? 0, b = corners[i + 1] ?? 0, c = corners[i + 2] ?? 0;
+    const cut = (cuts[a] ?? 0) > 0 || (cuts[b] ?? 0) > 0 || (cuts[c] ?? 0) > 0;
     const ax = (place[a * 3] ?? 0) - x, ay = place[a * 3 + 1] ?? 0, az = (place[a * 3 + 2] ?? 0) - z, bx = (place[b * 3] ?? 0) - x, by = place[b * 3 + 1] ?? 0, bz = (place[b * 3 + 2] ?? 0) - z, cx = (place[c * 3] ?? 0) - x, cy = place[c * 3 + 1] ?? 0, cz = (place[c * 3 + 2] ?? 0) - z;
     const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az), upX = area === 0 ? 0 : ((by - ay) * (cz - az) - (cy - ay) * (bz - az)) / area, upZ = area === 0 ? 0 : ((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / area;
     const west = Math.min(ax, bx, cx), east = Math.max(ax, bx, cx), north = Math.min(az, bz, cz), south = Math.max(az, bz, cz), lowest = (open[a] ?? 0) + (open[b] ?? 0) + (open[c] ?? 0) > 0 ? -Infinity : Math.min(ay, by, cy);
     for (let j = Math.floor(north / cell); j <= Math.floor(south / cell); j++) for (let k = Math.floor(west / cell); k <= Math.floor(east / cell); k++) {
       const at = j * wide + k, atX = upX > 0 ? Math.max(west, k * cell) : Math.min(east, (k + 1) * cell), atZ = upZ > 0 ? Math.max(north, j * cell) : Math.min(south, (j + 1) * cell);
+      if (cut) missingAtNight[at] = 1;
       lows[at] = Math.min(lows[at] ?? 0, lowest === -Infinity || area === 0 ? lowest : Math.max(lowest, ay + (atX - ax) * upX + (atZ - az) * upZ));
     }
   }
   for (let at = 0; at < lows.length; at++) if (lows[at] === Infinity) lows[at] = -Infinity;
-  return { sure: lowestAround(lows, wide, deep), wide, deep, x, z };
+  const day = { sure: lowestAround(lows, wide, deep), wide, deep, x, z };
+  for (let at = 0; at < lows.length; at++) if (missingAtNight[at]) lows[at] = -Infinity;
+  return { day, night: { ...day, sure: lowestAround(lows, wide, deep) } };
 }
 
 export function bored(relief: Relief, holes: readonly Spot[]): Relief {

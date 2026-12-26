@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { houseNeighbours } from './house-neighbours.ts';
 import { clashOf, shutterHues, TOWN_PAINT, washAt, washed, washHouses, type Quarter, type Spot } from './town-paint.ts';
 import { TOWN_SKIN } from './town-skin.ts';
 
 const ROWS = 40, STEP = 12, HARSH = 0.17, GOLDEN = 0.6180339887, count = ROWS * ROWS;
 const places = Array.from({ length: count }, (_, row): Spot => [(row % ROWS) * STEP, Math.floor(row / ROWS) * STEP]), seeds = Array.from({ length: count }, (_, row) => (row * GOLDEN * 0.731) % 1);
 const luma = ({ r, g, b }: THREE.Color): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+test('a wider search shared with nearby roofs keeps the same walls and shutters', () => {
+  const neighbours = houseNeighbours(places, Math.max(TOWN_PAINT.near, TOWN_PAINT.shutters.near) + STEP);
+  const hues = TOWN_SKIN.shutters.colours.length, pale = places.map((_, row) => row % 7 === 0);
+  const quarters = places.map((_, row): Quarter => row % 2 === 0 ? 'quay' : 'street');
+  assert.deepEqual(washHouses(places, seeds, pale, quarters, neighbours), washHouses(places, seeds, pale, quarters));
+  assert.deepEqual(shutterHues(places, seeds, hues, neighbours), shutterHues(places, seeds, hues));
+});
 
 test('houses beside each other never wear the same wash', () => {
   const washes = washHouses(places, seeds);
