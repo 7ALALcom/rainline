@@ -5,6 +5,7 @@ import { skipUnlitDirectLights } from '../../render/direct-lights.ts';
 import { smoothstep } from '../../../sim/math.ts';
 import { STATION } from '../../../sim/mirage/course.ts';
 import { CAR_LAMPS, lampNear } from '../mirage/lamps.ts';
+import { leaveRoom, lightRoom } from '../tunnel-room.ts';
 import { cabinDeclare, cabinFragment, CABIN_LIGHT, CabinLight, cabinLights, cabinVertex, passing, streetLamps } from './light.ts';
 import { paneThrough } from './openings.ts';
 import { glassSky } from './windscreen.ts';
@@ -115,21 +116,30 @@ test('at night the sky puts a cool light into the windscreen and the street a wa
 });
 
 test('the cool light of the sky stays outside the tunnel and comes back without a step', () => {
-  const car = new THREE.Group(), holder = new THREE.Group(), light = new CabinLight(panes, wheel), { tunnel, front } = CABIN_LIGHT.street, middle = (STATION.tunnelFrom + STATION.tunnelTo) / 2;
+  const car = new THREE.Group(), holder = new THREE.Group(), light = new CabinLight(panes, wheel), { tunnel: { amber, white }, front } = CABIN_LIGHT.street, middle = (STATION.tunnelFrom + STATION.tunnelTo) / 2;
   car.add(holder);
   light.setNight(1);
-  light.follow(holder, car, middle);
-  const inside = light.uniforms.uCabinSky.value[0]?.clone() ?? new THREE.Vector3();
-  assert.ok(inside.x > inside.y && inside.y > inside.z && Math.abs(inside.y / inside.x - tunnel[1] / tunnel[0]) < 1e-6);
+  const seen = (front: number): THREE.Vector3 => {
+    lightRoom(middle, front, 1);
+    light.follow(holder, car, middle);
+    return light.uniforms.uCabinSky.value[0]?.clone() ?? new THREE.Vector3();
+  };
+  const inside = seen(STATION.tunnelFrom), turned = seen(STATION.tunnelTo + 300);
+  assert.ok(inside.x > inside.y && inside.y > inside.z && Math.abs(inside.y / inside.x - amber[1] / amber[0]) < 1e-6, 'amber until the panels turn');
+  assert.ok(Math.abs(turned.y / turned.x - white[1] / white[0]) < 1e-6 && turned.length() > inside.length() * 1.3, 'white and brighter after');
   light.follow(holder, car, 1000);
   assert.ok((light.uniforms.uCabinSky.value[0]?.distanceTo(new THREE.Vector3(...front)) ?? 1) < 1e-9);
-  let last: THREE.Vector3 | null = null;
-  for (let station = STATION.tunnelTo - 60; station < STATION.tunnelTo + 80; station += 0.5) {
-    light.follow(holder, car, station);
-    const now = light.uniforms.uCabinSky.value[0]?.clone() ?? inside;
-    if (last) assert.ok(last.distanceTo(now) < 0.012, `${last.toArray()} to ${now.toArray()} at ${station}`);
-    last = now;
+  for (const panels of [STATION.tunnelFrom, STATION.tunnelTo + 300]) {
+    lightRoom(middle, panels, 1);
+    let last: THREE.Vector3 | null = null;
+    for (let station = STATION.tunnelTo - 60; station < STATION.tunnelTo + 80; station += 0.5) {
+      light.follow(holder, car, station);
+      const now = light.uniforms.uCabinSky.value[0]?.clone() ?? inside;
+      if (last) assert.ok(last.distanceTo(now) < Math.min(last.length(), now.length()) * 0.1, `${last.toArray()} to ${now.toArray()} at ${station}`);
+      last = now;
+    }
   }
+  leaveRoom();
 });
 
 test('the lamps of the road pass by the windows on the ground and are left behind in the air', () => {

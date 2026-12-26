@@ -6,7 +6,7 @@ import { lerp, smoothstep } from '../../../sim/math.ts';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { TURN } from '../../../sim/mirage/world.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
-import { BAKE, BLAZE, createMirageUniforms, finish, GLINT, hazeAt, lampLit, LAMPS, ROAD_SUN, SLIM, SOFT_CUT, THIN_AIR, type FinishOptions } from './finish.ts';
+import { BAKE, BLAZE, createMirageUniforms, finish, GLINT, hazeAt, lampLit, LAMPS, ROAD_SUN, SLIM, SOFT_CUT, SUN_PATCH, THIN_AIR, type FinishOptions } from './finish.ts';
 import { BRIDGE } from './bridge-plan.ts';
 import type { Family } from './finish-kin.ts';
 import { NIGHT_HILLS } from './night-hills.ts';
@@ -182,6 +182,7 @@ test('a road under the lamps wears its own marks before it is lit, and its sheen
   assert.ok(fragment.indexOf('#include <lights_fragment_maps>') < fragment.indexOf('float sheenPeak'));
   const { from, soft } = LAMPS.sheen;
   assert.ok(from[1] < from[0] && soft[1] > soft[0], 'a lamp just above the wet road blinds no one');
+  assert.ok(fragment.includes(`uShade * smoothstep(${1 - SUN_PATCH.fades[0]}.0, ${1 - SUN_PATCH.fades[1]}.0, vStation.x)`), 'the sun reaches into the tunnel from its exit only');
   const bright = fragment.indexOf(`mirageSun * mix(${ROAD_SUN.day}, 1.0, max(uTurn, uDusk))`);
   assert.ok(bright > fragment.indexOf('float mirageSun') && ROAD_SUN.day > 0.4 && ROAD_SUN.day < 1, 'the asphalt lies darker in the sun than in the photograph it is made of, by day only');
   const greyer = fragment.indexOf('radiance = mix(vec3(dot(radiance');

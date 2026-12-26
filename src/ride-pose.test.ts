@@ -37,6 +37,23 @@ test('on a hill the nose follows the grade of the road', () => {
   assert.ok(Math.abs(pose.grade - grade) < 0.01, `${pose.grade} ${grade}`);
 });
 
+test('the car knows the shape of the road in front of it, over a crest, through a dip and against the direction of the race', () => {
+  for (const station of [40, HILL, 180, 580, STATION.tunnelFrom + 40, FLAT]) for (const about of [0, Math.PI]) {
+    const pose = createRidePose(), { root, index } = carAt(station), ride = rideOf(wheelSurface(track, index, root.position.x, root.position.z), true), at = new THREE.Vector3();
+    root.rotation.y += about;
+    pose.reset(ride);
+    for (let i = 0; i < 90; i++) { pose.settle(ride); pose.pose(root, track, index, ride, 40, 1, DT); }
+    root.updateMatrixWorld(true);
+    const { ahead } = pose.sample(track, index, root, WHEELS, ride);
+    assert.ok(ahead);
+    for (let metres = 2; metres <= 26; metres += 3) {
+      at.set(0, ahead(metres), metres).applyMatrix4(root.matrixWorld);
+      const road = wheelSurface(track, locate(track, at.x, at.z, index + Math.round(metres * Math.cos(about) / track.spacing)).index, at.x, at.z);
+      assert.ok(Math.abs(at.y - road) < 0.03, `${station} ${about} ${metres}: ${at.y} over ${road}`);
+    }
+  }
+});
+
 test('on the ramp the nose follows the slope and the wheels touch it', () => {
   const pose = createRidePose(), { root, index } = carAt((STATION.rampFrom + STATION.rampTo) / 2 + 6), ride = rideOf(wheelSurface(track, index, root.position.x, root.position.z), true);
   pose.reset(ride);

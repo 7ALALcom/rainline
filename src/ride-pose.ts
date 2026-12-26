@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from '../sim/math.ts';
 import { wheelRoadOffset, type RideSample, type WheelFootprint } from '../sim/suspension.ts';
-import type { Track } from '../sim/track.ts';
+import { sampleAt, type Track } from '../sim/track.ts';
 import { surfaceBank, wheelSurface } from '../sim/track-surface.ts';
 import { craftTurn } from './camera/craft-view.ts';
 
@@ -86,7 +86,9 @@ export function createRidePose(): RidePose {
         const ground = wheelSurface(track, index, x + wheel.x * cosine + wheel.z * sine, z - wheel.x * sine + wheel.z * cosine);
         offsets[i] = wheelRoadOffset(wheel.z, y + wheel.x * Math.sin(bank), root.rotation.x, ground);
       }
-      return { grounded: ride.grounded, landingSpeed: ride.landingSpeed, sport: ride.sport, bodyY: 0, offsets, craft: ride.craft ?? null };
+      const { tx, tz } = sampleAt(track, index), onward = (sine * tx + cosine * tz) / track.spacing;
+      const ahead = (metres: number): number => wheelRoadOffset(metres, y, root.rotation.x, wheelSurface(track, index + Math.round(metres * onward), x + metres * sine, z + metres * cosine));
+      return { grounded: ride.grounded, landingSpeed: ride.landingSpeed, sport: ride.sport, bodyY: 0, offsets, craft: ride.craft ?? null, ahead };
     },
   };
 }

@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { roadLift, STATION } from '../../../sim/mirage/course.ts';
-import { tilePhase, WAVES } from '../../../sim/mirage/world.ts';
+import { tilePhase, tunnelShelter, WAVES } from '../../../sim/mirage/world.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { seededRandom } from '../random.ts';
 import { surfaceMaps } from '../surfaces.ts';
+import { lightRoom } from '../tunnel-room.ts';
 import { finish, FRONT_AWAY, type MirageUniforms } from './finish.ts';
 import { extrude, tileAt, type ProfilePoint, type Spot } from './place.ts';
 import { exitSign } from './signs.ts';
 import { createTileField, type Tile } from './tiles.ts';
-import { fittingField, FITTINGS, liningMaterial, planFittings } from './tunnel-fit.ts';
+import { fittingField, FITTINGS, planFittings } from './tunnel-fit.ts';
+import { enamelMaterial, glazedMaterial, SKIN } from './tunnel-skin.ts';
 
 export const TUNNEL = {
   shownUntil: 900,
@@ -24,14 +26,13 @@ export const TUNNEL = {
   thickness: 0.07,
   backing: 0.34,
   jitterMetres: 11,
-  lining: 0xd8dedd,
+  lining: 0x9a958c,
   liningLead: 16,
-  liningGlow: [0.34, 0.37, 0.37],
-  liningBand: [0.6, 0.57, 0.5],
+  liningGlow: [0.3, 0.3, 0.28],
+  liningBand: [0.2, 0.19, 0.17],
   liningAged: [0.62, 0.56, 0.5],
   liningRib: { metres: 3.2, half: 0.09, shade: 0.5, soft: 0.02 },
-  concreteTint: 0x857b6e,
-  edgeColour: [0.1, 0.092, 0.08],
+  edgeColour: [0.5, 0.18, 0.045],
   backGlow: [0.5, 0.36, 0.24],
   kerbRelief: 0.35,
   kerbTint: 0x7d8791,
@@ -107,8 +108,6 @@ export function buildTunnel(track: Track, shared: MirageUniforms): TunnelView {
   const group = new THREE.Group();
   const { tunnelFrom, tunnelTo } = STATION;
   const plan = planPanels(track);
-  const concrete = (tint: number, key: string, plates: boolean): THREE.MeshStandardMaterial =>
-    finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3.2), color: tint, roughness: 1, side: THREE.DoubleSide }), shared, key, { ...(plates ? {} : { family: 'walls' } as const), indoor: true, lamps: true, plates, turnGlow: TUNNEL.backGlow });
   const edge = glow(TUNNEL.edgeColour);
   edge.customProgramCacheKey = () => 'mirage-edge';
   edge.onBeforeCompile = (shader) => {
@@ -120,9 +119,9 @@ export function buildTunnel(track: Track, shared: MirageUniforms): TunnelView {
       .replace('#include <common>', '#include <common>\nvarying float vTurning;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTurning * vTurning;');
   };
-  const raw = concrete(TUNNEL.concreteTint, 'panel-concrete', true);
-  const vault = createTileField(plan.vault.map((spot) => tileAt(track, spot)), [raw, liningMaterial(shared, 'panel-vault', FITTINGS.lining.vault), edge], 'flip');
-  const band = createTileField(plan.band.map((spot) => tileAt(track, spot)), [raw, liningMaterial(shared, 'panel-band', FITTINGS.lining.band), edge], 'flip');
+  const raw = glazedMaterial(shared), { enamel } = SKIN;
+  const vault = createTileField(plan.vault.map((spot) => tileAt(track, spot)), [raw, enamelMaterial(shared, 'panel-vault', enamel.vault), edge], 'flip');
+  const band = createTileField(plan.band.map((spot) => tileAt(track, spot)), [raw, enamelMaterial(shared, 'panel-band', enamel.band), edge], 'flip');
   for (const field of [vault, band]) {
     field.mesh.receiveShadow = true;
     group.add(field.mesh);
@@ -139,7 +138,7 @@ float liningRib = abs(fract(vStation.x / ${TUNNEL.liningRib.metres.toFixed(2)}) 
 diffuseColor.rgb *= 1.0 - ${TUNNEL.liningRib.shade} * (1.0 - smoothstep(${TUNNEL.liningRib.half.toFixed(2)}, ${TUNNEL.liningRib.half.toFixed(2)} + max(fwidth(vStation.x), ${TUNNEL.liningRib.soft}), liningRib));`,
   });
   const shell = new THREE.Mesh(inner, lining);
-  shell.castShadow = true;
+  shell.castShadow = shell.receiveShadow = true;
   const cover = new THREE.Mesh(extrude(track, tunnelFrom, tunnelTo, 4, tunnelProfile(1.1)), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1, envMapIntensity: 0, side: THREE.DoubleSide }));
   cover.castShadow = true;
   group.add(shell, cover);
@@ -149,9 +148,10 @@ diffuseColor.rgb *= 1.0 - ${TUNNEL.liningRib.shade} * (1.0 - smoothstep(${TUNNEL
   ])));
   const vertices = kerbs.getAttribute('uv');
   kerbs.setAttribute('aStation', new THREE.Float32BufferAttribute(Array.from({ length: vertices.count }, (_, i) => [vertices.getY(i), vertices.getY(i)]).flat(), 2));
-  const kerbStone = concrete(TUNNEL.kerbTint, 'tunnel-kerb', false);
+  const kerbStone = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / TUNNEL.panelMetres), color: TUNNEL.kerbTint, roughness: 1, side: THREE.DoubleSide }), shared, 'tunnel-kerb', { family: 'walls', indoor: true, lamps: true, plates: false, turnGlow: TUNNEL.backGlow });
   kerbStone.normalScale.setScalar(TUNNEL.kerbRelief);
   const kerb = new THREE.Mesh(kerbs, kerbStone);
+  kerb.receiveShadow = true;
   group.add(kerb);
 
   const segment = (angle: number, inset: number, size: readonly [number, number, number], every: number): Tile[] => {
@@ -184,6 +184,7 @@ diffuseColor.rgb *= 1.0 - ${TUNNEL.liningRib.shade} * (1.0 - smoothstep(${TUNNEL
   for (let station = tunnelFrom + 48; station < tunnelTo - 20; station += 52) for (const lateral of [2.1, -2.1]) fanTiles.push(tileAt(track, { station, lateral, y: TUNNEL.bandTop + TUNNEL.rise - 1.2, size: [1.25, 1.25, 3.4] }));
   const barrel = new THREE.CylinderGeometry(0.5, 0.5, 1, 26, 1, true).rotateX(Math.PI / 2);
   const fans = createTileField(fanTiles, finish(new THREE.MeshStandardMaterial({ color: 0x70757a, roughness: 0.42, metalness: 0.8, side: THREE.DoubleSide }), shared, 'tunnel-fan', { family: 'horns', indoor: true, lamps: true }), 'grow', barrel);
+  for (const { mesh } of [rails, fittings, fans]) mesh.receiveShadow = true;
   group.add(fans.mesh);
 
   for (const field of [reflectors, signs, fans]) field.update(() => 1);
@@ -193,6 +194,7 @@ diffuseColor.rgb *= 1.0 - ${TUNNEL.liningRib.shade} * (1.0 - smoothstep(${TUNNEL
     glowing: lights.map((field) => field.mesh),
     update(station) {
       group.visible = station < TUNNEL.shownUntil || station > track.length - TUNNEL.shownBeforeEnd;
+      lightRoom(station, wave.from + (station - wave.trigger) * wave.rate, tunnelShelter(station));
       if (!group.visible) return;
       const phase = (tile: Tile): number => tilePhase(wave, station, tile.station, tile.delay);
       shared.uFlipMetres.value = wave.flipMetres;

@@ -7,6 +7,7 @@ import { LOOSE, type Loose } from '../../sim/mirage/rival-loose.ts';
 import { footingOf } from '../../sim/mirage/rival-way.ts';
 import { RIVALS, type Rival } from '../../sim/mirage/rivals.ts';
 import type { WayName, Ways } from '../../sim/mirage/sky-way.ts';
+import { wheelRoadOffset } from '../../sim/suspension.ts';
 import { sampleAt, type Track } from '../../sim/track.ts';
 import { carHull } from '../../sim/world/car-hull.ts';
 import { craftTurn } from '../camera/craft-view.ts';
@@ -39,8 +40,10 @@ import { fleetCar, START_NUMBER, type FleetCar } from './rival-fleet.ts';
 import type { WheelPlace } from './rival-fx.ts';
 import { RIVAL_PACK, type RivalFinish, type RivalNote, type RivalShape } from './rival-pack.ts';
 import { footMaterial, footShadow, FOOT_SHADOW, sunShare, type FootMaterial } from './rival-shadow.ts';
+import { layPool, poolShape } from './road-pool.ts';
 import { headlightBeamTexture, tailGlowTexture } from './textures.ts';
 import { groundBank, groundPitch, groundUnder } from './traffic-view.ts';
+import { roomPoolsFor } from './tunnel-room.ts';
 import { createTyreLoads, pressTyre, softTyre, TYRE, tyreShapeOf, tyreSink, type TyreLoads, type TyreSkin } from './tyre-squash.ts';
 import { createWheelSpin, discMesh, FORGED, meltable, partWheel, spokesOf, spunDisc, spunShape, spunSpokes, type PartedWheel, type WheelSpin } from './wheel-spin.ts';
 
@@ -121,6 +124,7 @@ interface RivalCar {
   readonly root: THREE.Group;
   readonly chassis: THREE.Group;
   readonly ground: THREE.Group;
+  readonly beam: THREE.Mesh<THREE.PlaneGeometry>;
   readonly pivots: readonly { readonly pivot: THREE.Group; readonly spin: THREE.Group; readonly skin: TyreSkin | null; readonly side: number; readonly front: boolean; readonly rest: number; readonly beside: number }[];
   readonly loads: TyreLoads;
   readonly outfit: (models: ReadonlyMap<string, CraftModel>) => CraftKit | null;
@@ -224,7 +228,7 @@ const poolLight = (map: THREE.Texture, order: number, colour: readonly [number, 
   new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: order, polygonOffsetUnits: order, color: new THREE.Color().setRGB(...colour), blending: THREE.AdditiveBlending });
 
 function pool(material: THREE.MeshBasicMaterial, size: readonly [number, number], z: number, height: number): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
-  const shape = new THREE.PlaneGeometry(...size).rotateX(-Math.PI / 2), mesh = new THREE.Mesh(z > 0 ? shape.rotateY(Math.PI) : shape, material);
+  const mesh = new THREE.Mesh(z > 0 ? poolShape(size) : new THREE.PlaneGeometry(...size).rotateX(-Math.PI / 2), material);
   mesh.position.set(0, height, z);
   mesh.layers.set(UNREFLECTED_LAYER);
   return mesh;
@@ -319,7 +323,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
     group.add(root, ground);
     return {
       shape: outline, wheelbase: hubs.front[2] - hubs.rear[2], root, chassis, ground, pivots, loads: createTyreLoads(), outfit, trim: { steer: 0, climb: 0 }, air: createRivalAir(seat), lit, shop, coats, worn, treads: new THREE.Vector4(0, 0, 0, 0), parts: freshParts(), rolling: rollingOn(hubs), spins, lamp: style.lamp, foot, before: { way: 'bridge', distance: 0, metres: 0, lateral: 0, x: 0, z: 0, height: 0, yaw: 0, pitch: 0, roll: 0, bank: 0, spun: 0, returns: -1 },
-      pools: [{ material: shadow.material, kind: 'shadow' }, { material: beam.material, kind: 'beam' }, { material: splash.material, kind: 'splash' }],
+      beam, pools: [{ material: shadow.material, kind: 'shadow' }, { material: beam.material, kind: 'beam' }, { material: splash.material, kind: 'splash' }],
       returns: -1, speed: 0, squat: 0, steer: 0, brake: 0, droop: 0, aloft: 0, craft: null, heave: 0, heaveRate: 0, falling: 0, airborne: false,
     };
   };
@@ -395,6 +399,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         ground.visible = surface > look.deckFloor;
         ground.position.set(root.position.x, surface, root.position.z);
         ground.rotation.set(slope * Math.cos(rival.yaw) - bank * Math.sin(rival.yaw), yaw, slope * Math.sin(rival.yaw) + bank * Math.cos(rival.yaw));
+        if (ground.visible) layPool(car.beam, (metres) => wheelRoadOffset(metres, surface, ground.rotation.x, groundUnder(road, along + metres * Math.cos(rival.yaw), lateral)));
         worn.follow(rival.harm, pace, dt, car.returns !== rival.returns);
         car.returns = rival.returns;
         if (dt > 0) {
@@ -436,7 +441,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
           spin.rotation.x = (spin.rotation.x - side * wheelPace(pace, front, loose) * wheelsOut * dt / rest) % (Math.PI * 2);
           if (skin) pressTyre(skin, pivot, spin, sink, car.loads.drag);
         }
-        const near = clamp(1 - (height - surface) / look.poolFade, 0, 1), beamShare = beamOnRoad(daylight, wet) * (1 - worn.dark.front), splashShare = lerp(1, look.splash.dayShare, clamp(daylight, 0, 1)) * (1 - worn.dark.rear);
+        const near = clamp(1 - (height - surface) / look.poolFade, 0, 1), beamShare = beamOnRoad(daylight, wet) * (1 - worn.dark.front) * roomPoolsFor(distance), splashShare = lerp(1, look.splash.dayShare, clamp(daylight, 0, 1)) * (1 - worn.dark.rear);
         for (const { material, kind } of car.pools) {
           material.opacity = kind === 'shadow' ? CAR_LOOK.shadowOpacity * (1 - smoothstep(...look.shadowFade, height - surface)) : near * (kind === 'beam' ? CAR_LOOK.beamOpacity * beamShare : lerp(look.splash.idle, look.splash.braked, car.brake) * splashShare);
         }

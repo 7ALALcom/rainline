@@ -23,6 +23,7 @@ import { TRAFFIC_LAMPS, type TrafficLamps, type TrafficModelName } from './traff
 import { dustPaint } from './traffic-dust.ts';
 import { TRAFFIC_FINISH, tuneTrafficMaterial } from './traffic-materials.ts';
 import { PLATES } from './traffic-plates.ts';
+import { roomPoolsFor } from './tunnel-room.ts';
 
 export const TRAFFIC_LOOK = {
   directory: 'models/traffic',
@@ -206,6 +207,7 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
     new THREE.MeshBasicMaterial({ map: headlightBeamTexture(), color: new THREE.Color().setRGB(...TRAFFIC_LOOK.beamColour), transparent: true, opacity: TRAFFIC_LOOK.beamOpacity, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }),
     TRAFFIC.count,
   );
+  beamMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(TRAFFIC.count * 3).fill(1), 3);
   const glowMap = radialGlowTexture();
   const lampGeometry = new THREE.PlaneGeometry(1, 1);
   const beamMaterial = beamMesh.material;
@@ -247,7 +249,7 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
   const pose: Pose = { position: vec(0, 0, 0), rotation: { x: 0, y: 0, z: 0, w: 1 } };
   const frame: TrackFrame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
   let night = 1;
-  const tailTint = new THREE.Color();
+  const tailTint = new THREE.Color(), beamTint = new THREE.Color();
   let previousBeam = 0, previousHead = 0, previousTail = 0, previousStrobe = 0;
 
   const placeStrobe = (lens: readonly [number, number, number, number, number], facing: THREE.Quaternion, leftColour: THREE.Color, rightColour: THREE.Color, at: number): number => {
@@ -356,6 +358,7 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
           auxScale.set(1, 1, 1);
           auxMatrix.compose(localPoint, tilt, auxScale);
           beamMesh.setMatrixAt(beamCount, auxMatrix);
+          beamMesh.setColorAt(beamCount, beamTint.setScalar(roomPoolsFor(base.z)));
           beamCount += 1;
         }
 
@@ -409,7 +412,10 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
       loads.end();
       shadows.end();
       beamMesh.count = beamCount;
-      if (shouldUploadInstances(beamCount, previousBeam)) beamMesh.instanceMatrix.needsUpdate = true;
+      if (shouldUploadInstances(beamCount, previousBeam)) {
+        beamMesh.instanceMatrix.needsUpdate = true;
+        if (beamMesh.instanceColor) beamMesh.instanceColor.needsUpdate = true;
+      }
       previousBeam = beamCount;
       headLampMesh.count = headCount;
       if (shouldUploadInstances(headCount, previousHead)) headLampMesh.instanceMatrix.needsUpdate = true;

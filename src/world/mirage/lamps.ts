@@ -42,7 +42,7 @@ export function lampNear(station: number, which: 0 | 1): LampSpot {
   };
   const sheltered = tunnelShelter(station);
   if (sheltered > 0) {
-    const { tunnel } = CAR_LAMPS, { at, share } = place(LAMPS.spacing / 2, LAMPS.spacing, tunnel), turned = tilePhase(WAVES.tunnel, station, at), [r, g, b] = tunnel.sodium, [wr, wg, wb] = tunnel.white;
+    const { tunnel } = CAR_LAMPS, { at, share } = place(STATION.tunnelFrom + LAMPS.spacing / 2, LAMPS.spacing, tunnel), turned = tilePhase(WAVES.tunnel, station, at), [r, g, b] = tunnel.sodium, [wr, wg, wb] = tunnel.white;
     return { station: at, lateral: 0, stands: 'road', y: tunnel.lift, power: tunnel.power * sheltered * share, colour: [r + (wr - r) * turned, g + (wg - g) * turned, b + (wb - b) * turned] };
   }
   const dark = nightShare(station);

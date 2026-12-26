@@ -14,15 +14,16 @@ const vec3 = (value: readonly number[]): string => `vec3(${value.map(glsl).join(
 
 export const LAMPS = {
   spacing: 10,
-  height: 5.4,
   reach: 6.5,
+  strips: { spacing: 5, reach: 5 },
+  height: 5.4,
   drop: 9,
   floor: 0.24,
-  roadGain: 3.2,
+  road: { sodium: [4.16, 1.98, 0.64], white: [1.28, 1.44, 1.44] },
   duskRoad: [1.12, 1.05, 0.94],
   turnGlow: [0.2, 0.22, 0.22],
-  sodium: [1.3, 0.62, 0.2],
-  white: [0.4, 0.45, 0.45],
+  sodium: [1.9, 1, 0.3],
+  white: [1.28, 1.36, 1.34],
   street: [1, 0.72, 0.5],
   streetFloor: 0.3,
   streetSpacing: 26,
@@ -31,6 +32,8 @@ export const LAMPS = {
 } as const;
 
 export const ROAD_SUN = { day: 0.8 } as const;
+
+export const SUN_PATCH = { fades: [38, 12], gloss: 1.9 } as const;
 
 export const SOFT_CUT = { least: 0.001, most: 0.2 } as const;
 
@@ -116,12 +119,12 @@ const LAMP_GLSL = `${ROAD_LIFT_GLSL}
 varying vec2 vStation;
 varying vec3 vMirageNormal;
 float lampTurn(){ return clamp((uFront - vStation.y) / uFlipMetres, 0.0, 1.0); }
-vec3 lampLight(float y){
-  float gap = abs(fract(vStation.x / ${glsl(LAMPS.spacing)}) - 0.5) * ${glsl(LAMPS.spacing)};
+float lampPool(float y){
+  float past = vStation.x - ${glsl(STATION.tunnelFrom)}, lamp = (fract(past / ${glsl(LAMPS.spacing)}) - 0.5) * ${glsl(LAMPS.spacing)}, strip = (fract(past / ${glsl(LAMPS.strips.spacing)}) - 0.5) * ${glsl(LAMPS.strips.spacing)};
   float drop = ${glsl(LAMPS.height)} - y;
-  float pool = ${glsl(LAMPS.floor)} + exp(-gap * gap / ${glsl(LAMPS.reach)}) * exp(-drop * drop / ${glsl(LAMPS.drop * LAMPS.drop / 3)});
-  return mix(${vec3(LAMPS.sodium)}, ${vec3(LAMPS.white)}, lampTurn()) * pool;
-}`;
+  return ${glsl(LAMPS.floor)} + mix(exp(-lamp * lamp / ${glsl(LAMPS.reach)}), exp(-strip * strip / ${glsl(LAMPS.strips.reach)}), lampTurn()) * exp(-drop * drop / ${glsl(LAMPS.drop * LAMPS.drop / 3)});
+}
+vec3 lampLight(float y){ return mix(${vec3(LAMPS.sodium)}, ${vec3(LAMPS.white)}, lampTurn()) * lampPool(y); }`;
 
 const BOXED = `#ifdef USE_INSTANCING
   vec3 boxPlace = position * vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)) + aStation.x * 0.61, boxWay = abs(normal);
@@ -214,17 +217,17 @@ export function lampLit<T extends THREE.MeshStandardMaterial>(material: T, share
 diffuseColor.rgb *= ${roadGain(dayGain)};
 mirageInside = smoothstep(${glsl(tunnel[0] - 3)}, ${glsl(tunnel[0] + 9)}, vStation.x) * (1.0 - smoothstep(${glsl(tunnel[1] - 12)}, ${glsl(tunnel[1] + 2)}, vStation.x));
 ${wear.body}
-totalEmissiveRadiance += diffuseColor.rgb * lampLight(0.0) * mirageInside * ${glsl(LAMPS.roadGain)};
+totalEmissiveRadiance += diffuseColor.rgb * mix(${vec3(LAMPS.road.sodium)}, ${vec3(LAMPS.road.white)}, lampTurn()) * lampPool(0.0) * mirageInside;
 float streetGap = abs(fract(vStation.x / ${glsl(LAMPS.streetSpacing)}) - 0.5) * 2.0;
 totalEmissiveRadiance += diffuseColor.rgb * ${vec3(LAMPS.street)} * (${glsl(LAMPS.streetFloor)} + (1.0 - ${glsl(LAMPS.streetFloor)}) * exp(-streetGap * streetGap * 7.0)) * uTurn * (1.0 - mirageInside) * (1.0 - uBaked);
 ${BLAZE_LIGHT}
 ${night}`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
-float mirageSky = mix(uOutdoor, uIndoor, mirageInside), mirageSun = mix(1.0, uShade, mirageInside);
+float mirageSky = mix(uOutdoor, uIndoor, mirageInside), mirageSun = mix(1.0, uShade * smoothstep(${SUN_PATCH.fades.map((metres) => glsl(tunnel[1] - metres)).join(', ')}, vStation.x), mirageInside);
 reflectedLight.directDiffuse *= mirageSun * mix(${glsl(ROAD_SUN.day)}, 1.0, max(uTurn, uDusk));
 reflectedLight.directSpecular *= mix(${vec3(LAMPS.sheen.cool)}, vec3(1.0), uTurn) * mirageSun;
 float sheenPeak = max(reflectedLight.directSpecular.r, max(reflectedLight.directSpecular.g, reflectedLight.directSpecular.b));
-reflectedLight.directSpecular *= mirageShine.x / (1.0 + max(sheenPeak - mix(${LAMPS.sheen.from.map(glsl).join(', ')}, uTurn), 0.0) * mix(${LAMPS.sheen.soft.map(glsl).join(', ')}, uTurn));
+reflectedLight.directSpecular *= mirageShine.x * mix(1.0, ${glsl(SUN_PATCH.gloss)}, mirageInside) / (1.0 + max(sheenPeak - mix(${LAMPS.sheen.from.map(glsl).join(', ')}, uTurn), 0.0) * mix(${LAMPS.sheen.soft.map(glsl).join(', ')}, uTurn));
 irradiance *= mirageSky;
 iblIrradiance *= mirageSky;
 radiance = mix(vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), radiance, mix(${glsl(LAMPS.sheen.skyHue)}, 1.0, uTurn));
@@ -247,6 +250,7 @@ export interface FinishOptions {
   readonly lean?: boolean;
   readonly indoor?: boolean;
   readonly lamps?: boolean;
+  readonly lengthwise?: boolean;
   readonly turnGlow?: readonly [number, number, number];
   readonly plates?: boolean;
   readonly boxed?: boolean;
@@ -309,6 +313,10 @@ ${one.probes ? `${one.baked ? '' : 'uniform float uDusk; uniform float uMorning;
 ${TURN_GLSL}
 ${one.declare ?? ''}`;
 
+const LENGTHWISE = `#ifdef USE_INSTANCING
+  vStation.x += position.z * length(instanceMatrix[2].xyz);
+#endif`;
+
 const PLATED = `#ifdef USE_MAP
   vMapUv = ( mapTransform * vec3( aPlace.xy + uv * aPlace.zw, 1 ) ).xy;
 #endif
@@ -369,7 +377,8 @@ ${has((one) => one.lamps) ? `vStation = aStation;
 vMirageNormal = objectNormal;
 #ifdef USE_INSTANCING
   vMirageNormal = mat3(instanceMatrix) * vMirageNormal;
-#endif` : ''}`);
+#endif` : ''}
+${pick((one) => (one.lengthwise ? LENGTHWISE : ''))}`);
     if (has((one) => one.world)) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
 ${pick((one) => (one.world ? liftVertex(one.world, one.fade ? 'aFade.w' : 'aCut', one.holds) : ''))}`);
     shader.fragmentShader = shader.fragmentShader

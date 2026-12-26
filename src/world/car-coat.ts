@@ -3,6 +3,7 @@ import { changeDirectLights } from '../render/direct-lights.ts';
 import { sendUvOnce } from '../render/lean-vertices.ts';
 import { CAR_SHADE_DECLARE, COAT_SHADE } from './car-shade.ts';
 import type { WearKind } from './rival-damage.ts';
+import { ROOM_GLSL, tunnelRoom } from './tunnel-room.ts';
 
 export const COAT = {
   mirror: 0.04,
@@ -44,6 +45,7 @@ export interface CoatUniforms {
   readonly uCarBrake: THREE.IUniform<number>;
   readonly uCarTravel: THREE.IUniform<number>;
   readonly uCarAloft: THREE.IUniform<number>;
+  readonly uCarRoom: THREE.IUniform<THREE.Vector3>;
   readonly uCarLampFrom: THREE.IUniform<THREE.Vector3>;
   readonly uCarLampTo: THREE.IUniform<THREE.Vector3>;
   readonly uCarGloss: THREE.IUniform<THREE.Vector4>;
@@ -62,7 +64,7 @@ export interface LampLine {
 }
 
 export const createCoatUniforms = ({ from, to }: LampLine = COAT.lamp, { face, graze, blaze, spill }: Gloss = COAT.gloss): CoatUniforms => ({
-  uCarNight: { value: 0 }, uCarBrake: { value: 0 }, uCarTravel: { value: 0 }, uCarAloft: { value: 0 }, uCarLampFrom: { value: new THREE.Vector3(...from) }, uCarLampTo: { value: new THREE.Vector3(...to) },
+  uCarNight: { value: 0 }, uCarBrake: { value: 0 }, uCarTravel: { value: 0 }, uCarAloft: { value: 0 }, uCarRoom: tunnelRoom, uCarLampFrom: { value: new THREE.Vector3(...from) }, uCarLampTo: { value: new THREE.Vector3(...to) },
   uCarGloss: { value: new THREE.Vector4(face, graze, blaze, spill) },
 });
 
@@ -103,6 +105,7 @@ float coatWorld = 0.0;
 float coatFlake = 0.0;
 float coatCandy = 0.0;
 float coatBounce = 0.0;
+${ROOM_GLSL}
 vec2 groundReach(vec3 p, vec3 way, float slope){ return p.xz + way.xz * ((max(p.y, 0.0) + uCarAloft) / max(-way.y, slope)); }
 float skyline(float up, float over){
   float ground = mix(${glsl(skyline.ground.far)}, ${glsl(skyline.ground.near)}, smoothstep(0.0, ${glsl(skyline.ground.fall)}, -up)), sky = mix(${glsl(skyline.sky.brink)}, 1.0, smoothstep(0.0, ${glsl(skyline.sky.rise)}, up));
@@ -246,6 +249,14 @@ if (uCarNight > 0.0) {
   bodyGlow = ${vec3(street.colour)} * bodyStreet.y * uCarNight * coatShade;
   bodyLamps = bodyGlow + (${vec3(street.colour)} * bodyTube + ${vec3(shops.colour)} * (1.0 - bodyAir) * shopWindows(vRest, bodyMirror) * smoothstep(${list(shops.seen)}, dot(bodySeen, vec3(0.2126, 0.7152, 0.0722)))) * uCarNight * coatShade;
   bodyWet = wetRoad(vRest, bodyMirror) * mix(${glsl(wet.under)}, 1.0, sunlitRoad(vRest, bodyMirror)) * clamp(0.5 - bodyMirror.y * ${glsl(COAT.road.spread)}, 0.0, 1.0) * uCarNight * smoothstep(${list(COAT.road.cave)}, coatShade);
+}
+if (uCarRoom.z > 0.0) {
+  #ifdef USE_CLEARCOAT
+    float roomRough = material.clearcoatRoughness;
+  #else
+    float roomRough = material.roughness;
+  #endif
+  bodyLamps += roomSeen(vRest, bodyMirror, roomRough) * uCarRoom.z * coatShade * (1.0 - bodyAir);
 }
 #ifndef USE_CLEARCOAT
   bodyGlow = bodyLamps;

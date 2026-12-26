@@ -28,6 +28,7 @@ import type { OpenWorldVenue } from './world/open-world/venue.ts';
 import type { Rider } from './world/rider.ts';
 import { prepareSurfaceScans } from './world/surfaces.ts';
 import { loadTrafficView, type TrafficView } from './world/traffic-view.ts';
+import { leaveRoom } from './world/tunnel-room.ts';
 import { venueAddress, venueInfo, VENUE_STORAGE_KEY, type Venue, type VenueId, type VenueInfo } from './world/venue.ts';
 
 export interface ActiveVenue {
@@ -319,6 +320,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
           rain.object.visible = false;
           sky.setActive(false);
           stage.reflection.height = 0;
+          leaveRoom();
           if (active.trafficView) active.trafficView.group.visible = false;
           touchElement.remove();
           stage.clearAoHidden();

@@ -38,8 +38,10 @@ import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
 import { createOverrun, OVERRUN } from './overrun.ts';
 import { UNHARMED, wear, wearKind } from './rival-damage.ts';
 import { FOOT_SHADOW, footMaterial, footShadow, layFoot, sunShare } from './rival-shadow.ts';
+import { layPool, poolShape } from './road-pool.ts';
 import { headlightBeamTexture, radialGlowTexture, tailGlowTexture } from './textures.ts';
 import { HEADLIGHT_ON_WATER, headlightOnRoad } from './road-water.ts';
+import { roomPools } from './tunnel-room.ts';
 import { createTyreLoads, pressTyre, softWheel, tyreSink, type TyreSkin } from './tyre-squash.ts';
 import { shapeWheels } from './wheel-parts.ts';
 import { SPIN, spinSpokes, SPOKES, spunShape, type PartedWheel, type SpunWheel, type WheelSpin } from './wheel-spin.ts';
@@ -429,7 +431,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     polygonOffsetUnits: -6,
   });
   const beam = new THREE.Mesh(
-    new THREE.PlaneGeometry(...CAR_LOOK.beamSize).rotateX(-Math.PI / 2).rotateY(Math.PI),
+    poolShape(CAR_LOOK.beamSize),
     beamMaterial,
   );
   beam.position.set(0, CAR_LOOK.overlayHeight, CAR_LOOK.beamStartZ + CAR_LOOK.beamSize[1] / 2);
@@ -537,7 +539,8 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       beam.visible = beamLengthScale > CAR_LOOK.beamHideThreshold;
       beam.scale.z = beamLengthScale;
       beam.position.z = CAR_LOOK.beamStartZ + (CAR_LOOK.beamSize[1] * beamLengthScale) / 2;
-      beamMaterial.opacity = CAR_LOOK.beamOpacity * beamAlpha * daylightBeam * poolLevel * headlightOnRoad.share;
+      if (ride?.ahead) layPool(beam, ride.ahead);
+      beamMaterial.opacity = CAR_LOOK.beamOpacity * beamAlpha * daylightBeam * poolLevel * headlightOnRoad.share * roomPools();
       const wet = clamp((1 - headlightOnRoad.share) / (1 - HEADLIGHT_ON_WATER.share), 0, 1);
       rain.value = rained ? damp(rain.value, wet, CAR_LOOK.rainRate, dt) : wet;
       rained = true;

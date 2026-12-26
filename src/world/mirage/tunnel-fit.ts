@@ -1,16 +1,13 @@
 import * as THREE from 'three';
 import { STATION } from '../../../sim/mirage/course.ts';
 import type { Track } from '../../../sim/track.ts';
-import { surfaceMaps } from '../surfaces.ts';
 import { finish, type MirageUniforms } from './finish.ts';
-import { glslNumber, glslVector } from './glsl.ts';
 import { tileAt } from './place.ts';
 import type { Triple } from './solid.ts';
 import { createTileField, type Tile, type TileField } from './tiles.ts';
 
 export const FITTINGS = {
   wall: 12.9, bandTop: 2.9,
-  lining: { vault: [0.92, 0.9, 0.86], band: [0.98, 0.94, 0.84], joint: 0.03, shade: 0.16, bolt: 0.045, boltIn: 0.38, soot: [4.4, 8], stripe: [2.52, 2.68], stripeColour: [0.05, 0.12, 0.09], damp: [0.6, 1.7] },
   tray: { angle: 0.44, piece: 3.2, wide: 0.52, deep: 0.1, cables: [-0.16, -0.05, 0.08, 0.18], thick: [0.07, 0.05, 0.085, 0.045] },
   pipe: { y: 2.86, out: 0.13, thick: 0.1, clamp: 6.4 },
   door: { from: 30, every: 56, wide: 1.25, high: 2.15, frame: 0.16 },
@@ -60,25 +57,4 @@ export function fittingField(fittings: readonly Fitting[], shared: MirageUniform
   const field = createTileField(fittings.map(({ tile }) => tile), material, 'grow', new THREE.BoxGeometry(1, 1, 1)), colour = new THREE.Color();
   fittings.forEach(({ paint }, i) => field.mesh.setColorAt(i, colour.setRGB(...paint)));
   return field;
-}
-
-export function liningMaterial(shared: MirageUniforms, key: string, tint: Triple): THREE.MeshStandardMaterial {
-  const { lining } = FITTINGS;
-  return finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3.2), color: new THREE.Color().setRGB(...tint), roughness: 0.8 }), shared, key, {
-    family: 'cast', indoor: true, lamps: true, plates: true, uniforms: { uPlateTint: { value: new THREE.Vector3(...tint) } },
-    vertex: { declare: 'varying vec2 vPlate; varying vec2 vPlateSize;', body: 'vPlate = uv; vPlateSize = aPlace.zw;' }, declare: 'varying vec2 vPlate; varying vec2 vPlateSize; uniform vec3 uPlateTint;',
-    fragment: `float plateRise = vMirage.y - roadLift(vStation.x);
-vec2 plateAt = vPlate * vPlateSize, plateEdge = min(plateAt, vPlateSize - plateAt);
-float plateStep = max(length(fwidth(plateAt)), 0.002), plateNear = min(plateEdge.x, plateEdge.y), plateClear = 1.0 - smoothstep(0.06, 0.4, plateStep);
-float plateLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(plateLuma) * uPlateTint, 0.55) * 1.7;
-float plateStreak = texture2D(map, vec2(vMapUv.y * 1.7, vMapUv.x * 0.06)).g, plateCloud = texture2D(map, vMapUv * 0.13 + 0.4).g;
-diffuseColor.rgb *= mix(1.0, 0.5, smoothstep(0.34, 0.62, plateStreak)) * (0.68 + 0.6 * plateCloud);
-diffuseColor.rgb *= mix(1.0, 0.5, smoothstep(${glslNumber(lining.soot[0])}, ${glslNumber(lining.soot[1])}, plateRise)) * mix(0.42, 1.0, smoothstep(${glslNumber(lining.damp[0])}, ${glslNumber(lining.damp[1])}, plateRise + plateCloud * 0.5));
-float plateStripe = smoothstep(${glslNumber(lining.stripe[0])} - plateStep, ${glslNumber(lining.stripe[0])} + plateStep, plateRise) * (1.0 - smoothstep(${glslNumber(lining.stripe[1])} - plateStep, ${glslNumber(lining.stripe[1])} + plateStep, plateRise));
-diffuseColor.rgb = mix(diffuseColor.rgb, ${glslVector(lining.stripeColour)} * (0.6 + 0.8 * plateCloud), plateStripe * 0.86);
-diffuseColor.rgb *= 1.0 - 0.72 * (1.0 - smoothstep(${glslNumber(lining.joint)}, ${glslNumber(lining.joint)} + plateStep, plateNear)) - 0.2 * (1.0 - smoothstep(0.0, ${glslNumber(lining.shade)}, plateNear));
-float plateBolt = length(plateEdge - vec2(${glslNumber(lining.boltIn)}));
-diffuseColor.rgb *= 1.0 - 0.7 * plateClear * (1.0 - smoothstep(${glslNumber(lining.bolt)}, ${glslNumber(lining.bolt)} + plateStep, plateBolt));`,
-  });
 }
