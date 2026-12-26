@@ -15,7 +15,7 @@ export const GLASS = {
   clear: 0.035,
   dust: { least: 0.3, near: 0.0038, core: 0.034, wide: 5, tight: 46 },
   lamp: { near: 0.0005, core: 0.0075, wide: 9, tight: 110 },
-  dash: { height: -0.236, near: [0.75, 1.25], far: 1.4, half: 0.86, colour: [0.085, 0.082, 0.084], seam: 0.862, slot: 1.255, gain: 1 },
+  dash: { height: -0.236, near: [0.75, 1.25], far: 1.4, half: 0.86, colour: [0.085, 0.082, 0.084], seam: 0.862, slot: 1.255, gain: 1.7 },
   solid: 0.3,
   sun: [0, 0.6],
   salt: { cell: 0.0065, share: 0.1, size: [0.0003, 0.001], wiped: 0.05, still: 0.003, near: 0.02, core: 0.13, wide: 3, tight: 30, sky: 0.01 },

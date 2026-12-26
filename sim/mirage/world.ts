@@ -1,4 +1,4 @@
-import { clamp, smoothstep } from '../math.ts';
+import { clamp, lerp, smoothstep } from '../math.ts';
 import { STATION } from './course.ts';
 
 export interface Wave {
@@ -31,8 +31,10 @@ export const TURN = {
   dayTo: STATION.spanTo + 76,
   duskFrom: STATION.tunnelTo - 130,
   duskTo: STATION.tunnelTo - 70,
-  duskFadeFrom: STATION.rampTo + 24,
-  duskFadeTo: STATION.spanFrom + 70,
+  sunriseUntil: STATION.tunnelFrom + 26,
+  sunriseGone: STATION.tunnelFrom + 76,
+  eveningEnds: [STATION.rampTo + 24, STATION.spanFrom + 70],
+  sunriseWarmth: 0.25,
   shelterMetres: 26,
   lateLamps: [60, 40],
 } as const;
@@ -67,7 +69,17 @@ export function lateLamps(station: number): number {
 }
 
 export function duskShare(station: number): number {
-  return smoothstep(TURN.duskFrom, TURN.duskTo, station) * (1 - smoothstep(TURN.duskFadeFrom, TURN.duskFadeTo, station));
+  return 1 - smoothstep(TURN.sunriseUntil, TURN.sunriseGone, station) + smoothstep(TURN.duskFrom, TURN.duskTo, station);
+}
+
+export function eveningShare(station: number): number {
+  return smoothstep(TURN.duskFrom, TURN.duskTo, station) * (1 - smoothstep(...TURN.eveningEnds, station));
+}
+
+export const morningShare = (station: number): number => duskShare(station) * (1 - eveningShare(station));
+
+export function lowSunWarmth(station: number): number {
+  return duskShare(station) * lerp(TURN.sunriseWarmth, 1, eveningShare(station));
 }
 
 export function tunnelShelter(station: number): number {

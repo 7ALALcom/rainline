@@ -42,7 +42,7 @@ export const ROCK_SKIN = {
   dust: { grassMetres: 5, soilMetres: 3, tint: [0.86, 0.92, 1.1], share: 0.78, metres: 1.3, rough: 2.2, less: 0.36 },
   ledge: { from: 0.42, to: 0.86, rough: 2.4, middle: 0.122, share: 0.5 },
   lichen: { from: 0.132, to: 0.17, tint: [0.135, 0.13, 0.095], share: 0.34 },
-  fill: { sky: [0.29, 0.304, 0.33], ground: [0.21, 0.166, 0.124], foot: 0.5, footMetres: 1.15 },
+  fill: { sky: [0.29, 0.304, 0.33], ground: [0.21, 0.166, 0.124], foot: 0.5, footMetres: 1.15, morning: 0.45 },
   shade: { most: 0.86 },
   late: 1.28,
   bounce: { colour: [0.72, 0.61, 0.5], open: 0.14, turned: 1, deep: 0.9, facing: [-0.1, 0.5], lit: 0.32, least: 0.02, dusk: 0.5 },
@@ -140,7 +140,7 @@ diffuseColor.rgb *= mix(vec3(1.0), ${v(crack.tint)}, stoneGap) * mix(${n(foot.da
 diffuseColor.rgb *= mix(1.0, ${n(ROCK_SKIN.late)}, max(uTurn, uDusk));
 stoneDeep = stoneGap;
 float stoneSeen = mix(${n(fill.foot)}, 1.0, smoothstep(0.0, ${n(fill.footMetres)}, stoneHigh + stoneMottle));
-totalEmissiveRadiance += diffuseColor.rgb * mix(${v(fill.ground)}, ${v(fill.sky)}, 0.5 + 0.5 * stoneFace.y) * stoneSeen * (1.0 - uTurn) * (1.0 - uDusk);`;
+totalEmissiveRadiance += diffuseColor.rgb * mix(${v(fill.ground)}, ${v(fill.sky)}, 0.5 + 0.5 * stoneFace.y) * stoneSeen * (1.0 - uTurn) * (1.0 - uDusk * (1.0 - ${n(fill.morning)} * uMorning));`;
 
 export const ROCK_LIT = `float stoneOpen = mix(1.0 - ${n(shade.most)} * massShade(vMirage, length(vViewPosition) * ${n(MASS.thrown.print)}), 1.0, uTurn);
 reflectedLight.directDiffuse *= stoneOpen;

@@ -40,7 +40,7 @@ export const VAPOUR = {
   exhaustPulseRpmHz: 4.5,
   exhaustPulseBaseline: 0.72,
   exhaustSpeed: [6, 37],
-  exhaustFastShare: 0.4,
+  exhaustFastShare: 0,
   exhaustWetLift: 1.28,
   exhaustAlpha: 0.091,
   exhaustJitter: 0.32,
@@ -66,6 +66,7 @@ export const VAPOUR = {
     puffs: 3,
     most: 2,
     alpha: 0.12,
+    fastShare: 0.25,
     colour: [0.42, 0.42, 0.43],
     behind: [0.35, 0.95],
     carry: [0.5, 0.72],
@@ -94,9 +95,11 @@ export function tyreSmokeDemand(car: Traction, handbrake: boolean, wetness: numb
   return Math.max(slideShare(car), spin, lock) * lerp(1, VAPOUR.wetSmokeShare, clamp(wetness, 0, 1));
 }
 
+const stillAir = (least: number, speed: number): number => lerp(1, least, smoothstep(...VAPOUR.exhaustSpeed, speed));
+
 export function exhaustOutput(throttle: number, speed: number, boosting: boolean, pulse: number, humidity: number): { rate: number; alpha: number } {
   const load = clamp(throttle, 0, 1);
-  const visible = lerp(1, VAPOUR.exhaustFastShare, smoothstep(...VAPOUR.exhaustSpeed, speed));
+  const visible = stillAir(VAPOUR.exhaustFastShare, speed);
   const wetLift = lerp(1, VAPOUR.exhaustWetLift, clamp(humidity, 0, 1));
   return {
     rate: boosting ? VAPOUR.nitro.rate : (VAPOUR.exhaustIdleRate + load * VAPOUR.exhaustLoadRate) * pulse * visible,
@@ -120,7 +123,7 @@ export function createPlayerExhaust(spawn: (puff: ParticleSpawn) => void) {
       spawn({
         x: point.x, y: point.y, z: point.z,
         vx: car.vx * carry + between(Math.random, -pop.jitter, pop.jitter), vy: within(pop.lift), vz: car.vz * carry + between(Math.random, -pop.jitter, pop.jitter),
-        life: within(pop.life), startSize: within(pop.startSize), endSize: within(pop.endSize), colour: pop.colour, alpha: pop.alpha, tile: VAPOUR_TILE.exhaust,
+        life: within(pop.life), startSize: within(pop.startSize), endSize: within(pop.endSize), colour: pop.colour, alpha: pop.alpha * stillAir(pop.fastShare, car.speed), tile: VAPOUR_TILE.exhaust,
       });
     }
   };

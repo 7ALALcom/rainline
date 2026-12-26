@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { HOLDS_SHAPE } from '../render/pixel-motion.ts';
 import { glslNumber as number, glslVector as vector } from '../world/mirage/glsl.ts';
-import { DAY } from '../world/mirage/sky.ts';
+import { DUSK } from '../world/mirage/sky.ts';
 import { TRAIL, TRAIL_GLSL, type CraftTrail } from './craft-trail.ts';
 import type { SeaTextures } from './sea-textures.ts';
 
@@ -62,7 +62,7 @@ const { sun, sky, air, froth, veil, clear, body, swept } = CRAFT_LIGHT, pair = (
 export const LIGHT_GLSL = `uniform float uDaylight;
 uniform vec3 fogColor;
 uniform float fogDensity;
-const vec3 SUN_WAY = ${vector(new THREE.Vector3(...DAY.sun).normalize().toArray())};
+const vec3 SUN_WAY = ${vector(new THREE.Vector3(...DUSK.sun).normalize().toArray())};
 vec3 sunTone(){ return mix(${vector(sun.night)}, ${vector(sun.day)}, uDaylight); }
 vec3 skyTone(){ return mix(${vector(sky.night)}, ${vector(sky.day)}, uDaylight); }
 vec3 throughAir(vec3 colour, float metres){

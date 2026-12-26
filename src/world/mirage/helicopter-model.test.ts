@@ -45,6 +45,7 @@ test('the turning parts stand on their pivots and the blades themselves are left
 test('the air of the day lies on all of it, and none of it at night', () => {
   const { hull } = dressHelicopter(model, createMirageUniforms()), { colour, haze } = HELICOPTER_MODEL.dayAir;
   assert.ok(colour > 0.6 && colour < 1 && haze > 0 && haze < 0.4);
+  assert.ok(HELICOPTER_MODEL.against.dark > 0.3 && HELICOPTER_MODEL.against.dark < 0.6 && HELICOPTER_MODEL.against.sun[0] < HELICOPTER_MODEL.against.sun[1], 'against the sun its near side lies in the shade');
   for (const materials of clothes(hull).values()) for (const material of materials) {
     const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
     Reflect.apply(material.onBeforeCompile, material, [shader, null]);

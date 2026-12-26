@@ -9,7 +9,8 @@ export const HELICOPTER_MODEL = {
   lenses: [0.5, 1.4],
   glass: { shine: 2.4, leastAlpha: 0.1 },
   drawnByBlur: ['Blades', 'Fan'],
-  dayAir: { colour: 0.92, haze: 0.06 },
+  dayAir: { colour: 0.92, haze: 0.08 },
+  against: { sun: [-0.8, 0.5], dark: 0.46 },
 } as const;
 
 export interface HelicopterBody {
@@ -29,7 +30,8 @@ const OPEN_COAT = `#if defined( USE_CLEARCOAT ) && defined( RE_IndirectSpecular 
 #endif
 #include <lights_fragment_end>`;
 
-const DAY_AIR = `outgoingLight = mix(mix(vec3(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))), outgoingLight, ${HELICOPTER_MODEL.dayAir.colour.toFixed(2)}), outgoingLight, uTurn);
+const DAY_AIR = `outgoingLight *= 1.0 - ${HELICOPTER_MODEL.against.dark.toFixed(2)} * (1.0 - uTurn) * (1.0 - smoothstep(${HELICOPTER_MODEL.against.sun.map((edge) => edge.toFixed(2)).join(', ')}, dot(transformNormalByInverseViewMatrix(normal, viewMatrix), uDayWay)));
+outgoingLight = mix(mix(vec3(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))), outgoingLight, ${HELICOPTER_MODEL.dayAir.colour.toFixed(2)}), outgoingLight, uTurn);
 #ifdef USE_FOG
   outgoingLight = mix(outgoingLight, fogColor, ${HELICOPTER_MODEL.dayAir.haze.toFixed(2)} * (1.0 - uTurn));
 #endif`;

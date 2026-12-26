@@ -34,7 +34,7 @@ test('tailpipe vapour is faint at idle, responds to load and pulses, fades at sp
   const wet = exhaustOutput(0, 0, false, 1, 1);
   assert.ok(idle.rate > 0 && idle.alpha > 0 && idle.alpha < 0.1);
   assert.ok(load.rate > idle.rate && betweenPulses.rate < load.rate);
-  assert.ok(moving.rate < load.rate && moving.alpha < idle.alpha);
+  assert.ok(moving.rate === 0 && exhaustOutput(1, VAPOUR.exhaustSpeed[1], false, 1, 1).rate === 0, 'hot gas in fast air is not to be seen');
   assert.ok(wet.alpha > idle.alpha);
   const nitro = exhaustOutput(1, 40, true, 1, 0);
   assert.ok(nitro.rate > load.rate && nitro.alpha > 0 && nitro.alpha < idle.alpha);
@@ -61,7 +61,7 @@ test('each lift-off burst leaves one thin puff that drifts on behind the car and
   visual.backfires = 1;
   for (let tick = 0; tick < 5; tick++) exhaust.emit(car, visual, 0, 0, 0);
   assert.equal(smoke().length, VAPOUR.pop.puffs);
-  for (const puff of smoke()) assert.ok(puff.alpha <= VAPOUR.pop.alpha && puff.z < pipe.z && puff.vz > 0 && puff.vz < car.vz);
+  for (const puff of smoke()) assert.ok(Math.abs(puff.alpha - VAPOUR.pop.alpha * VAPOUR.pop.fastShare) < 1e-9 && puff.z < pipe.z && puff.vz > 0 && puff.vz < car.vz);
   visual.backfires = 0;
   exhaust.emit(car, visual, 0, 0, 0);
   assert.equal(smoke().length, VAPOUR.pop.puffs);

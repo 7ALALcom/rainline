@@ -15,7 +15,7 @@ export const RUIN_SKIN = {
   bounce: { colour: [0.7, 0.57, 0.43], under: 2.3, side: 0.66, dusk: 0.55 },
   occlusion: 0.75,
   distant: 0.9,
-  fill: { dark: [0.053, 0.047, 0.037], pale: [0.11, 0.099, 0.082], broad: 0.4, fine: 1.7, mixed: 0.4, from: [0.28, 0.68], air: 0.75 },
+  fill: { dark: [0.103, 0.089, 0.068], pale: [0.143, 0.124, 0.098], broad: 0.4, fine: 1.7, mixed: 0.4, from: [0.28, 0.68], air: 0.75 },
 } as const;
 
 export interface RuinShader {

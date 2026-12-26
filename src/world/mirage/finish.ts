@@ -19,7 +19,7 @@ export const LAMPS = {
   drop: 9,
   floor: 0.24,
   roadGain: 3.2,
-  duskRoad: [1.42, 1.04, 0.74],
+  duskRoad: [1.12, 1.05, 0.94],
   turnGlow: [0.2, 0.22, 0.22],
   sodium: [1.3, 0.62, 0.2],
   white: [0.4, 0.45, 0.45],
@@ -34,7 +34,7 @@ export const ROAD_SUN = { day: 0.8 } as const;
 
 export const SOFT_CUT = { least: 0.001, most: 0.2 } as const;
 
-export const THIN_AIR = { toward: [1.18, 1, 0.88], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, day: { clearMetres: 28, near: 2.7 }, city: { near: 1.6, at: [420, 160], reach: [230, 380], fall: 34, thin: 0.3, low: [2.05, 1.42, 0.84], high: [0.8, 0.9, 1.06], across: { from: [420, 820], tint: [0.28, 0.3, 0.32] } } } as const;
+export const THIN_AIR = { toward: [1.14, 1.03, 0.85], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, day: { clearMetres: 28, near: 2.7 }, city: { near: 1.6, at: [420, 160], reach: [230, 380], fall: 34, thin: 0.3, low: [2.05, 1.42, 0.84], high: [0.8, 0.9, 1.06], across: { from: [420, 820], tint: [0.28, 0.3, 0.32] } } } as const;
 
 export const cityAir = (eye: string, turned: string): string => `${turned} * (1.0 - smoothstep(${THIN_AIR.city.reach.map(glsl).join(', ')}, distance(${eye}, vec2(${THIN_AIR.city.at.map(glsl).join(', ')}))))`;
 
@@ -53,6 +53,7 @@ export interface MirageUniforms {
   readonly uTall: THREE.IUniform<number>;
   readonly uBaked: THREE.IUniform<number>;
   readonly uDusk: THREE.IUniform<number>;
+  readonly uMorning: THREE.IUniform<number>;
   readonly uDayTint: THREE.IUniform<THREE.Color>;
   readonly uSunWay: THREE.IUniform<THREE.Vector3>;
   readonly uDayWay: THREE.IUniform<THREE.Vector3>;
@@ -69,7 +70,7 @@ export interface MirageUniforms {
 export function createMirageUniforms(): MirageUniforms {
   return {
     uTurn: { value: 0 }, uOutdoor: { value: 1 }, uIndoor: { value: 0.05 }, uShade: { value: 0 }, uFront: { value: FRONT_AWAY }, uFlipMetres: { value: 1 }, uTime: { value: 0 }, uTall: { value: 1080 },
-    uBaked: { value: 0 }, uDusk: { value: 0 }, uDayTint: { value: new THREE.Color(1, 1, 1) }, uSunWay: { value: new THREE.Vector3(0, 1, 0) }, uDayWay: { value: new THREE.Vector3(0, 1, 0) },
+    uBaked: { value: 0 }, uDusk: { value: 0 }, uMorning: { value: 0 }, uDayTint: { value: new THREE.Color(1, 1, 1) }, uSunWay: { value: new THREE.Vector3(0, 1, 0) }, uDayWay: { value: new THREE.Vector3(0, 1, 0) },
     tProbe: { value: blankProbes() }, uProbed: { value: 0 }, uProbeTint: { value: new THREE.Color(1, 1, 1) }, uWatch: { value: new THREE.Vector4(0, 0, 1, -1) }, uEye: { value: new THREE.Vector4() },
     uBlaze: { value: new THREE.Color(0, 0, 0) }, uBlazeAt: { value: new THREE.Vector3(0, 0, 0) }, uCloud: { value: new THREE.Vector2(1, 0) },
   };
@@ -81,7 +82,7 @@ export const BAKE = {
   sunGone: [0.42, 0.56],
   held: { from: 0.55, reach: 0.55, soft: 0.55, tint: [1, 0.86, 0.68], tinted: [1.2, 2.3] },
   vertex: 'attribute vec4 aBakeDay;\nattribute vec4 aBakeNight;\nvarying vec4 vBakeDay;\nvarying vec4 vBakeNight;',
-  fragment: 'varying vec4 vBakeDay;\nvarying vec4 vBakeNight;\nuniform float uBaked; uniform float uDusk; uniform vec3 uDayTint;',
+  fragment: 'varying vec4 vBakeDay;\nvarying vec4 vBakeNight;\nuniform float uBaked; uniform float uDusk; uniform float uMorning; uniform vec3 uDayTint;',
   lights: (turned: string, share: string, lamps?: string): string => {
     const day = turned === '0.0', night = turned === '1.0', lit = lamps ? `bakedNight * ${lamps}` : 'bakedNight';
     const light = day ? 'bakedDay' : night ? lit : `mix(bakedDay, ${lit}, mix(bakedTurn, bakedTurn * (2.0 - bakedTurn), uDusk))`;
@@ -304,7 +305,7 @@ ${one.slim ? 'varying float vSlim;' : ''}
 ${UNIFORM_GLSL}
 ${one.lamps ? LAMP_GLSL : ''}
 ${one.baked ? BAKE.fragment : ''}
-${one.probes ? `${one.baked ? '' : 'uniform float uDusk;'}\n${PROBE_PARS}` : ''}
+${one.probes ? `${one.baked ? '' : 'uniform float uDusk; uniform float uMorning;'}\n${PROBE_PARS}` : ''}
 ${TURN_GLSL}
 ${one.declare ?? ''}`;
 

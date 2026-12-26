@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createNearExhaust, trafficTailpipe } from './near-exhaust.ts';
 import type { ParticleSpawn } from './particles.ts';
-import { VAPOUR_TILE } from './vehicle-vapour.ts';
+import { VAPOUR, VAPOUR_TILE } from './vehicle-vapour.ts';
 
 test('only the nearest five cars produce exhaust and distant traffic fades', () => {
   const puffs: ParticleSpawn[] = [];
@@ -35,4 +35,20 @@ test('the exhaust originates behind the wheelbase and follows vehicle orientatio
   assert.ok(Math.abs(puff.x - (4 + pipe[2])) < 1e-8);
   assert.ok(Math.abs(puff.z + pipe[0]) < 1e-8);
   assert.ok(puff.y > 0.2 && puff.vx < 0);
+});
+
+test('a car at racing speed shows no exhaust, although its gas is carried along at a capped speed', () => {
+  const puffsAt = (speed: number): ParticleSpawn[] => {
+    const puffs: ParticleSpawn[] = [];
+    const exhaust = createNearExhaust((puff) => puffs.push(puff), () => 0.5);
+    for (let step = 0; step < 300; step++) {
+      exhaust.begin(0, 0, 25);
+      exhaust.offer('car', { x: 4, y: 0, z: 0, yaw: 0, speed }, [0, 0.25, -2]);
+      exhaust.emit(1 / 60, 0.5);
+    }
+    return puffs;
+  };
+  assert.equal(puffsAt(VAPOUR.exhaustSpeed[1]).length, 0);
+  assert.equal(puffsAt(55).length, 0);
+  assert.ok(puffsAt(12).length > 0);
 });

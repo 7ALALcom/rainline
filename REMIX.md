@@ -258,7 +258,7 @@ export function meow(context: BaseAudioContext, name: SoundName): AudioBuffer {
 
 ## Change the look, the sound and the levels
 
-- **Light and sky**: `DAY`, `DUSK` and `NIGHT` in `src/world/mirage/sky.ts` (sun, fog, exposure). **Colour mood** of each part of the lap: `LOOKS` in `src/world/mirage/looks.ts`, tint, contrast and saturation, the quickest way to a new mood.
+- **Light and sky**: `DAY`, `DUSK` and `NIGHT` in `src/world/mirage/sky.ts` (sun, fog, exposure). By day the sun always stands low: the morning has the sun and the sky of `DUSK`, with `sunriseWarmth` in `TURN` (`sim/mirage/world.ts`) setting how far its colours lean from `DAY` to `DUSK`. **Colour mood** of each part of the lap: `LOOKS` in `src/world/mirage/looks.ts`, tint, contrast and saturation, the quickest way to a new mood.
 - **When the world turns**: `WAVES`, `TURN` and, for the ramps of the second way, `SKY_WAVES` in `sim/mirage/world.ts`, in metres from the start line.
 - **Menu**: title in `src/hud/lobby.ts`, the line under it is `tagline` in `VENUES` in `src/world/venue.ts`, colours (`--accent`, set again for this course at the end of the first block) in `src/styles/tokens.css`. Short calls: `sim/mirage/road-calls.ts` and `src/main.ts`.
 - **Writing in the world**: shops in `SHOPS` in `src/world/mirage/shop-list.ts`, posters in `src/world/mirage/festa-art.ts`, the board before the jump in `src/world/mirage/jump-board.ts`, words on the car in `MARK_CELLS` in `src/world/car-marks.ts`.

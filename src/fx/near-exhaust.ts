@@ -70,15 +70,15 @@ export function createNearExhaust(spawn: (puff: ParticleSpawn) => void, random: 
       for (const { key, pose, pipe, distance2 } of candidates) {
         const distance = Math.sqrt(distance2);
         const visibility = 1 - smoothstep(reach * EXHAUST.fadeFrom, reach, distance);
-        const speed = Math.min(EXHAUST.maxCarrySpeed, Math.abs(pose.speed));
-        const output = exhaustOutput(0, speed, false, 1, humidity);
+        const travel = Math.abs(pose.speed), carried = Math.min(EXHAUST.maxCarrySpeed, travel);
+        const output = exhaustOutput(0, travel, false, 1, humidity);
         const debt = (debts.get(key) ?? random()) + dt * output.rate * EXHAUST.rateShare * lerp(EXHAUST.edgeRateShare, 1, visibility);
         debts.set(key, debt % 1);
         if (debt < 1) continue;
         const fx = Math.sin(pose.yaw), fz = Math.cos(pose.yaw);
         const pitch = pose.pitch ?? 0, cp = Math.cos(pitch), sp = Math.sin(pitch);
         const behind = pipe[2] * cp + pipe[1] * sp;
-        const movement = Math.sign(pose.speed) * speed * VAPOUR.exhaustCarry - between(random, ...VAPOUR.exhaustJet);
+        const movement = Math.sign(pose.speed) * carried * VAPOUR.exhaustCarry - between(random, ...VAPOUR.exhaustJet);
         spawn({
           x: pose.x + pipe[0] * fz + behind * fx,
           y: pose.y + pipe[1] * cp - pipe[2] * sp,

@@ -7,6 +7,7 @@ import { ROAD_TRAFFIC } from '../../../sim/mirage/road-traffic.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
 import { SHUTTER } from '../../render/camera-shutter.ts';
 import { ROAD, SOFT_GRAIN } from '../road-material.ts';
+import { BAKE, LAMPS } from './finish.ts';
 import { GROUND } from './ground.ts';
 import { OPENINGS } from './openings.ts';
 import { FIRE_ON_ROAD, GOAL_SQUARE, PAINT_WEAR, PAINT_WEAR_BODY, PAINT_WEAR_PARS, planRoadLine, plateWearPars, ROAD_HUE, ROAD_LINE, ROAD_WEAR, ROAD_WEAR_BODY, ROAD_WEAR_PARS, ROAD_WEAR_VERTEX, ROAD_WET_BODY } from './road-wear.ts';
@@ -77,7 +78,7 @@ test('thin lines are drawn no thinner than a pixel and give up their strength in
 
 test('a drain far away darkens no more road than one nearby', () => {
   assert.match(ROAD_WEAR_BODY, /drainOver = clamp\(min\(drainAt \+ wearSoft \* 0\.5, .*\) - max\(drainAt - wearSoft \* 0\.5, .*\), vec2\(0\.0\), wearSoft\) \/ wearSoft;/);
-  assert.match(ROAD_WEAR_BODY, /drainOn = drainOver\.x \* drainOver\.y \* wearDay;/);
+  assert.match(ROAD_WEAR_BODY, /drainOn = drainOver\.x \* drainOver\.y \* wearBright;/);
 });
 
 test('polish and water never make the road smoother than its floor allows by day', () => {
@@ -227,13 +228,20 @@ test('tyres leave long narrow marks before and through the bends, few along a st
   assert.ok(tyre.dark > 0.3 && tyre.dark < 0.5, 'a mark is worn rubber, not a stripe of tar');
   assert.ok(tyre.wide + tyre.soft * 2 > 0.25 && tyre.wide + tyre.soft * 2 < 0.4, 'as wide as a tyre');
   assert.ok(new Set(tyre.runs).size === tyre.runs.length && tyre.runs.every((run) => run > 50));
-  assert.match(ROAD_WEAR_BODY, /tyreSoft = max\(wearSoft\.x, [\d.]+\), tyres = .* \* wearDay;/);
+  assert.match(ROAD_WEAR_BODY, /tyreSoft = max\(wearSoft\.x, [\d.]+\), tyres = .* \* wearBright;/);
   for (const text of [ROAD_WEAR_PARS, GLSL.plates]) assert.equal(text.split('float wearTyre(').length, 2);
 });
 
 test('the daylight road is as bright as worn asphalt really is, and neither blue nor brown', () => {
   const laid = new THREE.Color(ROAD.tint).toArray().map((share, i) => share * ROAD_WEAR.grain.middle * (ROAD_WEAR.day[i] ?? 0) * (GROUND.dayGain.road[i] ?? 0));
   assert.ok(Math.min(...laid) > 0.09 && Math.max(...laid) < 0.14 && Math.max(...laid) / Math.min(...laid) < 1.12, `${laid}`);
+});
+
+test('the low morning sun falls on the same grey asphalt, with its tyre marks and its drains', () => {
+  const laid = new THREE.Color(ROAD.tint).toArray().map((share, i) => share * ROAD_WEAR.grain.middle * (ROAD_WEAR.morning[i] ?? 0) * (LAMPS.duskRoad[i] ?? 0));
+  assert.ok(Math.min(...laid) > 0.085 && Math.max(...laid) < 0.14 && Math.max(...laid) / Math.min(...laid) < 1.12, `${laid}`);
+  assert.match(ROAD_WEAR_BODY, /wearEarly = wearDry \* uMorning, wearBright = max\(wearDay, wearEarly\);/);
+  for (const text of [BAKE.fragment, GLSL.plates]) assert.equal(text.split('uniform float uMorning;').length, 2);
 });
 
 test('all three lanes carry wheel tracks: traffic keeps to the outer two and the race line runs down the middle one', () => {

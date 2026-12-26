@@ -18,27 +18,25 @@ function dustOf(lateral: number, speed: number, frame: HazeFrame = DAY, seconds 
   return puffs;
 }
 
+const EDGE = 8.6;
+
 test('road dust is there only at speed, by day, on a dry road and with the wheels on the ground', () => {
   assert.equal(hazeShare(ROAD_HAZE.speed[0], 1, 0), 0);
   assert.equal(hazeShare(ROAD_HAZE.speed[1], 1, 0), 1);
-  for (const still of [{ ...DAY, daylight: 0 }, { ...DAY, wet: 0.5 }, { ...DAY, grounded: false }]) assert.equal(dustOf(0, 60, still).length, 0);
-  assert.equal(dustOf(0, 20).length, 0);
+  for (const still of [{ ...DAY, daylight: 0 }, { ...DAY, wet: 0.5 }, { ...DAY, grounded: false }]) assert.equal(dustOf(EDGE, 60, still).length, 0);
+  assert.equal(dustOf(EDGE, 20).length, 0);
 });
 
-test('all four tyres throw a few thin puffs, never a fog', () => {
-  const seconds = 4, puffs = dustOf(0, 60, DAY, seconds), alive = puffs.length / seconds * TYRE_SMOKE.dust.life[1];
-  assert.ok(puffs.length >= 4 * ROAD_HAZE.rate * seconds - 8 && alive < 20, `${puffs.length}`);
-  assert.ok(puffs.every(({ haze, thick, car }) => haze && car === 0 && thick * TYRE_SMOKE.dust.alpha[1] < 0.2));
-  const at = sampleAt(track, STATION), sides = new Set(puffs.map(({ x, z }) => `${(x - at.x) * at.nx + (z - at.z) * at.nz > 0} ${(x - at.x) * at.tx + (z - at.z) * at.tz > -1}`));
-  assert.equal(sides.size, 4);
-});
-
-test('a wheel on the dry verge throws more dust than the three on the asphalt', () => {
-  const middle = dustOf(0, 60).length, edge = dustOf(8.2, 60);
-  assert.ok(edge.length > middle * 1.4 && Math.max(...edge.map(({ thick }) => thick)) > ROAD_HAZE.thick * 1.5);
-  assert.equal(vergeShare(ROAD_HAZE.verge.from[0]), 0);
+test('clean asphalt throws no dust at all, and the wheels on the dry verge a few thin puffs, never a fog', () => {
+  const seconds = 4, puffs = dustOf(EDGE, 60, DAY, seconds), alive = puffs.length / seconds * TYRE_SMOKE.dust.life[1];
+  assert.equal(dustOf(0, 60).length, 0);
+  assert.ok(puffs.length > ROAD_HAZE.rate * seconds && alive < 40, `${puffs.length} ${alive}`);
+  assert.ok(puffs.every(({ haze, thick, car }) => haze && car === 0 && thick * TYRE_SMOKE.dust.alpha[1] < 0.3));
+  const at = sampleAt(track, Math.round(STATION / track.spacing));
+  assert.ok(puffs.every(({ x, z }) => (x - at.x) * at.nx + (z - at.z) * at.nz > ROAD_HAZE.verge[0]));
   const sand = ROAD_WEAR.dust.reach.map((metres) => ROAD_WEAR.verge.from + metres);
-  assert.ok(ROAD_HAZE.verge.from[0] >= (sand[0] ?? 0) && ROAD_HAZE.verge.from[1] < (sand[1] ?? 0), 'dust flies where the sand on the asphalt begins');
+  assert.ok(ROAD_HAZE.verge[0] >= (sand[0] ?? 0) && ROAD_HAZE.verge[1] < (sand[1] ?? 0), 'dust flies where the sand on the asphalt begins');
+  assert.equal(vergeShare(ROAD_HAZE.verge[0]), 0);
 });
 
 test('the asphalt under a wheel is looked up by metres, on a road of any spacing', () => {
@@ -48,11 +46,7 @@ test('the asphalt under a wheel is looked up by metres, on a road of any spacing
   assert.ok(asked.length > 0 && asked.every((station) => Math.abs(station - 300) < road.spacing), `${asked[0]}`);
 });
 
-test('the clean asphalt beside the way up from the sea throws no more dust at its edge than in the middle', () => {
+test('the clean asphalt beside the way up from the sea throws no dust at its edge either', () => {
   const { sky } = waysOf(drivenTrack(MIRAGE_COAST));
-  for (const along of [SKY.closes - 30, SKY.closes + 20]) {
-    const middle = dustOf(0, 60, DAY, 4, sky.track, along), edge = dustOf(-8.2, 60, DAY, 4, sky.track, along);
-    assert.ok(middle.length > 0 && Math.abs(edge.length - middle.length) <= 1, `${along}: ${edge.length} at the edge, ${middle.length} in the middle`);
-    assert.ok(edge.every(({ thick }) => thick === ROAD_HAZE.thick));
-  }
+  for (const along of [SKY.closes - 30, SKY.closes + 20]) assert.equal(dustOf(-8.2, 60, DAY, 4, sky.track, along).length, 0, String(along));
 });

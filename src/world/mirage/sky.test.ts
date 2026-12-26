@@ -3,12 +3,12 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { lerp } from '../../../sim/math.ts';
 import { COURSE_METRES, STATION } from '../../../sim/mirage/course.ts';
-import { worldAt } from '../../../sim/mirage/world.ts';
+import { TURN, worldAt } from '../../../sim/mirage/world.ts';
 import { BLAZE } from './finish.ts';
 import { LAUNCH_SITE } from './launch-site.ts';
 import { NIGHT_HILLS } from './night-hills.ts';
 import { DAY_SKY } from './day-sky.ts';
-import { bayDark, DAY, DUSK, fogDensityAt, fogTurnAt, handOver, loadSkyPhotos, MIRAGE_SKY, NIGHT, NIGHT_SKY, skiesAt, SKY_GLSL, SKY_SHOT, skyMaterial, streetShade } from './sky.ts';
+import { bayDark, DAY, DUSK, fogDensityAt, fogTurnAt, handOver, loadSkyPhotos, MIRAGE_SKY, NIGHT, NIGHT_SKY, skiesAt, SKY_GLSL, SKY_SHOT, skyMaterial, cliffShade } from './sky.ts';
 import { nightAt } from './turning.ts';
 
 test('sky photos ready before the scene supply the first capture without another capture', async () => {
@@ -89,15 +89,16 @@ test('at dawn the haze on the far hills brightens with the sky behind their ridg
   for (const dusk of [0, 1]) assert.deepEqual([fogTurnAt(0, dusk), fogTurnAt(1, dusk)], [0, 1]);
 });
 
-test('the shaded harbour street gets warm light back from its sunny side, and both that and the eye come and go without a step', () => {
-  const { lift, fill, from, until } = MIRAGE_SKY.street, metre = 0.9, [warm, middle, cool] = fill, most = Math.max(lift, warm - 1);
+test('the road in the shade of the cliff gets more sky light in the morning, and both that and the eye come and go without a step', () => {
+  const { lift, fill, from, until } = MIRAGE_SKY.cliff, metre = 0.9, [warm, middle, cool] = fill, most = Math.max(lift, warm - 1);
   assert.ok(warm > middle && middle > cool && cool > 1);
-  assert.equal(streetShade((from[1] + until[0]) / 2), 1);
+  assert.equal(cliffShade((from[1] + until[0]) / 2), 1);
   for (let station = 0; station < COURSE_METRES; station += metre) {
-    const { night, dusk, shelter } = worldAt(station), share = streetShade(station);
-    if (share > 0) assert.deepEqual([night, dusk, shelter], [0, 0, 0], `${station}`);
-    if (station < STATION.spanTo || station > until[1]) assert.equal(share, 0, `${station}`);
-    assert.ok(Math.abs(streetShade(station + metre) - share) * most < 0.02, `${station}`);
+    const { night, dusk, shelter } = worldAt(station), share = cliffShade(station);
+    if (share > 0) assert.deepEqual([night, dusk], [0, 1], `${station}`);
+    if (share > 0 && shelter > 0) assert.ok(station > STATION.tunnelFrom - 20 && until[1] <= TURN.sunriseUntil, `${station}`);
+    if (station < from[0] || station > until[1]) assert.equal(share, 0, `${station}`);
+    assert.ok(Math.abs(cliffShade(station + metre) - share) * most < 0.02, `${station}`);
   }
 });
 

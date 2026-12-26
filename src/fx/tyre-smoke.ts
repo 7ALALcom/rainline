@@ -5,7 +5,7 @@ import { HOLDS_SHAPE } from '../render/pixel-motion.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { CLOUD_SHADE_GLSL, cloudSunAt } from '../world/mirage/cloud-shade.ts';
 import { glslNumber as number, glslVector as vector } from '../world/mirage/glsl.ts';
-import { DAY } from '../world/mirage/sky.ts';
+import { DUSK } from '../world/mirage/sky.ts';
 import { between } from '../world/random.ts';
 import { bodyBox, type SmokedHull } from './car-box.ts';
 import { FULL_OUTLINE, outlineCorners, PUFF_OUTLINES } from './puff-outlines.ts';
@@ -59,7 +59,7 @@ export const TYRE_SMOKE = {
   shadow: { every: 5, alpha: 0.5, wide: 1.25, lift: 0.045, blur: 3.4, low: [0.1, 1.9], colour: [0.023, 0.026, 0.031], furthest: 3.2 },
   high: { metres: [0, 1.3], share: { dry: 0.42, wet: 0.75 } },
   side: { level: 0.06, up: 0.62, sun: 0.22, loose: 0.22, plain: 0.6, own: 0.4, tall: 0.66, near: 0.36, shaded: 0.14, sunlit: 1.8, dim: 0.8, open: 1.16 },
-  day: { key: [1.3, 1.12, 0.9], way: DAY.sun, air: [0.155, 0.173, 0.194], sky: 0.7, ahead: 1 },
+  day: { key: [1.3, 1.12, 0.9], way: DUSK.sun, air: [0.155, 0.173, 0.194], sky: 0.7, ahead: 1 },
   shade: { low: [-0.95, 0.05, -1], high: [0.95, 0.8, 0.95], soft: 0.4, left: 0.36 },
   night: { key: [0.28, 0.26, 0.228], way: [0.2, 0.94, -0.28], air: [0.044, 0.048, 0.056] },
   spray: { key: [0.3, 0.265, 0.205], air: [0.075, 0.073, 0.07], tail: 1.9 },

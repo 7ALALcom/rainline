@@ -5,7 +5,8 @@ import { worldAt } from '../../../sim/mirage/world.ts';
 import { LOOKS, lookAt } from './looks.ts';
 
 test('every world has its own look', () => {
-  assert.deepEqual(lookAt(worldAt(60)), LOOKS.riviera);
+  for (const morning of [0, 300, 2300]) assert.deepEqual(lookAt(worldAt(morning)), LOOKS.sunrise);
+  assert.deepEqual(lookAt(worldAt(STATION.tunnelTo + 30)), LOOKS.sunset);
   assert.deepEqual(lookAt(worldAt(1100)), LOOKS.downtown);
   assert.deepEqual(lookAt(worldAt(STATION.tunnelFrom + 40)), LOOKS.amber);
 });
@@ -22,9 +23,9 @@ test('the look never jumps between two metres', () => {
   }
 });
 
-test('by day and at dusk the sun is warm and the shade is cool, and only the night is cool all through', () => {
+test('in the morning and at sunset the sun is warm and the shade is cool, and only the night is cool all through', () => {
   const warmth = (tint: readonly [number, number, number]): number => tint[0] - tint[2];
-  for (const look of [LOOKS.riviera, LOOKS.sunset]) assert.ok(warmth(look.lights) > 0.01 && warmth(look.shadows) < -0.1 && warmth(look.shadows) > -0.12, 'shade leans to blue by a tenth, half of what it once did');
+  for (const look of [LOOKS.sunrise, LOOKS.sunset]) assert.ok(warmth(look.lights) > 0.01 && warmth(look.shadows) < -0.1 && warmth(look.shadows) > -0.12, 'shade leans to blue by a tenth, half of what it once did');
   assert.ok(warmth(LOOKS.downtown.lights) < 0 && warmth(LOOKS.downtown.shadows) < 0);
-  assert.ok(LOOKS.riviera.pale > LOOKS.sunset.pale && LOOKS.downtown.pale === 0);
+  assert.ok(LOOKS.sunrise.pale > LOOKS.sunset.pale && LOOKS.downtown.pale === 0);
 });

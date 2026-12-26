@@ -16,7 +16,7 @@ An open source racing game where the world rebuilds itself around you while you 
 
 ## Mirage Coast
 
-The course is 1.6 miles that change around the car. While the countdown runs, the road ahead of the grid rises into a hill, slab by slab. From its top a vineyard road runs into a concrete tunnel whose panels flip over ahead of you, the sunset outside folds into a wet city at night, a grey steel suspension bridge with a stretch of its deck missing makes you jump, and the night breaks into tiles to show a harbour town in the sun, its fishing fleet at anchor in the bay. A race is three laps against three rivals, through traffic in both directions, and close passes pay in points. It ends at the chequered line under the Arrivo gate: the clock stops, the car drives on by itself and the results show the order and the gaps. Pick Time trial for an empty road and as many laps as you like. Press V for the cockpit, with working dials, mirrors and wipers.
+The course is 1.6 miles that change around the car, and one lap is one day, from sunrise through sunset and night to the next sunrise. While the countdown runs, the road ahead of the grid rises into a hill, slab by slab. From its top a vineyard road runs into a concrete tunnel whose panels flip over ahead of you, the sunset outside folds into a wet city at night, a grey steel suspension bridge with a stretch of its deck missing makes you jump, and the night breaks into tiles to show a harbour town in the first sun, its fishing fleet at anchor in the bay. A race is three laps against three rivals, through traffic in both directions, and close passes pay in points. It ends at the chequered line under the Arrivo gate: the clock stops, the car drives on by itself and the results show the order and the gaps. Pick Time trial for an empty road and as many laps as you like. Press V for the cockpit, with working dials, mirrors and wipers.
 
 It is launch day on the coast. A helicopter follows the race, a tracking station listens above the tunnel, and a rocket stands lit on its pad across the bay. The countdown runs while you drive the city, and it lifts off as you jump the bridge. Every second lap its booster comes back and lands.
 
@@ -28,12 +28,12 @@ It is launch day on the coast. A helicopter follows the race, a tracking station
 
 | | |
 |---|---|
-| ![Slabs of the road rising into a hill ahead of the grid while the countdown stands at one](docs/mirage-start.jpg) | ![The coast road in the evening sun, the tracking station and the helicopter ahead](docs/mirage-coast.jpg) |
+| ![Slabs of the road rising into a hill ahead of the grid while the countdown stands at one](docs/mirage-start.jpg) | ![The coast road in the low morning sun, below an old aqueduct](docs/mirage-coast.jpg) |
 | ![Tunnel panels turning over ahead of the car](docs/mirage-tunnel.jpg) | ![The city rising around the car as night falls](docs/mirage-night.jpg) |
 | ![The road splitting ahead of the car: a drawbridge falling into place on the left, the suspension bridge on the right](docs/mirage-fork.jpg) | ![In the air over the missing stretch of the bridge, a rival right behind](docs/mirage-jump.jpg) |
 | ![The car as a plane over the port at night, its wings out, the rocket on its pad across the bay](docs/mirage-plane.jpg) | ![The car as a speedboat, crossing the bay below the old town](docs/mirage-boat.jpg) |
-| ![The car driving out of the sea up a ramp, its wheels back out while the jet still burns](docs/mirage-ramp.jpg) | ![The last bend, curled up into a banked wall, with the Arrivo gate at its end](docs/mirage-bend.jpg) |
-| ![A rival spinning out after a hit on its rear corner](docs/mirage-spin.jpg) | ![The cockpit in the rain at night, with working dials, mirrors and wipers](docs/mirage-cockpit.jpg) |
+| ![The car driving out of the sea up a ramp, its wheels back out and its fins still up](docs/mirage-ramp.jpg) | ![The last bend, curled up into a banked wall, with the Arrivo gate at its end](docs/mirage-bend.jpg) |
+| ![Chasing two rivals along the rock face, the old aqueduct ahead](docs/mirage-spin.jpg) | ![The cockpit in the rain at night, with working dials, mirrors and wipers](docs/mirage-cockpit.jpg) |
 
 If you enjoy the game or find the code useful, please [star the repository](https://github.com/marginsystems/rainline): it helps other players and developers find it.
 
