@@ -253,7 +253,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
 
   function fit(rival: Rival): void {
     const { body, craft } = rival, flown = aloft(rival);
-    body.hull = flown ? craftHull(modelOf(rival), craft.parts) : carHull(modelOf(rival));
+    body.hull = flown || craft.parts.deck > 0 ? craftHull(modelOf(rival), craft.parts) : carHull(modelOf(rival));
     body.inertia = RIVALS.mass * (flown ? RIVALS.craftInertia : RIVALS.spinInertia);
   }
 

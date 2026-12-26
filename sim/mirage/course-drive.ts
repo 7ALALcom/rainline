@@ -5,9 +5,9 @@ import { STRADA, type Garage } from '../coastline/garage.ts';
 import { createCircuitDrive } from '../coastline/race.ts';
 import { damp, lerp, mod, wrapAngle } from '../math.ts';
 import { frameAlong, locate, sampleAt, type Track } from '../track.ts';
-import { clearParts, craftKindAt, craftParts, createCraft, FLOAT, FLY, glide, SPECK, stepBoat, stepPlane, type CraftPlace } from './craft.ts';
+import { clearParts, craftKindAt, craftParts, createCraft, FLOAT, FLY, glide, seaRide, SPECK, stepBoat, stepPlane, type CraftPlace } from './craft.ts';
 import { settleHump } from './hump.ts';
-import { flightHeight, GORE, overFork, SEA_LEVEL, SKY, createWays, type Way, type WayName, type Ways } from './sky-way.ts';
+import { flightHeight, GORE, overFork, SKY, createWays, type Way, type WayName, type Ways } from './sky-way.ts';
 
 export const HAND_OVER = { leastSpeed: 34, yawRate: 5, leadRate: 7, steerRate: 11, crabRate: 3.5, tangled: 0.3, slack: 3 } as const;
 
@@ -82,6 +82,8 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
     place.drift = car.vx * sample.nx + car.vz * sample.nz;
   }
 
+  const slipHeight = (along: number): number => along < SKY.slipFrom ? Number.NEGATIVE_INFINITY : way.track.relief?.base(along) ?? 0;
+
   function sail(car: CarState, input: CarInput, dt: number, fixtures?: Fixtures): void {
     const { track } = way, { curvature } = sampleAt(track, Math.round(place.along / track.spacing)), boosting = boosts(car, input);
     craft.kind = craftKindAt(place.along);
@@ -90,7 +92,7 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
     const driven = { ...input, steer: car.steer };
     if (craft.kind === 'plane') stepPlane(craft, place, curvature, driven, boosting, dt);
     else {
-      const floor = place.along < SKY.slipFrom ? Number.NEGATIVE_INFINITY : track.relief?.base(place.along) ?? 0;
+      const floor = slipHeight(place.along);
       stepBoat(craft, place, curvature, floor, driven, boosting, dt);
       if (craft.y <= floor + SPECK) craft.climb = Math.max(craft.climb, ((track.relief?.base(place.along + 1) ?? 0) - floor) * place.speed);
     }
@@ -155,9 +157,12 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
     craftParts(car.progress, craft.parts);
     const kind = craftKindAt(car.progress);
     if (kind === 'car') return;
-    ride.bodyY = kind === 'plane' ? flightHeight(car.progress) : SEA_LEVEL + FLOAT.rides[0];
+    ride.climb = 0;
     ride.grounded = false;
     board(car);
+    const water = seaRide(place.speed);
+    ride.bodyY = craft.y = kind === 'plane' ? flightHeight(car.progress) : Math.max(slipHeight(car.progress), water);
+    craft.afloat = kind === 'boat' && craft.y <= water + SPECK ? 1 : 0;
     craft.lead = 1;
   }
 

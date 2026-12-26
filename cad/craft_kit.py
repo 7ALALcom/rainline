@@ -10,6 +10,9 @@ from pathlib import Path
 
 import numpy as np
 from build123d import Shape, SkipClean
+from craft_airframe import airframe
+from craft_hydro import hydro
+from craft_spine import spine
 from craft_shapes import ARCH, BOW, CANARD, COARSE, FIN, GROOVE, INTAKE, JET, KEEL, LAMPS, PIECES, PLAIN, SHEET, SPONSON, TRANSOM, Blade, Ring, add, bar, barrel, both, faired, lerp, outline, ovals, screw, skin, slab, stack
 from craft_sheets import Pair, Sheet, Triple, arced, chamfered, loft, pole, pushed, shaded, spaced, turnings
 from craft_wing import WING_STEPS, lamp
@@ -304,7 +307,7 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     failed = []
     with SkipClean():
-        for step in (*WING_STEPS, fins, canards, intakes, nozzle, arches, hull, stern, sponsons):
+        for step in (*WING_STEPS, fins, canards, intakes, nozzle, arches, hull, stern, sponsons, airframe, hydro, spine):
             begun = time.time()
             try:
                 step()
@@ -316,6 +319,8 @@ def main() -> None:
             sys.stdout.flush()
         broken = sorted({f'{piece.node} {piece.name}' for piece in PIECES for shape in piece.shapes if isinstance(shape, Shape) and not shape.is_valid})
         print('solids that do not check:', broken or 'none', '| failed steps:', failed or 'none')
+        if failed or broken:
+            raise ValueError('Incomplete craft assembly')
         write()
 
 

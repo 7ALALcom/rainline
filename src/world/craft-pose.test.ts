@@ -4,8 +4,8 @@ import { craftParts, freshParts, type CraftParts } from '../../sim/mirage/craft.
 import { SKY } from '../../sim/mirage/sky-way.ts';
 import { CRAFT, CRAFT_BEATS, CRAFT_NODES, craftFolded, foldWheel, freshPose, LEVEL, MATRIX, onFin, ownShare, poseCraft, settled, WING_LINES, type CraftTrim, type Point } from './craft-pose.ts';
 
-const ALL: CraftParts = { wheels: 1, tail: 1, wings: 1, jet: 1, hull: 1 };
-const PARTS = ['wheels', 'tail', 'wings', 'jet', 'hull'] as const;
+const ALL: CraftParts = { wheels: 1, tail: 1, wings: 1, jet: 1, hull: 1, deck: 1 };
+const PARTS = ['wheels', 'tail', 'wings', 'jet', 'hull', 'deck'] as const;
 const slotOf = (name: string): number => {
   const slot = CRAFT_NODES.findIndex((node) => node.name === name);
   assert.ok(slot >= 0, `no node ${name}`);
@@ -53,7 +53,7 @@ test('with everything out each part stands where it was built', () => {
 
 test('no part is bent, stretched or turned inside out on the way, only a fin is shorter while it hides', () => {
   for (let share = 0.02; share <= 1; share += 0.02) {
-    const pose = posed({ wheels: share, tail: share, wings: share, jet: share, hull: share }, share, { steer: 0.7, climb: -0.4 });
+    const pose = posed({ wheels: share, tail: share, wings: share, jet: share, hull: share, deck: share }, share, { steer: 0.7, climb: -0.4 });
     for (const { name } of CRAFT_NODES) {
       if (share < CRAFT_BEATS.tail.rise[1] + CRAFT_BEATS.lag && /^(Fin|Rudder|LampTail)/.test(name)) continue;
       const [a, b, c] = [0, 4, 8].map((at) => [0, 1, 2].map((k) => cell(pose, name, at + k)));
@@ -152,9 +152,24 @@ test('the nozzle opens with the thrust', () => {
 });
 
 test('the wheels lie down flat, tucked in and mirrored', () => {
-  const into = { turn: 0, inward: 0, up: 0 }, rest = { ...foldWheel(0, 1, into) }, left = { ...foldWheel(1, 1, into) }, right = { ...foldWheel(1, -1, into) };
+  const into = { turn: 0, inward: 0, up: 0 }, rest = { ...foldWheel(0, 1, into, true) }, left = { ...foldWheel(1, 1, into, true) }, right = { ...foldWheel(1, -1, into, true) };
   for (const value of Object.values(rest)) assert.ok(Math.abs(value) < 1e-12);
   assert.ok(Math.abs(left.turn + Math.PI / 2) < 1e-6 && Math.abs(right.turn - Math.PI / 2) < 1e-6);
   assert.deepEqual([left.inward, left.up], [right.inward, right.up]);
   assert.ok(left.inward > 0.2);
+});
+
+test('the front axle leads the fold and the rear axle touches down first, with each wheel clear before its cover seats', () => {
+  const into = { turn: 0, inward: 0, up: 0 };
+  for (const side of [-1, 1] as const) {
+    const first = Math.abs(foldWheel(0.25, side, into, true).turn);
+    const second = Math.abs(foldWheel(0.25, side, into, false).turn);
+    assert.ok(first - second > 0.3);
+    for (const front of [true, false]) {
+      const door = front ? CRAFT_BEATS.wheels.front : CRAFT_BEATS.wheels.rear;
+      const { inward, turn } = foldWheel(door[0], side, into, front);
+      assert.ok(inward >= CRAFT.wheel.inward * 0.99 && Math.abs(turn) > 1.5);
+      assert.ok(Math.abs(foldWheel(1, side, into, front).turn + side * Math.PI / 2) < 1e-6);
+    }
+  }
 });

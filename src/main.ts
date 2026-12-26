@@ -1,4 +1,5 @@
 import { soundLocked } from './audio/silent.ts';
+import { powerOf } from '../sim/mirage/craft.ts';
 import * as THREE from 'three';
 import { CAR, createCar, IDLE_INPUT, repairCar, resetToTrack, type CarInput } from '../sim/car.ts';
 import { createJumpMeter, fillsBoost } from '../sim/mirage/jump-meter.ts';
@@ -15,7 +16,7 @@ import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADI
 import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
 import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, PASSBYS, RADIO_STATICS, TURBO_BLOWOFFS, type ShotSound } from './audio/sounds.ts';
 import { CAPTURE, roadCast, captureCounts, createDriftLap, captureInput, captureModeOf, captureEndMetres, captureStartKmh, captureStartMetres, cruiseInput, startAlong, startWhereAsked } from './capture-mode.ts';
-import { ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
+import { CHASE, ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
 import { createComingAlive } from './coming-alive.ts';
 import { createCoolDown } from './cool-down.ts';
 import { captureHunts, capturePace, createLapDriver } from './lap-driver.ts';
@@ -109,8 +110,7 @@ async function boot(): Promise<void> {
   const anyOf = <T>(list: readonly T[]): T | undefined => list[Math.floor(Math.random() * list.length)];
   const smoke = new Particles({ capacity: 900, map: smokeTexture(), atlasColumns: VAPOUR.tileColumns, additive: false, gravity: -0.9, drag: 1.2, nearFade: PARTICLE.nearFade, clearOfCar: { tile: VAPOUR_TILE.spray, left: SPRAY.overCar } });
   const playerExhaust = createPlayerExhaust((puff) => smoke.spawn(puff)), wreckSmoke = createWreckSmoke((puff) => smoke.spawn(puff), CAR_LOOK.hood);
-  const nearbyExhaust = createNearExhaust((puff) => smoke.spawn(puff));
-  const waterSpray = createWaterSpray((puff) => smoke.spawn(puff));
+  const nearbyExhaust = createNearExhaust((puff) => smoke.spawn(puff)), waterSpray = createWaterSpray((puff) => smoke.spawn(puff));
   const sparks = new Particles({ capacity: 500, map: radialGlowTexture(), additive: true, gravity: 9, drag: 0.6, streakSeconds: FX.sparkStreakSeconds });
   const debris = new Debris();
   const tyreSmoke = createTyreSmoke();
@@ -185,7 +185,7 @@ async function boot(): Promise<void> {
   const settleCamera = (): void => {
     camera.floats = active.track.relief !== undefined;
     camera.startView(stage.camera.aspect < 1 ? 'far' : active.info.view ?? 'far');
-    camera.film(window.location.search, window.matchMedia('(pointer: coarse)').matches);
+    camera.film(window.location.search, window.matchMedia('(pointer: coarse)').matches, window.matchMedia(CHASE.reducedMotion).matches);
     hud.setCamera(camera.currentView);
   };
   settleCamera();
@@ -386,8 +386,7 @@ async function boot(): Promise<void> {
     audio.film(window.location.search);
     mode = 'racing';
     hud.setMode('racing');
-    const startMetres = capture === 'drift' ? 0 : captureStartMetres(window.location.search);
-    const startKmh = captureStartKmh(window.location.search);
+    const startMetres = capture === 'drift' ? 0 : captureStartMetres(window.location.search), startKmh = captureStartKmh(window.location.search);
     if (startMetres > 0 || startKmh > 0 || (active.openWorld && capture === 'cruise')) { startAlong(car, active.track, startMetres, window.location.search); drive.enter(car, wayAsked(window.location.search)); launchAt(startKmh); drive.reset(car); previous = { x: car.x, z: car.z, yaw: car.yaw }; road.reset(car, drive.ride); }
     ridePose.reset(drive.ride);
     if (captureCounts(window.location.search)) { camera.update(stage.camera, car, car.x, car.z, car.yaw, 0, active.carVisual.root.position.y); startCountdown(); }
@@ -399,9 +398,7 @@ async function boot(): Promise<void> {
 
   function launchAt(kmh: number): void {
     const speed = kmh / METRES_PER_SECOND_TO_KMH;
-    car.vx = Math.sin(car.yaw) * speed;
-    car.vz = Math.cos(car.yaw) * speed;
-    car.speed = car.forwardSpeed = speed;
+    Object.assign(car, { vx: Math.sin(car.yaw) * speed, vz: Math.cos(car.yaw) * speed, speed, forwardSpeed: speed });
   }
 
   function backOnTrack(): void {
@@ -682,7 +679,7 @@ async function boot(): Promise<void> {
     active.cockpit?.setNight(1 - daylight);
     drawnAt = { x, z, yaw };
     aim(dt, dt);
-    stage.setExhaustHeat(active.carVisual.root.matrixWorld, active.carVisual.exhausts, drawn.height, car.speed, car.boosting ? 1 : driving.throttle, exposedRain, dt, route.craft?.parts.jet);
+    stage.setExhaustHeat(active.carVisual.root.matrixWorld, active.carVisual.exhausts, drawn.height, car.speed, car.boosting ? 1 : driving.throttle, exposedRain, dt, route.craft ? powerOf(route.craft.parts) : 0);
     active.sky.update(stage.camera, seconds);
     if (active.vehicleProbe && stage.awake) active.carVisual.setReflectionProbe?.(active.vehicleProbe.update(x, groundHeight(), z, seconds, stage.reflection.strength));
     active.rain.update(stage.camera, seconds, liveRain * (1 - shelter), 1 - daylight);
@@ -773,6 +770,7 @@ async function boot(): Promise<void> {
     async arrived() {
       await session.picturesReady();
       stage.open();
+      if (capture && drive.way.name === 'sky') await active.carVisual.fitCraft?.((part) => stage.settleIn(part, 'grid'));
       await road.ready();
     },
     passes: () => stage.preparePasses((share) => loading('passes', share)),

@@ -77,3 +77,23 @@ test('a body part that is still being prepared stays out of the cockpit view and
   body.show(car, inside, true);
   assert.equal(door.layers.mask, 1);
 });
+
+test('the canopy stays outside when the kit arrives after the driver has already entered the cockpit', () => {
+  const car = new THREE.Group(), chassis = new THREE.Group(), inside = new THREE.Group(), body = new Bodywork();
+  const kit = new THREE.Group(), glass = new THREE.SkinnedMesh(), sill = new THREE.Mesh(), gauge = new THREE.Mesh();
+  car.add(chassis, inside);
+  body.show(car, inside, false);
+  inside.add(gauge);
+  keepOut(glass);
+  kit.add(glass);
+  chassis.add(kit);
+  kit.add(sill);
+  letIn(glass);
+  chassis.remove(kit);
+  chassis.add(kit);
+  assert.deepEqual([gauge, glass, sill].map(({ layers }) => layers.mask), [1, 0, 0]);
+  body.show(car, inside, true);
+  const rail = new THREE.Mesh();
+  kit.add(rail);
+  assert.deepEqual([glass, sill, rail].map(({ layers }) => layers.mask), [1, 1, 1]);
+});

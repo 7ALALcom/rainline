@@ -5,7 +5,7 @@ import { createCowl } from './cabin/hull.ts';
 import { cockpit, corner } from './coupe.ts';
 import * as THREE from 'three';
 import type { CarInput, CarState } from '../../sim/car.ts';
-import { freshParts } from '../../sim/mirage/craft.ts';
+import { freshParts, powerOf } from '../../sim/mirage/craft.ts';
 import { createSuspension, resetSuspension, stepSuspension, type RideSample, type WheelFootprint } from '../../sim/suspension.ts';
 import { carHull } from '../../sim/world/car-hull.ts';
 import { clamp, damp, lerp, smoothstep } from '../../sim/math.ts';
@@ -555,7 +555,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       warmBay(bay, boost.burn, input.throttle, dt);
       const { fireWind } = CAR_LOOK, lateral = car.vx * Math.cos(car.yaw) - car.vz * Math.sin(car.yaw), sideways = lateral + car.yawRate * (exhausts[0]?.z ?? 0);
       const wind = { speed: car.speed, aside: -fireWind.share * sideways / Math.max(fireWind.slowest, car.forwardSpeed) };
-      const pipes = pipesBehind(ride?.craft?.parts.jet ?? 0, boost), pop = overrun.step(car.gear, input.throttle, car.rpm, car.forwardSpeed, dt);
+      const pipes = pipesBehind(ride?.craft ? powerOf(ride.craft.parts) : 0, boost), pop = overrun.step(car.gear, input.throttle, car.rpm, car.forwardSpeed, dt);
       backfire.update(pipes === boost ? pop : null, dt, pipes, wind);
       embers.update(pipes, backfire.started, car.forwardSpeed, dt);
       lastGear = car.gear;
@@ -609,7 +609,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
         const mount = suspension.heave.x - nitroDrop + chassis.rotation.z * wheel.pivot.position.x - chassis.rotation.x * wheel.pivot.position.z;
         corners[i]?.(travel - sink - mount);
         if (parts.wheels > 0) {
-          const side = wheel.restX > 0 ? 1 : -1, { turn, inward, up } = foldWheel(parts.wheels, side, fold);
+          const side = wheel.restX > 0 ? 1 : -1, { turn, inward, up } = foldWheel(parts.wheels, side, fold, wheel.front);
           wheel.pivot.position.x -= side * inward;
           wheel.pivot.position.y += up;
           wheel.pivot.rotation.z += turn;

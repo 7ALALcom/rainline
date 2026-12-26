@@ -25,9 +25,9 @@ const { leaps, splashes, wheels } = SKY, states = {
 };
 const poses = {};
 for (const [name, [along, steer = 0, climb = 0, roll = 0, thrust = 0.35]] of Object.entries(states)) {
-  const parts = along === undefined ? { wheels: 0.001, tail: 0.001, wings: 0.001, jet: 0.001, hull: 0.001 } : craftParts(along, freshParts()), pose = freshPose();
+  const parts = along === undefined ? { wheels: 0.001, tail: 0.001, wings: 0.001, jet: 0.001, hull: 0.001, deck: 0.001 } : craftParts(along, freshParts()), pose = freshPose();
   poseCraft(parts, thrust, { steer, climb }, pose);
-  poses[name] = { parts: { ...parts }, roll, wheels: [1, -1].map((side) => foldWheel(parts.wheels, side, { turn: 0, inward: 0, up: 0 })), pose: [...pose] };
+  poses[name] = { parts: { ...parts }, roll, wheels: [true, false].flatMap((front) => [1, -1].map((side) => foldWheel(parts.wheels, side, { turn: 0, inward: 0, up: 0 }, front))), pose: [...pose] };
 }
 console.log(JSON.stringify({ craft: CRAFT, lines: WING_LINES, nodes: CRAFT_NODES, poses }));
 """

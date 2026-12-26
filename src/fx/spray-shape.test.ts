@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FLOAT } from '../../sim/mirage/craft.ts';
+import { CRAFT_PLACES } from '../world/craft-pose.ts';
+import { SPINE } from '../world/craft-spine.ts';
 import { SPRAY_SOURCES, THROW, THROW_GLSL, type SpraySource } from './spray-shape.ts';
 
 const DT = 0.002;
@@ -20,7 +22,12 @@ test('the spray starts where the boat cuts the water: at the tips of the sponson
   const { tip, edge, stern } = SPRAY_SOURCES;
   assert.ok(tip.from[0] > 1.29 && tip.from[0] < 1.6 && tip.from[2] > 1.4 && tip.from[2] < 1.75);
   assert.ok(edge.from[2] > 2 && edge.to[0] < 0.75);
-  assert.ok(stern.from[2] < -1.9 && stern.from[0] < 0.25 && stern.to[0] > 0.25);
+  const [x, y, z] = CRAFT_PLACES.pump;
+  assert.ok(stern.from[0] < x && stern.to[0] > x);
+  for (const [px, py, pz] of [stern.from, stern.to]) {
+    assert.ok(Math.hypot(px - x, py - y) < SPINE.deck.radius);
+    assert.equal(pz, z);
+  }
   for (const source of Object.values(SPRAY_SOURCES) as readonly SpraySource[]) assert.ok(source.from[2] >= source.to[2] && source.up[0] >= source.up[1]);
 });
 

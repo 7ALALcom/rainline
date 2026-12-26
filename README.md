@@ -21,8 +21,8 @@ The course is 1.6 miles that change around the car, and one lap is one day, from
 It is launch day on the coast. A helicopter follows the race, a tracking station listens above the tunnel, and a rocket stands lit on its pad across the bay. The countdown runs while you drive the city, and it lifts off as you jump the bridge. Every second lap its booster comes back and lands.
 
 - **Three supercars to beat.** The green Ostro, the silver Ponente and the red Libeccio are fictional cars made for this game. Match their colours to the dots on the map. The gap shows how far you are from the car ahead, or how close the next car is behind you when you lead. [Credits](ASSETS.md) name the free models that two of them started from.
-- **Contact is exact.** Cars meet at the outline of their bodies, measured from the models. Hit a rival on the rear corner and it spins out; dents, dead lamps and smoke stay until you restart.
-- **Two ways across the bay.** After the city the road splits in front of the leading car. Keep left and a ramp lifts out of the bay, with a drawbridge at its end that stood upright and falls into place just before you reach it. You leave its tip in the air: wings and a jet fold out of the car, it flies between the bridge towers, dives, runs across the bay as a speedboat and climbs back to the coast road up a ramp that lifts out of the sea. Keep right for the jump over the bridge. Both ways take about the same time, and the rivals use both.
+- **Body contact.** Cars meet at the outline measured from their models. On the sky route, the contact shapes extend with the nose, wing panels, tail and floats. Hit a rival on the rear corner and it spins out. Dents, dead lamps and smoke stay until you restart.
+- **Two ways across the bay.** After the city the road splits in front of the leading car. Keep left and a ramp lifts out of the bay, with a drawbridge at its end that stood upright and falls into place just before you reach it. At takeoff, the front wheels tuck away, the canopy rises and a pair of folded wings sweeps out. Fly between the towers. As you dive, the tailplanes swing in and the bow and twin hulls open for splashdown. Watch the rear wheels drop first as you climb the slipway. Keep right for the jump over the bridge. Both ways take about the same time, and the rivals use both.
 - **The jump needs speed.** On the way over the bridge, watch the cue beside the speedometer. Aim for at least 110 mph at takeoff. A check mark means you have reached the target speed. If you fall short, you get another run at the ramp. A clean landing fills your nitro.
 - **The road moves.** The hill behind the start line is there on the first lap only. The last bend curls up into a banked wall as the first car reaches it.
 
@@ -72,6 +72,8 @@ Open http://localhost:5183. Click **Race**. A plain clone runs fully offline: it
 | H | Horn |
 | G | Next graphics quality: Ultra, High, Medium, Low, Minimum, Auto |
 | Esc or P | Pause, with resume, restart, settings and back to the lobby |
+
+[Watch the transformations](https://rainline.openwebarcade.com/?mute=1&track=mirage&capture=lap&route=sky&race=0&kmh=220&at=1330) from just before takeoff. The camera follows the car through the dive and back onto the road.
 
 To watch a race drive itself, open [the muted replay](https://rainline.openwebarcade.com/?mute=1&capture=lap&race=1). It does not submit scores. A replay never ends by itself. Add `&laps=1&at=2400` for one that starts close to the line and finishes, or only `?laps=1` to race a single lap yourself.
 

@@ -73,7 +73,7 @@ test('wet tyres only draw on the road, never in the air behind a car that jumps'
 test('the wake needs water, the low spray a low plane, the vapour a hard bank and the boat only burns when it is boosted', () => {
   assert.ok(wakeOf(body(0)) > 0.99 && wakeOf(body(0, {}, SEA_LEVEL + 1)) === 0);
   assert.ok(lowOf(body(0, { kind: 'plane' }, SEA_LEVEL + 3)) > 0.4 && lowOf(body(0, { kind: 'plane' }, SEA_LEVEL + 20)) === 0 && lowOf(body(0)) === 0);
-  const parts = { wheels: 0, tail: 1, wings: 1, jet: 1, hull: 0 };
+  const parts = { wheels: 0, tail: 1, wings: 1, jet: 1, hull: 0, deck: 0 };
   const flying = { kind: 'plane', roll: 0, spin: 0, parts } as const;
   assert.equal(vapourOf(flying, 0), 0);
   assert.equal(vapourOf({ ...flying, roll: FLY.bankMost + 0.1 }, 0), 0);
@@ -84,7 +84,7 @@ test('the wake needs water, the low spray a low plane, the vapour a hard bank an
 });
 
 test('the flame waits until the nozzle stands behind the car, and goes out before it leaves', () => {
-  const lit = (jet: number): number => flameOf({ kind: 'plane', thrust: 1, parts: { wheels: 1, tail: 1, wings: 1, jet, hull: 0 } });
+  const lit = (jet: number): number => flameOf({ kind: 'plane', thrust: 1, parts: { wheels: 1, tail: 1, wings: 1, jet, hull: 0, deck: 0 } });
   assert.ok(lit(0) === 0 && lit(0.6) === 0 && lit(0.75) > 0.3 && lit(0.75) < 0.6 && lit(1) === 1);
 });
 

@@ -13,9 +13,9 @@ import { CRAFT, CRAFT_NODES, freshPose, LEVEL, MATRIX, poseCraft } from './craft
 import { openPack } from './mirage/pack.ts';
 import { FLEET } from './rival-fleet.ts';
 
-const LIMITS = { full: { triangles: 100000, bytes: 1.4e6 }, light: { triangles: 21500, bytes: 3e5 }, lids: 4e5 } as const;
+const LIMITS = { full: { triangles: 175000, bytes: 2.12e6 }, light: { triangles: 32000, bytes: 4.5e5 }, lids: 4e5 } as const;
 const BODY = { x: 1.1, low: 0.09, high: 1.2, back: -2.12, front: 2.42 } as const;
-const PLANE: CraftParts = { wheels: 1, tail: 1, wings: 1, jet: 1, hull: 0 }, BOAT: CraftParts = { wheels: 1, tail: 1, wings: 0, jet: 1, hull: 1 };
+const PLANE: CraftParts = { wheels: 1, tail: 1, wings: 1, jet: 1, hull: 0, deck: 0 }, BOAT: CraftParts = { wheels: 1, tail: 0, wings: 0, jet: 0, hull: 1, deck: 1 };
 const JUST = Object.fromEntries(Object.keys(freshParts()).map((part) => [part, 0.001])) as unknown as CraftParts;
 
 await MeshoptDecoder.ready;
@@ -87,7 +87,7 @@ test('everything starts and ends inside the body', () => {
 });
 
 test('a lid takes over from the skin of its car where that skin is', () => {
-  const step = 0.002, every = (share: number): CraftParts => ({ wheels: 0, tail: share, wings: share, jet: share, hull: 0 }), drawn = (pose: Float32Array, slot: number): boolean => pose[slot * MATRIX + 15] === 1;
+  const step = 0.002, every = (share: number): CraftParts => ({ wheels: 0, tail: share, wings: share, jet: share, hull: 0, deck: 0 }), drawn = (pose: Float32Array, slot: number): boolean => pose[slot * MATRIX + 15] === 1;
   for (const [car, model] of Object.entries(kits)) {
     let far = 0, seen = 0, before = poseOf(model, every(0));
     for (let share = 0; share < 0.2; share += step) {
@@ -138,7 +138,7 @@ test('faces and normals look the same way, on both sides', () => {
   }
 });
 
-test('only the parts that are lamps, hot metal, lids, hinges or holes are marked, the rest is plain skin', () => {
+test('the smoked canopy, lamps, hot metal, lids, hinges and holes have distinct finish codes', () => {
   const kinds = new Map<string, Set<number>>();
   for (const shape of own.shapes.values()) {
     const bone = shape.getAttribute('skinIndex'), note = shape.getAttribute('aCraft');
@@ -149,6 +149,7 @@ test('only the parts that are lamps, hot metal, lids, hinges or holes are marked
   }
   const of = (family: string): number[] => [...kinds.get(family) ?? []].sort((a, b) => a - b), { part, hole, left, right, tail, plain, hot, hinge, steel, taut, lid } = CRAFT_KIND;
   assert.deepEqual([of('LampWing'), of('LampTail'), of('WingInner'), of('fender'), of('Keel'), of('lid')], [[left, right], [tail], [part], [taut], [], [part, hole, plain, hinge, steel].map((kind) => kind + lid)]);
+  assert.deepEqual(of('Canopy'), [part, CRAFT_KIND.canopy]);
   for (const name of ['Nozzle', 'Petal', 'Seal']) assert.ok(of(name).includes(hot) && !of(name).includes(left), name);
 });
 

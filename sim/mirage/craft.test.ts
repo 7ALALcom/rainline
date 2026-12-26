@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IDLE_INPUT } from '../car.ts';
 import { clearParts, CRAFT_PARTS, craftKindAt, craftParts, craftRoom, createCraft, FLOAT, FLY, freshParts, glide, heldDrift, isAloft, seaRide, stepBoat, stepPlane, type CraftPlace } from './craft.ts';
-import { flightHeight, SEA_LEVEL, SKY } from './sky-way.ts';
+import { channelHalf, flightHeight, SEA_LEVEL, SKY } from './sky-way.ts';
 
 const STEP = 1 / 120, FULL = { ...IDLE_INPUT, throttle: 1 }, NO_FLOOR = Number.NEGATIVE_INFINITY;
 const placeAt = (along: number, speed: number): CraftPlace => ({ along, lateral: 0, speed, drift: 0 });
@@ -11,7 +11,8 @@ test('wheels are away and wings out in the air, the hull is down before the wate
   const parts = freshParts();
   for (const along of [SKY.leaps - 3, SKY.wheels + 54]) assert.deepEqual(craftParts(along, parts), freshParts(), `${along}`);
   assert.deepEqual(craftParts(SKY.leaps + 70, parts), { ...freshParts(), wheels: 1, tail: 1, wings: 1, jet: 1 });
-  assert.deepEqual(craftParts(SKY.splashes, parts), { ...freshParts(), wheels: 1, tail: 1, jet: 1, hull: 1 });
+  assert.deepEqual(craftParts(SKY.splashes, parts), { ...freshParts(), wheels: 1, hull: 1, deck: 1 });
+  assert.deepEqual(craftParts(SKY.wheels, parts), { ...freshParts(), deck: 0.72 });
   assert.deepEqual(clearParts(parts), freshParts());
   assert.ok(CRAFT_PARTS.wheels.back[1] < SKY.wheels, 'the wheels are out before they touch the ramp');
   assert.deepEqual([SKY.leaps - 1, SKY.leaps, SKY.splashes, SKY.wheels].map(craftKindAt), ['car', 'plane', 'boat', 'car']);
@@ -61,6 +62,14 @@ test('wings need more room than a hull, and nobody drifts out of the channel', (
   assert.equal(heldDrift(9, narrow, narrow, FLY.turnBack), 0);
   assert.ok(heldDrift(9, narrow + 1, narrow, FLY.turnBack) < 0 && heldDrift(-9, -narrow - 1, narrow, FLY.turnBack) > 0);
   assert.equal(heldDrift(3, 0, narrow, FLY.turnBack), 3);
+});
+
+test('the channel makes space for the folded inner panels, the outer wings and the sponsons only as they emerge', () => {
+  const beam = (along: number): number => channelHalf(along) - craftRoom(along, craftParts(along, freshParts()).wings);
+  for (const [along, expected] of [
+    [SKY.leaps + 3, FLY.bodyRoom], [SKY.leaps + 23, 2.75], [SKY.leaps + 60, 4.43],
+    [SKY.splashes - 55, 2.76], [SKY.splashes, 1.64], [SKY.wheels - 28, 1.45], [SKY.wheels - 5, FLY.bodyRoom],
+  ] as const) assert.ok(Math.abs(beam(along) - expected) < 0.05, `${along}: ${beam(along)}`);
 });
 
 test('the inside of a bend is the shorter way', () => {

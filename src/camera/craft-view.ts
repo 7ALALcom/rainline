@@ -24,25 +24,32 @@ interface Scene extends Readonly<CraftShot> {
 
 export const CRAFT_SCENES = {
   air: { from: [SKY.leaps - 2, SKY.leaps + 58], until: [SKY.splashes - 34, SKY.splashes + 18], distance: 4.3, height: 0.7, side: 0, aim: 0, ahead: 5.6, look: 0.5, turn: 0.17, fov: 4 },
-  unfold: { from: [SKY.leaps - 36, SKY.leaps + 20], until: [SKY.leaps + 44, SKY.leaps + 104], distance: 1.4, height: 1.5, side: -2.9, aim: 0.8, ahead: 3.4, look: 0.5, turn: 0, fov: -1.5 },
+  unfold: { from: [SKY.leaps - 42, SKY.leaps + 18], until: [SKY.leaps + 32, SKY.leaps + 92], distance: 0.45, height: 1.65, side: -3.3, aim: -0.3, ahead: 0.8, look: -0.55, turn: 0, fov: -2 },
   towers: { from: [SKY.crosses - 130, SKY.crosses - 56], until: [SKY.crosses + 2, SKY.crosses + 58], distance: 1.1, height: 1.25, side: 0, aim: 0, ahead: 3, look: -0.5, turn: 0.05, fov: 8 },
-  sea: { from: [SKY.splashes - 14, SKY.splashes + 30], until: [SKY.wheels - 6, SKY.wheels + 44], distance: 0.7, height: -0.28, side: 0, aim: 0, ahead: 3.4, look: 0.1, turn: 0, fov: 5 },
-  slip: { from: [SKY.wheels - 34, SKY.wheels + 4], until: [SKY.wheels + 24, SKY.wheels + 66], distance: 0.9, height: 0.75, side: -2.1, aim: 0.3, ahead: 0, look: -0.1, turn: 0, fov: -3 },
+  fold: { from: [SKY.splashes - 116, SKY.splashes - 54], until: [SKY.splashes - 32, SKY.splashes + 12], distance: -3.1, height: 0.65, side: -2.6, aim: -0.75, ahead: -3.6, look: -2.1, turn: 0, fov: -3 },
+  sea: { from: [SKY.splashes - 30, SKY.splashes + 24], until: [SKY.wheels - 6, SKY.wheels + 44], distance: 1.5, height: -0.28, side: 0, aim: 0, ahead: 3.4, look: -0.4, turn: 0, fov: 5 },
+  slip: { from: [SKY.wheels - 81, SKY.wheels - 23], until: [SKY.wheels + 7, SKY.wheels + 66], distance: 0.35, height: -0.25, side: 2.8, aim: -0.45, ahead: 0, look: -0.1, turn: 0, fov: -3 },
+  seal: { from: [SKY.wheels - 16, SKY.wheels + 21], until: [SKY.wheels + 32, SKY.wheels + 75], distance: 0.35, height: 1.6, side: 0, aim: 0, ahead: 0, look: 0, turn: 0, fov: 0 },
   crest: { from: [SKY.closes - 58, SKY.closes - 14], until: [SKY.closes + 12, SKY.closes + 78], distance: 0.6, height: 0.2, side: 0, aim: 0, ahead: 2, look: 0.25, turn: 0, fov: 3 },
 } as const satisfies Record<string, Scene>;
 
 export const CRAFT_VIEW = {
   slow: {
-    unfold: { most: 0.45, down: [SKY.leaps + 1, SKY.leaps + 12], up: [SKY.leaps + 31, SKY.leaps + 52] },
+    unfold: { most: 0.45, down: [SKY.leaps - 3, SKY.leaps + 11], up: [SKY.leaps + 35, SKY.leaps + 55] },
     towers: { most: 0.2, down: [SKY.crosses - 86, SKY.crosses - 56], up: [SKY.crosses - 14, SKY.crosses + 18] },
-    slip: { most: 0.3, down: [SKY.wheels - 16, SKY.wheels - 4], up: [SKY.wheels + 14, SKY.wheels + 34] },
+    fold: { most: 0.36, down: [SKY.splashes - 88, SKY.splashes - 63], up: [SKY.splashes - 32, SKY.splashes - 10] },
+    slip: { most: 0.3, down: [SKY.wheels - 47, SKY.wheels - 23], up: [SKY.wheels + 10, SKY.wheels + 34] },
     fast: [28, 42],
   },
   bank: { air: 0.38, sea: 0.34, most: 0.3, spin: 0.55, spring: { response: 0.62, dampingFraction: 1 } },
   slope: { climb: 0.55, most: 0.36, sea: 0.3, level: [SKY.splashes - 52, SKY.splashes + 4], left: 0.5, rate: 4.4 },
   float: { air: 14, sea: 5 },
-  upright: { aspect: [1.5, 0.46], distance: 4.1, height: 0.9, fov: 8, side: 0.7, aim: -1.5 },
-  thumbs: { aim: -1.9, look: -2.4 },
+  upright: {
+    aspect: [1.5, 0.46], distance: 4.4, reveal: 2.9, height: 0.9, fov: 12, side: 0.22,
+    span: { from: [SKY.leaps - 46, SKY.leaps + 29], until: [SKY.splashes - 48, SKY.splashes + 16] },
+    beam: { from: [SKY.splashes - 56, SKY.splashes + 8], until: [SKY.wheels + 16, SKY.wheels + 80], distance: 4.6 },
+  },
+  thumbs: { side: 0.42, aim: -0.85, look: -1.8, reveal: 1.8 },
   drift: { waves: [[0.83, 0, 0.6], [1.61, 1.9, 0.4]], side: 0.3, lift: 0.2, liftRate: 1.37 },
   spray: { full: 9, up: 17, down: 1.5 },
   clearance: 0.85,
@@ -60,7 +67,7 @@ export interface CraftView {
   readonly lift: number;
   floatRate(normal: number): number;
   reset(): void;
-  step(route: Route | null, speed: number, aspect: number, seconds: number, dt: number, thumbs?: boolean): void;
+  step(route: Route | null, speed: number, aspect: number, seconds: number, dt: number, thumbs?: boolean, reduced?: boolean): void;
 }
 
 const { slow } = CRAFT_VIEW;
@@ -70,11 +77,12 @@ export const sceneShare = (along: number, { from, until }: Pick<Scene, 'from' | 
 
 const slowed = (along: number, { most, down, up }: { readonly most: number; readonly down: Span; readonly up: Span }): number => most * smoothstep(...down, along) * (1 - smoothstep(...up, along));
 
-export const craftPace = (along: number, speed: number): number => 1 - (slowed(along, slow.unfold) + slowed(along, slow.towers) + slowed(along, slow.slip)) * smoothstep(...slow.fast, speed);
+export const craftPace = (along: number, speed: number): number => 1 - (slowed(along, slow.unfold) + slowed(along, slow.towers) + slowed(along, slow.fold) + slowed(along, slow.slip)) * smoothstep(...slow.fast, speed);
 
-export function craftShot(along: number, aspect: number, into: CraftShot, byThumbs = false): CraftShot {
-  const { upright, thumbs } = CRAFT_VIEW, narrow = clamp((upright.aspect[0] - aspect) / (upright.aspect[0] - upright.aspect[1]), 0, 1), tall = narrow * sceneShare(along, CRAFT_SCENES.air), beside = lerp(1, upright.side, narrow), aimed = beside * lerp(byThumbs ? thumbs.aim : 1, upright.aim, narrow);
-  into.distance = upright.distance * tall;
+export function craftShot(along: number, aspect: number, into: CraftShot, byThumbs = false, reduced = false): CraftShot {
+  const { upright, thumbs } = CRAFT_VIEW, narrow = clamp((upright.aspect[0] - aspect) / (upright.aspect[0] - upright.aspect[1]), 0, 1), tall = narrow * sceneShare(along, upright.span), beside = reduced ? 0 : lerp(byThumbs ? thumbs.side : 1, upright.side, narrow);
+  const reveal = sceneShare(along, CRAFT_SCENES.unfold) + sceneShare(along, CRAFT_SCENES.fold);
+  into.distance = upright.distance * tall + upright.beam.distance * narrow * sceneShare(along, upright.beam) + lerp(byThumbs ? thumbs.reveal : 0, upright.reveal, narrow) * reveal;
   into.height = upright.height * tall;
   into.fov = upright.fov * tall;
   into.side = into.aim = into.ahead = into.turn = 0;
@@ -84,7 +92,7 @@ export function craftShot(along: number, aspect: number, into: CraftShot, byThum
     into.distance += scene.distance * share;
     into.height += scene.height * share;
     into.side += scene.side * share * beside;
-    into.aim += scene.side * scene.aim * share * aimed;
+    into.aim += scene.side * lerp(scene.aim, thumbs.aim, byThumbs ? 1 : narrow) * share * beside;
     into.turn += scene.turn * share;
     into.ahead += scene.ahead * share;
     into.look += scene.look * share;
@@ -132,9 +140,9 @@ export function createCraftView(): CraftView {
     get lift() { return lift; },
     floatRate: (normal) => lerp(lerp(normal, CRAFT_VIEW.float.sea, afloat), CRAFT_VIEW.float.air, air),
     reset,
-    step(route, speed, aspect, seconds, dt, thumbs) {
+    step(route, speed, aspect, seconds, dt, thumbs, reduced) {
       const craft = route?.craft ?? null, { bank, slope: path, drift, spray: wet } = CRAFT_VIEW;
-      craftShot(craft && route ? route.along : 0, aspect, shot, thumbs);
+      craftShot(craft && route ? route.along : 0, aspect, shot, thumbs, reduced);
       lead = craft?.lead ?? 0;
       air = craft && route ? sceneShare(route.along, CRAFT_SCENES.air) : 0;
       afloat = (craft?.afloat ?? 0) * lead;

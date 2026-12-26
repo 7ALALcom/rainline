@@ -18,7 +18,7 @@ import { SHUTTER } from './camera-shutter.ts';
 import { CRAFT_BOXES, CRAFT_GLSL, CraftBoxes, freshReach, reachOf, unfolded } from './craft-boxes.ts';
 
 const [WIDE, TALL, LONG] = SHUTTER.carHalfExtents, UNDER = SHUTTER.carCentreY - TALL, OVER = SHUTTER.carCentreY + TALL;
-const PLANE: CraftParts = { wheels: 1, tail: 1, wings: 1, jet: 1, hull: 0 }, BOAT: CraftParts = { wheels: 1, tail: 1, wings: 0, jet: 1, hull: 1 }, HIGH = new THREE.Matrix4().makeTranslation(0, 40, 0);
+const PLANE: CraftParts = { wheels: 1, tail: 1, wings: 1, jet: 1, hull: 0, deck: 0 }, BOAT: CraftParts = { wheels: 1, tail: 0, wings: 0, jet: 0, hull: 1, deck: 1 }, HIGH = new THREE.Matrix4().makeTranslation(0, 40, 0);
 const TRIMS = [[0, 0, 0.6, 0, 0], [1, 1, 1, 0, 0], [-1, -1, 0, 0, 0], [1, -1, 1, 0, 0], [-1, 1, 0, 0, 0]] as const, AFLOAT = [...TRIMS, [0, 0, 0.6, 0.07, -0.06], [0, 0, 0.6, -0.07, 0.04]] as const, AROUND = { x: [-1.7, 1.7, 0.2], z: [-2.6, 3.1, 0.2] } as const;
 
 const boxes = (): CraftBoxes => new CraftBoxes({ low: [-WIDE, UNDER, -LONG], high: [WIDE, OVER, LONG] });
@@ -62,7 +62,7 @@ test('while everything is folded the car keeps its own box, and nothing of the c
 test('every part of the kit, at every metre of the way, at full rudder and tilted on its springs, lies in the car or in one box of the craft', async () => {
   const kit = await kitOf('full', CRAFT_KIT.own), points = kitPoints(kit), craft = boxes(), parts = freshParts(), pose = new Float32Array(KIT_SLOTS * MATRIX), outside = new Map<string, number>();
   for (let along: number = SKY.leaps; along <= SKY.wheels + 60; along++) {
-    if (along > SKY.leaps + 62 && along < SKY.splashes - 76 || along > SKY.splashes + 6 && along < SKY.wheels - 44) continue;
+    if (along > SKY.leaps + 62 && along < SKY.splashes - 94 || along > SKY.splashes + 6 && along < SKY.wheels - 55) continue;
     craft.follow(HIGH, craftParts(along, parts));
     const ashore = parts.wheels === 0;
     for (const [steer, climb, thrust, tip, heave] of ashore || parts.hull === 0 ? TRIMS : AFLOAT) {
@@ -128,9 +128,9 @@ test('a rival counts as large as it is: wings in the air, bow on the water, and 
   const half = SHUTTER.carHalfExtents, middle = SHUTTER.carCentreY, reach = freshReach(), road = { wide: WIDE, tall: TALL, long: LONG, middle };
   assert.deepEqual(reachOf(half, middle, undefined, HIGH, reach), road);
   assert.deepEqual(reachOf(half, middle, freshParts(), HIGH, reach), road);
-  const landing = { ...reachOf(half, middle, { ...BOAT, wheels: 0 }, HIGH, reach) };
+  const landing = { ...reachOf(half, middle, craftParts(SKY.wheels, freshParts()), HIGH, reach) };
   assert.ok(landing.wide === WIDE && Math.abs(landing.middle - landing.tall - UNDER) < 1e-9, 'no wider and no deeper on the ramp, where walls stand beside it');
-  assert.ok(landing.middle + landing.tall >= CRAFT_BOXES.rival.fins && landing.long > 2.72, 'but its fins and its nozzle are still out');
+  assert.ok(landing.middle + landing.tall >= OVER && landing.long >= -CRAFT_BOXES.stern.low[2], 'the deck closure lasts beyond touchdown');
   const flying = { ...reachOf(half, middle, PLANE, HIGH, reach) };
   assert.ok(flying.wide > 4.49 && flying.wide < 5 && flying.middle - flying.tall < -0.4 && flying.middle + flying.tall >= OVER && flying.long > 2.72);
   const upright = reachOf(half, middle, { ...PLANE, wings: 0.6 }, HIGH, reach);
@@ -139,8 +139,8 @@ test('a rival counts as large as it is: wings in the air, bow on the water, and 
   assert.ok(afloat.wide < 1.8 && afloat.long > 2.97 && afloat.middle - afloat.tall > 0.1 + CRAFT_BOXES.spray, 'the water around it streaks past');
 });
 
-test('the fins and the nozzle of every rival stay within its box all the way', async () => {
-  const parts = freshParts(), pose = new Float32Array(KIT_SLOTS * MATRIX), reach = freshReach(), outside = new Map<string, number>(), stern = /^(Fin|Rudder|LampTail|Collar|Nozzle|Petal|Seal)/;
+test('the fins, nose and stern of every rival stay within its box all the way', async () => {
+  const parts = freshParts(), pose = new Float32Array(KIT_SLOTS * MATRIX), reach = freshReach(), outside = new Map<string, number>(), stern = /^(Fin|Rudder|LampTail|Collar|Nozzle|Petal|Seal|Tailplane|Spine|SternFrame|SunDeck|Pump|Canopy|Chine|Foredeck|Radome|HydroTab)/;
   for (const { id, file, craft } of FLEET) {
     const kit = await kitOf('light', id), points = kitPoints(kit), { shape } = openPack<RivalNote>(Uint8Array.from(readFileSync(`public/${file}`)).buffer, MeshoptDecoder).note;
     assert.ok(shape && craft, id);

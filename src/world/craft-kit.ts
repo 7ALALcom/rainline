@@ -35,7 +35,7 @@ export interface CraftModel {
 
 export type LidPack = Pack<LidNote>;
 
-const FAMILIES = { fins: /^(Fin|Rudder|LampTail)/, canards: /^Canard/, intakes: /^Intake/, jet: /^(Collar|Nozzle|Petal|Seal)/, floats: /^(Sponson|Arm)/ } as const;
+const FAMILIES = { fins: /^(Fin|Rudder|LampTail)/, canards: /^Canard/, intakes: /^Intake/, jet: /^(Collar|Nozzle|Petal|Seal)/, floats: /^(Sponson|Arm|Hydro)/ } as const;
 
 export type Nudge = readonly [number, number];
 export type LeafCorners = readonly [Nudge, Nudge, Nudge, Nudge];
@@ -65,6 +65,7 @@ type Note = readonly [number, number, number, number];
 const PLAIN: Note = [0, 0, 0, CRAFT_KIND.part], [ASIDE_X, ASIDE_Y, ASIDE_Z] = CRAFT_COAT.aside, LAMP_SIDES = { 1: CRAFT_KIND.left, [-1]: CRAFT_KIND.right, 0: CRAFT_KIND.tail } as const;
 
 function noteOf({ name, pivot: [px, py, pz], side }: (typeof CRAFT_NODES)[number], finish: CraftFinish, { x, y, z }: THREE.Vector3): Note {
+  if (name === 'Canopy' && finish === 'Accent') return [0, 0, 0, CRAFT_KIND.canopy];
   if (name.startsWith('Lamp')) return finish === 'Accent' ? [x - px, y - py, z - pz, name.startsWith('LampTail') ? CRAFT_KIND.tail : LAMP_SIDES[side]] : PLAIN;
   if (finish === 'Paint') return [...wrapPlace(name, x, y, z), CRAFT_KIND.part];
   if (finish !== 'Titanium' || !FAMILIES.jet.test(name)) return PLAIN;

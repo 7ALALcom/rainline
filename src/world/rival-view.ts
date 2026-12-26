@@ -428,7 +428,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         car.spins.front.turn(car.rolling.rates.x, dt);
         car.spins.rear.turn(car.rolling.rates.y, dt);
         for (const { pivot, spin, skin, side, front, rest, beside } of car.pivots) {
-          const sink = skin ? Math.max(0, tyreSink(skin.shape, car.loads.share(front, side), 0) - clear) * wheelsOut : 0, { turn, inward, up } = foldWheel(parts.wheels, side > 0 ? 1 : -1, fold);
+          const sink = skin ? Math.max(0, tyreSink(skin.shape, car.loads.share(front, side), 0) - clear) * wheelsOut : 0, { turn, inward, up } = foldWheel(parts.wheels, side > 0 ? 1 : -1, fold, front);
           pivot.position.x = beside - side * inward;
           pivot.position.y = rest - hang - sink + up;
           pivot.rotation.y = (front ? car.steer * wheelsOut : 0) + (side > 0 ? Math.PI : 0);

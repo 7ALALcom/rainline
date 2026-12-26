@@ -31,8 +31,8 @@ LONGEST = {'full': 0.5, 'light': 0.9}
 REFINE = {'full': (0.11, 0.09), 'light': (0.36, 0.2)}
 ROUNDS = 4
 SHADE = {'rays': 40, 'reach': 0.42, 'lift': 0.002, 'floor': 0.06, 'power': 1.6}
-SEA_PARTS = ('hull',)
-AIR_PARTS = ('wings',)
+SEA_PARTS = ('hull', 'deck')
+AIR_PARTS = ('wings', 'tail', 'jet')
 FLOAT, BYTE, UBYTE, USHORT, UINT = 5126, 5120, 5121, 5123, 5125
 VERTICES, INDICES = 34962, 34963
 RENDER = (1280, 720, 40)
@@ -517,7 +517,7 @@ def take(stage: Stage, state: str) -> None:
     for name, wheel in stage.wheels.items():
         rest = stage.rest[name]
         left = rest.translation.x > 0
-        fold = stage.sheet['poses'][state]['wheels'][0 if left else 1]
+        fold = stage.sheet['poses'][state]['wheels'][(0 if name.startswith('WheelF') else 2) + (0 if left else 1)]
         hub = rest.translation
         there = Matrix.Translation((hub.x - (1 if left else -1) * fold['inward'], hub.y, hub.z + fold['up']))
         wheel.matrix_world = roll @ there @ Matrix.Rotation(-fold['turn'], 4, 'Y') @ Matrix.Translation(-hub) @ rest

@@ -45,12 +45,22 @@ test('over a whole flight no loop jumps, the car hands over to the jet and the j
   assert.ok(own > 0.98 && (most.get('craft-servo-loop') ?? 0) > 0.3 && (most.get('craft-rise-loop') ?? 0) > 0.3);
 });
 
+test('the jet winds down with its nozzle even if the driver keeps boosting into the water', () => {
+  const craft = createCraft(), mix = createCraftMix();
+  craft.thrust = 1;
+  for (const along of [SKY.splashes - 96, SKY.splashes - 49, SKY.splashes - 12, SKY.splashes + 5]) {
+    craftParts(along, craft.parts);
+    mixCraft(on(along, craft), 60, mix);
+    assert.equal(mix.voices['craft-jet-loop'].volume, CRAFT_SOUND.jet.gain * craft.parts.jet);
+  }
+});
+
 test('each lock, the splash and the towers are heard once per flight', async () => {
   const events = createCraftEvents(), names: string[] = [], [, deepest] = CRAFT_SOUND.clank.rate;
   let passes = 0;
   await flySky({ fps: 60 }, ({ car, route, rig }) => events.step({ ...on(route.station, route.craft), lateral: car.lateral, pace: rig.pace }, (name, _volume, rate) => names.push(name === 'craft-latch' && rate <= deepest ? 'clank' : name), () => passes++));
   const count = (name: string): number => names.filter((one) => one === name).length;
-  assert.equal(count('craft-latch'), 8);
+  assert.equal(count('craft-latch'), 10);
   assert.ok(count('clank') > 30, `${count('clank')} clanks`);
   assert.equal(count('craft-hull'), 2);
   assert.equal(count('craft-lock'), 2);

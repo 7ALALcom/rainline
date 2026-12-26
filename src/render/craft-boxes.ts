@@ -1,15 +1,18 @@
 import * as THREE from 'three';
 import { clamp, lerp } from '../../sim/math.ts';
-import type { CraftParts } from '../../sim/mirage/craft.ts';
+import { foredeckShare, type CraftParts } from '../../sim/mirage/craft.ts';
 import { SEA_LEVEL } from '../../sim/mirage/sky-way.ts';
 import type { Corner } from './screen-bounds.ts';
 
 export const CRAFT_BOXES = {
   wings: { low: [-0.1, -0.1, -1.25], high: [4.7, 1.1, 0.95], upright: { from: 0.38, to: 0.95, top: 2.4 } },
   canards: { low: [0.9, 0.62, 0.98], high: [1.72, 0.94, 1.6] },
-  hull: { low: [-0.1, -0.4, -2.34], high: [1.56, 0.36, 3.05] },
+  hull: { low: [-0.1, -0.4, -2.8], high: [1.75, 1.09, 3.05] },
+  stern: { low: [-0.1, 0.18, -2.78], high: [1.04, 1.39, -2.1] },
+  nose: { low: [-0.1, 0.035, -0.6], high: [1.22, 1.58, 3.63] },
+  empennage: { low: [-0.1, 0.02, -3.34], high: [2.64, 1.55, -0.8] },
   stem: { low: [-0.1, 0.2, 1.4], high: [0.62, 0.56, 3.05] },
-  bow: { from: 0.5, to: 0.75, short: 2.05 },
+  bow: { from: 0.48, to: 0.71, short: 2.05 },
   nozzle: { low: [-0.1, 0.12, -2.6], high: [0.6, 0.8, -2.3] },
   loose: 0.22,
   none: 9,
@@ -20,7 +23,7 @@ export const CRAFT_BOXES = {
 
 type Box = { readonly low: Corner; readonly high: Corner };
 
-const BOXES = 4, AT = { wings: 0, canards: 1, hull: 2, nozzle: 3 } as const;
+const BOXES = 6, AT = { wings: 0, canards: 1, hull: 2, nozzle: 3, nose: 4, tail: 5 } as const;
 
 export const CRAFT_GLSL = `uniform vec4 uCraft; uniform vec4 uCraftSea; uniform vec3 uCraftLow[${BOXES}], uCraftHigh[${BOXES}];
 bool withinCraft(vec3 place){
@@ -39,14 +42,15 @@ export const CRAFT_RAY_GLSL = `bool craftOnRay(vec3 from, vec3 ray){
 }`;
 
 export const unfolded = (parts: CraftParts | null | undefined): parts is CraftParts =>
-  parts != null && (parts.wheels > 0 || parts.tail > 0 || parts.wings > 0 || parts.jet > 0 || parts.hull > 0);
+  parts != null && (parts.wheels > 0 || parts.tail > 0 || parts.wings > 0 || parts.jet > 0 || parts.hull > 0 || parts.deck > 0);
 
 const wingTop = ({ wings }: CraftParts): number => {
   const { high, upright } = CRAFT_BOXES.wings;
   return wings > upright.from && wings < upright.to ? upright.top : high[1];
 };
 
-const bowReach = ({ hull: out }: CraftParts): number => {
+const bowReach = ({ hull: share, deck }: CraftParts): number => {
+  const out = foredeckShare(share, deck);
   const { hull: { high }, bow } = CRAFT_BOXES;
   return lerp(bow.short, high[2], clamp((out - bow.from) / (bow.to - bow.from), 0, 1));
 };
@@ -74,13 +78,20 @@ export class CraftBoxes {
     this.state.set(0, this.car.low[2], 0, 1);
     this.clear();
     if (!unfolded(parts)) return;
-    const { wings, canards, hull, stem, nozzle, spray } = CRAFT_BOXES, afloat = parts.wheels > 0, loose = afloat ? CRAFT_BOXES.loose : 0;
+    const { wings, canards, hull, stem, nozzle, spray, nose, empennage, stern } = CRAFT_BOXES, afloat = parts.wheels > 0, loose = afloat ? CRAFT_BOXES.loose : 0;
     this.state.x = 1;
     this.sea.set(elements[1], elements[5], elements[9], elements[13] - SEA_LEVEL - spray);
-    if (parts.wings > 0) this.put(AT.wings, wings, 0, wings.high[2], wingTop(parts));
+    if (parts.wings > 0) {
+      this.put(AT.wings, wings, 0, wings.high[2], wingTop(parts));
+      this.put(AT.nose, nose, loose, nose.high[2]);
+      this.put(AT.tail, empennage, loose, empennage.high[2]);
+    }
     if (parts.tail > 0) this.put(AT.canards, canards, loose, canards.high[2]);
     if (parts.hull > 0) this.put(AT.hull, afloat ? hull : stem, loose, bowReach(parts));
-    if (parts.jet <= 0) return;
+    if (parts.jet <= 0) {
+      if (parts.deck > 0) this.put(AT.nozzle, stern, loose, stern.high[2]);
+      return;
+    }
     this.put(AT.nozzle, nozzle, loose, nozzle.high[2]);
     this.state.y = nozzle.low[2];
   }
@@ -130,11 +141,11 @@ export function reachOf([wide, tall, long]: Corner, centreY: number, parts: Craf
   into.long = long;
   into.middle = centreY;
   if (!unfolded(parts)) return into;
-  const { wings, canards, hull, loose, rival } = CRAFT_BOXES, wheelsIn = parts.wheels > 0, water = (SEA_LEVEL + rival.spray - elements[13]) / Math.max(elements[5], rival.steepest);
-  const low = wheelsIn ? Math.max(hull.low[1] - loose, water) : centreY - tall, high = Math.max(centreY + tall, parts.wings > 0 ? wingTop(parts) : 0, parts.tail > 0 ? rival.fins : 0);
-  if (wheelsIn) into.wide = Math.max(wide, parts.wings > 0 ? wings.high[0] : canards.high[0]);
+  const { wings, canards, hull, loose, rival, nose, stern } = CRAFT_BOXES, wheelsIn = parts.wheels > 0, water = (SEA_LEVEL + rival.spray - elements[13]) / Math.max(elements[5], rival.steepest);
+  const low = wheelsIn ? Math.max(hull.low[1] - loose, water) : centreY - tall, high = Math.max(centreY + tall, parts.wings > 0 ? wingTop(parts) : 0, parts.tail > 0 ? rival.fins : 0, parts.deck > 0 ? stern.high[1] : 0);
+  if (wheelsIn) into.wide = Math.max(wide, parts.wings > 0 ? wings.high[0] : canards.high[0], parts.hull > 0 ? hull.high[0] : 0);
   into.tall = (high - low) / 2;
-  into.long = Math.max(long, parts.jet > 0 ? rival.nozzle : 0, parts.hull > 0 ? bowReach(parts) : 0);
+  into.long = Math.max(long, parts.jet > 0 ? rival.nozzle : 0, parts.hull > 0 ? bowReach(parts) : 0, parts.wings > 0 ? nose.high[2] : 0, parts.deck > 0 ? -stern.low[2] : 0);
   into.middle = (high + low) / 2;
   return into;
 }

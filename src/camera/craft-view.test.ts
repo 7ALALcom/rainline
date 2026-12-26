@@ -7,6 +7,7 @@ import { bareModel } from '../../test/bare-model.ts';
 import { flySky } from '../../test/sky-run.ts';
 import { RENDER } from '../render/stage.ts';
 import { COWL, createCowl } from '../world/cabin/hull.ts';
+import { CRAFT, CRAFT_NODES, CRAFT_PLACES, freshPose, LEVEL, MATRIX, poseCraft } from '../world/craft-pose.ts';
 import { CRAFT_SCENES, craftPace, craftShot, sceneShare } from './craft-view.ts';
 
 const DEGREES = 180 / Math.PI, LID = { low: 0.5, from: 1.35, wide: 0.95, level: 0.72, front: 1.78, every: 0.25, dark: 0.12 } as const;
@@ -104,6 +105,24 @@ test('over the bonnet the picture ends on the lid or on the dark plate under it,
   assert.ok(dark < looks * LID.dark && wide < -0.8, `${dark} of ${looks} on the plate, up to ${wide}`);
 });
 
+test('looking back in hood view clears the canopy and moves behind the engines as they deploy', async () => {
+  const eye = new THREE.Vector3(), look = new THREE.Vector3(), local = new THREE.Matrix4();
+  let seen = 0;
+  await flySky({ view: 'hood' }, ({ rig, body, camera, route }) => {
+    rig.lookBack(true);
+    if (!route.craft || route.along < SKY.leaps || route.along > SKY.wheels) return;
+    local.copy(body.matrixWorld).invert();
+    eye.copy(camera.position).applyMatrix4(local);
+    camera.getWorldDirection(look).transformDirection(local);
+    assert.ok(look.z < -0.94 && eye.z < -1.78, `${route.along}: ${eye.z} ${look.z}`);
+    if (route.craft.parts.wings === 1 || route.craft.parts.deck === 1) {
+      assert.ok(eye.z < -2.48);
+      seen++;
+    }
+  });
+  assert.ok(seen > 100);
+});
+
 test('a barrel roll turns the craft, not the player', async () => {
   const { tilt, turn } = await worst('chase', 60, { rollAt: SKY.leaps + 170 });
   assert.ok(tilt < 20 && turn < 2.2, `${tilt} ${turn}`);
@@ -133,11 +152,13 @@ test('on a flat phone the craft stays in the middle, clear of the dial on the le
   }
 });
 
-test('time slows for the wings, the towers and the wheels only, and always eases', () => {
+test('the three changes and the towers ease into slow motion at speed and the splash hits at full speed', () => {
   const paces: number[] = [];
   for (let along = SKY.parts; along < SKY.merges; along++) paces.push(craftPace(along, 58));
   const at = (along: number): number => paces[Math.round(along - SKY.parts)] ?? 1;
   assert.ok(at(SKY.leaps + 22) < 0.6 && at(SKY.wheels) < 0.75 && at(SKY.crosses - 30) < 0.85);
+  assert.ok(at(SKY.splashes - 56) < 0.7 && at(SKY.wheels - 30) < 0.8);
+  for (const along of [SKY.leaps + 22, SKY.splashes - 56, SKY.wheels - 30]) assert.equal(craftPace(along, 15), 1);
   assert.equal(at(SKY.climbs), 1);
   assert.equal(at(SKY.splashes), 1);
   assert.equal(at(SKY.splashes + 80), 1);
@@ -165,4 +186,47 @@ test('a reset on the ramp, in the air, in the dive, on the water or on the slipw
     turned.copy(camera.quaternion);
   });
   assert.equal(cuts, 5);
+});
+
+test('each change has a side view and reduced motion keeps the chase directly behind', () => {
+  const shot = { distance: 0, height: 0, side: 0, aim: 0, ahead: 0, look: 0, turn: 0, fov: 0 };
+  for (const along of [SKY.leaps + 20, SKY.splashes - 56, SKY.wheels - 33]) {
+    craftShot(along, 16 / 9, shot);
+    assert.ok(Math.abs(shot.side) > 2 && shot.side * shot.aim < 0);
+    craftShot(along, 16 / 9, shot, false, true);
+    assert.equal(shot.side, 0);
+    assert.equal(shot.aim, 0);
+  }
+});
+
+test('the chase keeps the moving wing and tail tips, floats, trim tabs, bow and nozzle in frame', async () => {
+  const { wingTip, sponsonStern, bow, nozzle } = CRAFT_PLACES;
+  const { axle, tip, tilt } = CRAFT.airframe.tailplane, { trim } = CRAFT.hydro;
+  const tail = [tip[0], axle[1] + (tip[0] - axle[0]) * tilt, tip[2]] as const;
+  const tab = [trim.hinge[0] + trim.half, trim.hinge[1], trim.hinge[2] - trim.length] as const;
+  const { glass } = CRAFT.spine.canopy, { spine } = CRAFT.spine.foredeck;
+  const ends = {
+    WingletL: wingTip, WingletR: wingTip, TailplaneL: tail, TailplaneR: tail, HydroTabL: tab, HydroTabR: tab,
+    SponsonTailL: sponsonStern, SponsonTailR: sponsonStern, Bow: bow, Nozzle: nozzle, Radome: CRAFT_PLACES.nose,
+    PumpL: CRAFT_PLACES.pump, PumpR: CRAFT_PLACES.pump, Canopy: [0, glass[2][3], glass[2][0]], Foredeck: [0, spine[6][3], spine[6][0]],
+  } as const;
+  const points = Object.entries(ends).map(([name, point]) => ({ name, point, slot: CRAFT_NODES.findIndex((node) => node.name === name) }));
+  const pose = freshPose(), frame = new THREE.Matrix4(), seen = new THREE.Vector3();
+  for (const aspect of [16 / 9, 390 / 844]) {
+    const shown = new Set<string>();
+    await flySky({ aspect, thumbs: aspect < 1 }, ({ camera, body, route }) => {
+      const { craft, along } = route;
+      if (!craft) return;
+      poseCraft(craft.parts, craft.thrust, LEVEL, pose);
+      for (const { name, point: [x, y, z], slot } of points) {
+        const node = CRAFT_NODES[slot];
+        assert.ok(node, name);
+        if (!craft.parts[node.part]) continue;
+        shown.add(name);
+        seen.set(x * node.side, y, z).applyMatrix4(frame.fromArray(pose, slot * MATRIX)).applyMatrix4(body.matrixWorld).project(camera);
+        assert.ok(Math.abs(seen.x) < 1 && Math.abs(seen.y) < 1 && Math.abs(seen.z) < 1, `${name} at ${along} on ${aspect}: ${seen.toArray()}`);
+      }
+    });
+    assert.equal(shown.size, points.length);
+  }
 });

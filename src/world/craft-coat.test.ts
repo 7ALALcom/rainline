@@ -11,7 +11,7 @@ import { stradaWardrobe } from './car-wardrobe.ts';
 import { CRAFT_COAT, craftDressing, createCraftLight, flashAt, lightCraft, slipped, wingMarks, wrapped, wrapPlace } from './craft-coat.ts';
 import { CRAFT_PLACES } from './craft-pose.ts';
 
-const PLANE: CraftParts = { wheels: 1, tail: 1, wings: 1, jet: 1, hull: 0 }, BOAT: CraftParts = { wheels: 1, tail: 1, wings: 0, jet: 1, hull: 1 }, { flash } = CRAFT_COAT;
+const PLANE: CraftParts = { wheels: 1, tail: 1, wings: 1, jet: 1, hull: 0, deck: 0 }, BOAT: CraftParts = { wheels: 1, tail: 0, wings: 0, jet: 0, hull: 1, deck: 1 }, { flash } = CRAFT_COAT;
 const shop = createPaintShop(new THREE.Texture()), wardrobe = stradaWardrobe(shop.dressing, { value: 0 }, createBayUniforms(), CAR_LOOK), { vertexShader, fragmentShader } = THREE.ShaderLib.physical;
 const GLSL_WORDS = 'float bool vec2 vec3 uniform return if else ifdef endif USE_CLEARCOAT abs clamp cross dFdx dFdy dot floor fract length max min mix normalize smoothstep step p cell at far pixel'.split(' ');
 const cutFor = (name: string): Dressing => {
@@ -100,7 +100,7 @@ test('soot comes with the jet and water with the hull', () => {
   };
   assert.deepEqual(worn(freshParts()), [0, 0]);
   assert.deepEqual(worn(PLANE), [0, 1]);
-  assert.deepEqual(worn(BOAT), [1, 1]);
+  assert.deepEqual(worn(BOAT), [1, 0]);
 });
 
 test('the taut fender starts as the body looks and only its light is changed', () => {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CarState } from '../../sim/car.ts';
 import { clamp, damp, dampAngle, lerp, smoothstep, wrapAngle } from '../../sim/math.ts';
-import type { Craft } from '../../sim/mirage/craft.ts';
+import { CRAFT_EXTENT, type Craft } from '../../sim/mirage/craft.ts';
 import { frameAlong, type Track, type TrackFrame } from '../../sim/track.ts';
 import type { Route } from '../road-route.ts';
 import { createBoostPunch, PUNCH } from './boost-punch.ts';
@@ -33,6 +33,7 @@ export const CHASE = {
   turnLookReleaseYaw: 0.26,
   bend: { seconds: 1.4, reach: 66, share: 0.38, limit: 0.17, speed: [12, 32], alignment: [0.55, 0.94], slip: [0.12, 0.52] },
   hoodForward: 1.3,
+  hoodRear: -2.05,
   hoodHeight: 1.06,
   hoodBankRise: 0.1,
   hoodLookAhead: 18,
@@ -176,6 +177,7 @@ export class ChaseCamera {
   private readonly up = new THREE.Vector3(0, 1, 0);
   private rolls = 1;
   private thumbs = false;
+  private reducedMotion = false;
   private readonly opening = new OpeningShot();
   private readonly finish = new FinishShot();
   private calm = 1;
@@ -222,8 +224,9 @@ export class ChaseCamera {
 
   get spray(): number { return this.craft.spray; }
 
-  film(search: string, thumbs = false): void {
+  film(search: string, thumbs = false, reduced = false): void {
     this.thumbs = thumbs;
+    this.reducedMotion = reduced;
     const wanted = viewAsked(search);
     if (!wanted || this.picked) return;
     this.picked = true;
@@ -232,7 +235,8 @@ export class ChaseCamera {
   }
 
   open(target: Window): void {
-    if (!this.floats || !this.placed || target.matchMedia(CHASE.reducedMotion).matches) return;
+    this.reducedMotion = target.matchMedia(CHASE.reducedMotion).matches;
+    if (!this.floats || !this.placed || this.reducedMotion) return;
     this.opening.play(this.from);
     this.opening.skipOn(target);
     this.blend = 1;
@@ -319,7 +323,7 @@ export class ChaseCamera {
     this.calm = calm;
     const route = following ? this.route : null;
     moments.step(car, following ? this.ride : null, altitude, grade, this.seconds, dt, route);
-    craft.step(route, car.speed, camera.aspect, this.seconds, dt, this.thumbs);
+    craft.step(route, car.speed, camera.aspect, this.seconds, dt, this.thumbs, this.reducedMotion);
     if (air.landed > 0) this.shake(CHASE.landingShake * air.landed);
     if (moments.slammed > 0) this.shake(CHASE.waterShake * moments.slammed * (this.inside.active ? CHASE.cabinWaterShare : 1));
     if (following) this.chase(car, x, z, yaw, dt, camera.aspect);
@@ -405,10 +409,15 @@ export class ChaseCamera {
       this.fov = damp(this.fov, wantedFov, CHASE.hoodFovDampRate, dt);
       this.cornerLag = damp(this.cornerLag, 0, CHASE.cornerLagRate, dt);
       this.turnLook = damp(this.turnLook, 0, CHASE.turnLookDampRate, dt);
-      this.wanted.position.set(x + carSin * CHASE.hoodForward, CHASE.hoodHeight, z + carCos * CHASE.hoodForward);
+      const parts = this.route?.craft?.parts;
+      const hood = this.lookingBack && parts && Math.max(parts.jet, parts.deck, parts.wings) > 0 ? Math.min(
+        lerp(CHASE.hoodRear, -CRAFT_EXTENT.stern, Math.max(parts.jet, parts.deck)),
+        lerp(CHASE.hoodRear, CRAFT_EXTENT.tailplane.tip[2], parts.wings),
+      ) : CHASE.hoodForward;
+      this.wanted.position.set(x + carSin * hood, CHASE.hoodHeight, z + carCos * hood);
       this.wanted.target.set(x + sin * CHASE.hoodLookAhead, CHASE.hoodLookHeight, z + cos * CHASE.hoodLookAhead);
       this.wanted.fov = this.fov + this.moments.fov * CHASE.hoodMomentShare + punch.fov + this.craft.shot.fov * CHASE.hoodCraftFov;
-      this.leanHood(x, z, yaw);
+      this.leanHood(x, z, yaw, hood);
       return;
     }
     const reversing = car.forwardSpeed < CHASE.reverseSpeedThreshold;
@@ -462,13 +471,13 @@ export class ChaseCamera {
     this.wanted.fov = this.view === 'cockpit' ? CABIN.fov + CABIN.fovAtSpeed * smoothstep(CHASE.fovMinSpeed, CHASE.fovMaxSpeed, car.speed) + kickFov + this.moments.fov * CHASE.cabinMomentShare + punch.fov * PUNCH.cabinShare + shot.fov * CHASE.cabinCraftFov : this.fov + this.moments.fov + punch.fov + this.driftClose * wider + shot.fov;
   }
 
-  private leanHood(x: number, z: number, yaw: number): void {
+  private leanHood(x: number, z: number, yaw: number, hood: number): void {
     const flown = this.route?.craft ?? null, bank = flownBank(flown), { tilt, up, wanted } = this;
     headUp(bank, up);
     if (!flown || flown.lead <= 0) return;
     tilt.set(flown.pitch * flown.lead, yaw, craftTurn(flown) * flown.lead);
     up.applyEuler(tilt);
-    wanted.position.set(0, CHASE.hoodHeight + CHASE.hoodBankRise * Math.abs(Math.sin(bank)), CHASE.hoodForward).applyEuler(tilt);
+    wanted.position.set(0, CHASE.hoodHeight + CHASE.hoodBankRise * Math.abs(Math.sin(bank)), hood).applyEuler(tilt);
     wanted.target.set(0, CHASE.hoodLookHeight, CHASE.hoodLookAhead * (this.lookingBack ? -1 : 1)).applyEuler(tilt);
     wanted.position.x += x;
     wanted.position.z += z;

@@ -106,7 +106,7 @@ export function moveLid(kind: Kind, share: number, lean = 0): Readonly<Motion> {
 export const HOW_OPEN = 3;
 const seated = ({ turn: angle, lift }: Readonly<Motion>): boolean => Math.abs(angle) < LIDS.seat.turn && lift < LIDS.clear + LIDS.seat.lift;
 
-export const tautAt = ({ wheels, tail, wings, jet, hull }: CraftParts): number => smoothstep(...LIDS.taut.by, Math.max(wheels, tail, wings, jet, hull));
+export const tautAt = ({ wheels, tail, wings, jet, hull, deck }: CraftParts): number => smoothstep(...LIDS.taut.by, Math.max(wheels, tail, wings, jet, hull, deck));
 
 export function poseLids(parts: CraftParts, frames: ReadonlyMap<string, LidFrame>, into: Float32Array): void {
   const taut = tautAt(parts);

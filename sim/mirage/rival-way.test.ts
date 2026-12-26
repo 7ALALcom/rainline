@@ -95,6 +95,49 @@ test('the outline grows with the wings and the floats and is the plain car witho
   }
 });
 
+test('the nose projects ahead of the canards, the tailplanes sweep aft, and the boat gives back its length in stages', () => {
+  for (const model of ['player', ...MODELS]) {
+    const at = (along: number) => craftHull(model, craftParts(along, freshParts()));
+    const car = carHull(model), tucked = at(SKY.leaps + 5), midway = at(SKY.leaps + 29);
+    const plane = at(SKY.leaps + 70), boat = at(SKY.splashes), climbing = at(SKY.wheels - 9);
+    assert.equal(tucked, car);
+    assert.ok(Math.abs(midway.front - 2.75) < 0.05 && Math.abs(midway.rear + 2.83) < 0.05);
+    assert.ok(Math.abs(plane.front - 3.554) < 0.01 && Math.abs(plane.rear + 3.129) < 0.01);
+    assert.ok(Math.abs(boat.front - 2.96) < 0.01 && Math.abs(boat.rear + 2.69) < 0.01);
+    assert.equal(climbing.front, car.front);
+    assert.equal(climbing.halfWidth, car.halfWidth);
+    assert.ok(climbing.rear < -2.6 && at(SKY.wheels).rear < -2.56);
+    assert.equal(at(SKY.wheels + 37), car);
+  }
+});
+
+test('the bow shoulders meet rivals while the floats are still behind the front wheels', () => {
+  for (const model of ['player', ...MODELS]) {
+    const parts = craftParts(SKY.splashes - 45, freshParts());
+    const { pieces } = craftHull(model, parts);
+    assert.ok(parts.wings > 0 && parts.hull < 0.5);
+    for (const side of [-1, 1]) {
+      assert.ok(pieces.some(({ xs, zs }) => xs.some((x, i) => Math.abs(x - side * 0.793) < 0.001 && Math.abs((zs[i] ?? 0) - 2.39) < 0.001)));
+    }
+  }
+});
+
+test('rival clearance follows the contact shapes and every swept contact polygon remains convex', () => {
+  for (let along = SKY.leaps; along <= SKY.wheels + 36; along += 0.25) {
+    const hull = craftHull('player', craftParts(along, freshParts()));
+    assert.ok(Math.abs(hull.halfWidth - widthAt(along)) < 0.1, `${along} m`);
+    for (const { count, xs, zs } of hull.pieces.slice(carHull('player').pieces.length)) {
+      assert.ok(count >= 3);
+      for (let i = 0; i < count; i++) {
+        const a = (i + 1) % count, b = (i + 2) % count;
+        const x = xs[i] ?? 0, z = zs[i] ?? 0;
+        const turn = ((xs[a] ?? 0) - x) * ((zs[b] ?? 0) - z) - ((zs[a] ?? 0) - z) * ((xs[b] ?? 0) - x);
+        assert.ok(turn >= -1e-8, `concave at ${along} m`);
+      }
+    }
+  }
+});
+
 test('the leash lets go of nobody and waits for a stopped player', () => {
   const fork = SKY.parts - 40;
   let last = Number.POSITIVE_INFINITY;
@@ -284,7 +327,7 @@ test('a race that starts again on the sky way finds everybody in the right craft
 test('a race that starts again stands the field where a fresh one would stand, whatever the wings did before', () => {
   for (const along of [SKY.leaps + 4, SKY.leaps + 80, SKY.splashes + 60, SKY.wheels - 12]) {
     const flown = fresh(), unused = fresh(), places = (field: Rivals): number[] => field.rivals.map(({ lateral }) => lateral);
-    for (const { craft } of flown.rivals) Object.assign(craft.parts, { wheels: 1, tail: 1, wings: 1, jet: 1, hull: 1 });
+    for (const { craft } of flown.rivals) Object.assign(craft.parts, { wheels: 1, tail: 1, wings: 1, jet: 1, hull: 1, deck: 1 });
     for (const field of [flown, unused]) field.reset(main(along), 60, 'sky');
     assert.deepEqual(places(flown), places(unused), `${along}`);
   }

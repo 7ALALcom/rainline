@@ -173,7 +173,7 @@ export class RoadContacts extends Fixtures {
     partAll([...flown].flatMap((a, i, all) => all.slice(i + 1).filter((b) => Math.abs(a.low - b.low) < ROAD_CONTACT.craft.near).map((b): readonly [RoadBody, RoadBody] => [a, b])));
   }
 
-  private placePlayer(me: RoadContacts['me'], car: CarState, { track: road, circuit: track = road, bodyY }: RoadField, main: Relief, sailing: Craft | null, dt: number): void {
+  private placePlayer(me: RoadContacts['me'], car: CarState, { track: road, circuit: track = road, bodyY, craft }: RoadField, main: Relief, sailing: Craft | null, dt: number): void {
     const { from } = me, sample = sampleAt(track, car.trackIndex), relief = track.relief ?? main;
     me.x = car.x;
     me.z = car.z;
@@ -182,7 +182,7 @@ export class RoadContacts extends Fixtures {
     me.turn = car.yawRate;
     me.low = bodyY ?? Math.max(0, relief.height(car.progress, car.lateral, 0));
     me.corridor = sailing ? channelCorridor(sample, sample.s, sailing.parts.wings, car.lateral) : corridorAt(track, relief, sample.s, sample, VEHICLES.supercar.halfWidth, false, car.lateral);
-    me.hull = sailing ? craftHull('player', sailing.parts) : carHull('player');
+    me.hull = craft && (sailing || craft.parts.deck > 0) ? craftHull('player', craft.parts) : carHull('player');
     me.mass = sailing ? RIVALS.mass * ROAD_CONTACT.craft.heavier : this.weight.mass;
     me.inertia = sailing ? me.mass * RIVALS.craftInertia : this.weight.inertia;
     if (!(Math.hypot(from.x - car.x, from.z - car.z) < ROAD_CONTACT.jumped)) Object.assign(from, { x: car.x, z: car.z, yaw: car.yaw });

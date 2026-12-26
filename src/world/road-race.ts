@@ -125,7 +125,8 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     rivalsLoading ??= loadRivalView(active.carVisual.root).then(async (loaded) => {
       await addToGrid(stage, loaded.group);
       rivals = loaded;
-      void stage.firstPicture.then(() => loaded.fitCraft((part) => stage.settleIn(part))).catch((error: unknown) => console.error(error));
+      if (capture && drive().way.name === 'sky') await loaded.fitCraft((part) => stage.settleIn(part, 'grid')).catch((error: unknown) => console.error(error));
+      else void stage.firstPicture.then(() => loaded.fitCraft((part) => stage.settleIn(part))).catch((error: unknown) => console.error(error));
     }).catch((error: unknown) => {
       rivalsLoading = null;
       console.error(error);

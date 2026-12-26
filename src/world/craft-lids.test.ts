@@ -22,7 +22,7 @@ test('the lids and their openings come after the machine and are drawn only whil
   assert.equal(new Set(LID_NODES).size, LID_LIST.length * 2);
   assert.equal(lidSlot(LID_NODES[0] ?? ''), CRAFT_NODES.length);
   assert.ok(posed(freshParts()).every((value) => value === 0));
-  const open = posed({ wheels: 1, tail: 1, wings: 1, jet: 1, hull: 0 });
+  const open = posed({ wheels: 1, tail: 1, wings: 1, jet: 1, hull: 0, deck: 0 });
   for (const name of LID_NODES) assert.ok(shown(open, name), name);
 });
 
@@ -53,7 +53,7 @@ test('every lid has an opening of its own that comes and goes with it and darken
     }
     before = pose;
   }
-  const open = posed({ wheels: 1, tail: 0.25, wings: 1, jet: 1, hull: 0 });
+  const open = posed({ wheels: 1, tail: 0.25, wings: 1, jet: 1, hull: 0, deck: 0 });
   for (const { name } of LID_LIST) assert.ok(howOpen(open, name) > 0.99, name);
 });
 
@@ -71,7 +71,7 @@ test('the taut fender comes and goes with the machine without a jump and is whol
 });
 
 test('an opening rises as one piece along the way its lid opens', () => {
-  const pose = posed({ wheels: 1, tail: 0.25, wings: 1, jet: 1, hull: 0 }), { y } = FRAME;
+  const pose = posed({ wheels: 1, tail: 0.25, wings: 1, jet: 1, hull: 0, deck: 0 }), { y } = FRAME;
   for (const { name } of LID_LIST) for (const free of [[0, 0, 0], [0.3, 0.02, -0.2]] as const) {
     const [px, py, pz] = placed(pose, openingOf(name), free);
     assert.ok(apart([px, py, pz], [free[0] + y[0] * LIDS.raised, free[1] + y[1] * LIDS.raised, free[2] + y[2] * LIDS.raised]) < 1e-4, name);
@@ -79,7 +79,7 @@ test('an opening rises as one piece along the way its lid opens', () => {
 });
 
 test('a lid that has not left its seat is not drawn, the car itself is there', () => {
-  assert.ok(posed({ wheels: 1e-3, tail: 1e-3, wings: 1e-3, jet: 1e-3, hull: 0 }).every((value) => value === 0));
+  assert.ok(posed({ wheels: 1e-3, tail: 1e-3, wings: 1e-3, jet: 1e-3, hull: 0, deck: 0 }).every((value) => value === 0));
 });
 
 test('the lids are open before the parts behind them come through', () => {
@@ -108,7 +108,7 @@ test('a door and a visor stand at the same angle on every car, however its body 
   }
   const tilted = (lean: number): LidFrame => ({ at: [0, 0, 0], x: [-1, 0, 0], y: [0, Math.sin(lean), -Math.cos(lean)], z: [0, -Math.cos(lean), -Math.sin(lean)] }), ends = [-0.2, 0, 0.4].map((lean) => {
     const pose = new Float32Array(KIT_SLOTS * MATRIX), { z } = tilted(lean);
-    poseLids({ wheels: 1, tail: 1, wings: 1, jet: 1, hull: 0 }, new Map(LID_LIST.map(({ name }) => [name, tilted(lean)])), pose);
+    poseLids({ wheels: 1, tail: 1, wings: 1, jet: 1, hull: 0, deck: 0 }, new Map(LID_LIST.map(({ name }) => [name, tilted(lean)])), pose);
     const [, y, back] = placed(pose, 'Visor', z), [, from, behind] = placed(pose, 'Visor', [0, 0, 0]);
     return Math.atan2(y - from, behind - back);
   });

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CRAFT_EXTENT } from '../../sim/mirage/craft.ts';
 import { HOLDS_SHAPE } from '../render/pixel-motion.ts';
 import { glslNumber as number, glslVector as vector } from '../world/mirage/glsl.ts';
 import { DUSK } from '../world/mirage/sky.ts';
@@ -13,7 +14,7 @@ export const CRAFT_LIGHT = {
   veil: { onto: 0.9, through: 0.95, dims: 0.42, ahead: [7, 0.95], cavity: [0.4, 1.12], under: 0.7 },
   clear: { from: 0.04, core: [0.3, 0.72], soft: [0.55, 0.5], until: [0.86, 1], least: 0.1, up: 0.6, behind: [0.45, 0.85] },
   body: { least: 0.1, rival: 0.34, up: 0.84, back: 0.25, half: [0.92, 0.46, 2.35], soft: 0.34, step: 0.45, steps: 6 },
-  swept: { wide: [1.6, 2.1], low: [-2, -1.2], high: [1.5, 2], nose: [2.4, 3.1], tail: [-13, -7] },
+  swept: { wide: [CRAFT_EXTENT.float, 2.2], low: [-2, -1.2], high: [1.5, 2], nose: [CRAFT_EXTENT.bow, 3.65], tail: [-13, -7] },
 } as const;
 
 export const HOLDS_WATER = {

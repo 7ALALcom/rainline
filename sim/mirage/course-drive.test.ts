@@ -6,6 +6,7 @@ import { wrapAngle } from '../math.ts';
 import { buildTrack, type Track } from '../track.ts';
 import { MIRAGE_COAST } from './course.ts';
 import { createCourseDrive } from './course-drive.ts';
+import { seaRide } from './craft.ts';
 import { SKY } from './sky-way.ts';
 
 const STEP = 1 / 120, track = buildTrack(MIRAGE_COAST);
@@ -47,6 +48,24 @@ test('a car that keeps left at the fork flies, sails and is back on its wheels o
   }
   const height = Math.max(...rows.filter(({ kind }) => kind === 'plane').map(({ y }) => y));
   assert.ok(height > 20 && height < 34, String(height));
+});
+
+test('a replay opening on the water or slip starts with the hull at running height', async () => {
+  const course = await createCourseDrive(track, true), car = createCar(track), speed = 55;
+  for (const along of [SKY.splashes + 80, SKY.wheels - 1]) {
+    moveAlongTrack(car, track, course.ways?.sky.toMain(along) ?? 0);
+    course.enter(car, 'sky');
+    car.vx = Math.sin(car.yaw) * speed;
+    car.vz = Math.cos(car.yaw) * speed;
+    course.reset(car);
+    const { craft, bodyY } = course.ride;
+    assert.equal(craft?.kind, 'boat');
+    assert.equal(bodyY, craft?.y);
+    assert.equal(craft?.afloat, 1);
+    assert.ok(Math.abs(bodyY - seaRide(speed)) < 0.001);
+    if (along >= SKY.slipFrom) assert.ok(bodyY >= (course.circuit.relief?.base(car.progress) ?? 0));
+  }
+  course.dispose();
 });
 
 test('coming down on the water in a slide turns the nose without a jerk', async () => {

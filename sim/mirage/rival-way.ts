@@ -3,8 +3,8 @@ import { clamp, damp, lerp, smoothstep } from '../math.ts';
 import { railOffset } from '../relief.ts';
 import { sampleAt, type Track, type TrackFrame } from '../track.ts';
 import type { Corridor } from '../world/car-contact.ts';
-import { carHull, hullOfPieces, pieceOf, type CarHull } from '../world/car-hull.ts';
-import { clearParts, craftKindAt, craftParts, craftRoom, createCraft, FLOAT, FLY, freshParts, glide, seaRide, SPECK, stepBoat, stepPlane, type Craft, type CraftParts, type CraftPlace } from './craft.ts';
+import { carHull, hullOfPieces, pieceOf, type CarHull, type HullPiece } from '../world/car-hull.ts';
+import { clearParts, CRAFT_EXTENT, craftKindAt, craftParts, craftRoom, createCraft, FLOAT, floatWidth, FLY, foredeckShare, freshParts, glide, powerOf, reachAt, seaRide, SPECK, stepBoat, stepPlane, wingWidth, type Craft, type CraftParts, type CraftPlace } from './craft.ts';
 import { RACE_LINE, type RaceLine } from './race-line.ts';
 import { flightHeight, GORE, SKY, type WayName, type Ways } from './sky-way.ts';
 
@@ -16,7 +16,7 @@ export const RIVAL_WAY = {
   decides: 46,
   firm: { fork: 0.5, craft: 0.32, join: 0.4 },
   company: 160,
-  bodyHalf: 1.109,
+  bodyHalf: CRAFT_EXTENT.body,
   noseRoom: 0.4,
   tailRoom: 2.4,
   laneRoom: 0.35,
@@ -32,9 +32,9 @@ export const RIVAL_WAY = {
   sees: 36,
   looks: 0.7,
   spreads: 24,
-  wing: { half: 4.5, front: 0.35, back: -1.25 },
-  float: { half: 1.6, front: 2.4, back: -2.3 },
-  steps: 40,
+  wing: { half: CRAFT_EXTENT.wing, back: -0.98, edge: [[0.24, 0.92], [0.34, 0.12], [0.5, 0.095], [0.62, -0.3]], root: 0.72 },
+  float: { half: CRAFT_EXTENT.float, bowHalf: 1.225, sternHalf: 1.46, front: 1.42, back: -1.34 },
+  steps: 120,
   steer: { plane: { pull: 1.4, most: 15 }, boat: { pull: 1.2, most: 9 } },
   pace: { plane: [0.76, 1.17], boat: [0.74, 1.19], road: [0.72, 1.19] },
   boostFrom: 1.09,
@@ -46,6 +46,20 @@ export const RIVAL_WAY = {
   shake: { perForce: 0.035, most: 0.11, turns: 2.6, fades: 4.2, seconds: 1.4, heave: 1.6 },
   roll: { seat: 1, from: SKY.leaps + 118, to: SKY.leaps + 150, room: 9 },
   timetable: { step: 1 / 60, accel: 9, least: 1.2 },
+} as const;
+
+const OUTLINE = {
+  nose: { half: 0.84, base: 2.15, tip: [[0.33, 2.15], [0.435, 2.61], [0.533, 2.8], [0.795, CRAFT_EXTENT.nose]], width: [[0.535, 0.52], [0.795, 0.04]] },
+  canard: { half: 1.62, from: 0.32, to: 0.52, back: 1.07, front: 1.62 },
+  boom: { half: 1.26, from: 0.2, to: 0.315, back: [[0.17, -2], [0.32, -2.28], [0.36, -2.28], [0.465, -2.81], [0.76, -2.96]], front: -0.92 },
+  tail: { from: 0.49, to: 0.79 },
+  jet: { half: 0.31, front: -1.8, back: [[0.3, -1.96], [0.45, -2.35], [0.56, -2.54]] },
+  bow: { base: 2.16, widest: 2, folded: 0.65, opening: [0.58, 0.89], tip: [[0.57, 2.16], [0.64, 2.54], [0.705, 2.875], [0.77, CRAFT_EXTENT.bow]] },
+  floats: {
+    bow: [[0.64, 1.42], [0.71, 1.88], [0.81, 2.72], [0.86, 2.84]],
+    stern: [[0.55, -1.63], [0.6, -1.76], [0.75, -2.57], [0.81, -CRAFT_EXTENT.stern]],
+  },
+  deck: { half: 0.93, pumpHalf: 0.61, front: -1.39, back: [[0.4, -1.85], [0.55, -2.41], [0.64, -2.5], [0.8, -CRAFT_EXTENT.stern]] },
 } as const;
 
 export const LEASH = {
@@ -166,25 +180,71 @@ const spare = freshParts();
 export const wingsAt = (along: number): number => craftParts(along, spare).wings;
 
 export function widthAt(along: number): number {
-  const { wings, hull } = craftParts(along, spare), { bodyHalf, wing, float } = RIVAL_WAY;
-  return Math.max(lerp(bodyHalf, wing.half, wings), lerp(bodyHalf, float.half, hull));
+  const { wings, hull } = craftParts(along, spare);
+  return Math.max(wingWidth(wings), floatWidth(hull));
 }
 
 export const roomAhead = (along: number): number => (craftKindAt(along) === 'car' && craftKindAt(along + RIVAL_WAY.spreads) === 'car' ? RIVAL_WAY.bodyHalf : Math.max(widthAt(along), widthAt(along + RIVAL_WAY.spreads)));
 
 const hulls = new Map<string, CarHull>();
-const slab = (half: number, back: number, front: number) => pieceOf([[half, back], [half, front], [-half, front], [-half, back]]);
+type Corner = readonly [number, number];
+const outline = (...side: Corner[]): HullPiece => pieceOf([...side, ...side.reverse().map(([x, z]): Corner => [-x, z])]);
 
-export function craftHull(id: string, { wings, hull }: Pick<CraftParts, 'wings' | 'hull'>): CarHull {
-  const { steps, bodyHalf, wing, float } = RIVAL_WAY, open = Math.round(wings * steps), keel = Math.round(hull * steps), base = carHull(id);
-  if (open === 0 && keel === 0) return base;
-  const key = `${id} ${open} ${keel}`, ready = hulls.get(key);
+function airOutline(pieces: HullPiece[], share: number): void {
+  const { bodyHalf, wing } = RIVAL_WAY, { nose, canard, boom, tail } = OUTLINE;
+  const half = wingWidth(share), tip = reachAt(share, nose.tip);
+  if (half > bodyHalf) {
+    const edge = reachAt(share, wing.edge);
+    pieces.push(outline([half, wing.back], [half, edge], [bodyHalf, Math.max(wing.root, edge)]));
+  }
+  if (tip > nose.base) pieces.push(outline([nose.half, nose.base], [reachAt(share, nose.width), tip]));
+  if (share > canard.from) {
+    const wide = lerp(bodyHalf, canard.half, smoothstep(canard.from, canard.to, share));
+    pieces.push(outline([wide, canard.back], [wide, canard.front]));
+  }
+  if (share > boom.from) {
+    const wide = lerp(bodyHalf, boom.half, smoothstep(boom.from, boom.to, share));
+    pieces.push(outline([wide, reachAt(share, boom.back)], [wide, boom.front]));
+  }
+  if (share <= tail.from) return;
+  const { axle, root, tip: end, fold } = CRAFT_EXTENT.tailplane;
+  const angle = fold * Math.PI / 180 * (1 - smoothstep(tail.from, tail.to, share)), c = Math.cos(angle), s = Math.sin(angle);
+  const swept = (x: number, z: number): Corner => [axle[0] + (x - axle[0]) * c - (z - axle[2]) * s, axle[2] + (x - axle[0]) * s + (z - axle[2]) * c];
+  const panel = [swept(end[0], end[2]), swept(end[0], end[1]), swept(root[0], root[1]), swept(root[0], root[2])];
+  pieces.push(pieceOf(panel), pieceOf(panel.reverse().map(([x, z]): Corner => [-x, z])));
+}
+
+function waterOutline(pieces: HullPiece[], share: number, deck: number): void {
+  const { bodyHalf, float } = RIVAL_WAY, { bow, floats } = OUTLINE;
+  const half = floatWidth(share), prow = foredeckShare(share, deck), tip = reachAt(prow, bow.tip);
+  if (half > bodyHalf) {
+    const stern = reachAt(share, floats.stern), front = reachAt(share, floats.bow);
+    const side: Corner[] = [[Math.min(float.sternHalf, half), stern], [half, float.back], [half, float.front]];
+    if (front > float.front) side.push([float.bowHalf, front]);
+    pieces.push(outline(...side));
+  }
+  if (tip > bow.base) {
+    const beam = lerp(bow.folded, 1, smoothstep(...bow.opening, prow)), slide = CRAFT_EXTENT.bow - tip;
+    const shoulders = CRAFT_EXTENT.chines.slice(bow.widest).map(([z, , width]): Corner => [width * beam, z - slide]);
+    pieces.push(outline(...shoulders, [0, tip]));
+  }
+}
+
+type OutlineParts = Pick<CraftParts, 'wings' | 'hull'> & Partial<Pick<CraftParts, 'deck' | 'jet'>>;
+
+export function craftHull(id: string, { wings, hull, deck = hull, jet = wings }: OutlineParts): CarHull {
+  const { steps } = RIVAL_WAY, base = carHull(id);
+  const open = Math.round(wings * steps), keel = Math.round(hull * steps), stern = Math.round(deck * steps), nozzle = Math.round(jet * steps);
+  if (open === 0 && keel === 0 && stern === 0 && nozzle === 0) return base;
+  const key = `${id} ${open} ${keel} ${stern} ${nozzle}`, ready = hulls.get(key);
   if (ready) return ready;
-  const made = hullOfPieces([
-    ...base.pieces,
-    ...(open > 0 ? [slab(lerp(bodyHalf, wing.half, open / steps), wing.back, wing.front)] : []),
-    ...(keel > 0 ? [slab(lerp(bodyHalf, float.half, keel / steps), float.back, float.front)] : []),
-  ], base.tall);
+  const pieces = [...base.pieces], motor = OUTLINE.jet, cover = OUTLINE.deck;
+  if (open) airOutline(pieces, open / steps);
+  if (keel) waterOutline(pieces, keel / steps, stern / steps);
+  const jetBack = reachAt(nozzle / steps, motor.back), driveBack = reachAt(stern / steps, cover.back);
+  if (jetBack < base.rear) pieces.push(outline([motor.half, jetBack], [motor.half, motor.front]));
+  if (driveBack < base.rear) pieces.push(outline([cover.pumpHalf, driveBack], [cover.half, cover.front]));
+  const made = pieces.length === base.pieces.length ? base : hullOfPieces(pieces, base.tall);
   hulls.set(key, made);
   return made;
 }
@@ -250,7 +310,7 @@ export function sail({ craft, place }: Pick<Pilot, 'craft' | 'place'>, track: Tr
     if (craft.y <= floor + SPECK) craft.climb = Math.max(craft.climb, (relief.base(place.along + 1) - floor) * place.speed);
   }
   place.speed += steady * (share - 1) * (1 - Math.exp(-rate * dt));
-  if (boosting) craft.thrust = damp(craft.thrust, craft.parts.jet, FLOAT.leanRate, dt);
+  if (boosting) craft.thrust = damp(craft.thrust, powerOf(craft.parts), FLOAT.leanRate, dt);
   glide(place, curvature, dt);
   craft.lead = damp(craft.lead, 1, RIVAL_WAY.leadRate, dt);
   return Math.atan2(place.drift, Math.max(place.speed, 1)) * (flown ? FLY.crab : FLOAT.crab) + (flown ? 0 : input.steer * FLOAT.lead);
@@ -275,7 +335,7 @@ export function setCraft(craft: Craft, along: number | null): void {
   craft.lead = 1;
   craft.y = craft.kind === 'plane' ? flightHeight(along) : seaRide(FLOAT.speed);
   craft.afloat = craft.kind === 'boat' ? 1 : 0;
-  craft.thrust = craft.parts.jet * (FLY.thrust.idle + FLY.thrust.throttle);
+  craft.thrust = powerOf(craft.parts) * (FLY.thrust.idle + FLY.thrust.throttle);
 }
 
 export function plainLeash(ahead: number, wish: number): number {

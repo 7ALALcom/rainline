@@ -9,12 +9,13 @@ import { HOW_OPEN } from './craft-lids.ts';
 import { CRAFT, CRAFT_PLACES, type Point } from './craft-pose.ts';
 import { glslNumber, glslVector } from './mirage/glsl.ts';
 
-export const CRAFT_KIND = { part: 0, hole: 1, left: 2, right: 3, tail: 4, plain: 5, hot: 6, hinge: 7, steel: 8, taut: 9, lid: 16 } as const;
+export const CRAFT_KIND = { part: 0, hole: 1, left: 2, right: 3, tail: 4, plain: 5, hot: 6, hinge: 7, steel: 8, taut: 9, canopy: 10, lid: 16 } as const;
 
 export const CRAFT_COAT = {
   aside: [0, 20, 20],
   nearer: { taut: 0.01, lid: 0.02, hinge: 0.032, opening: 0.03, far: 0.0004 },
   steel: 0.85,
+  canopy: { tint: [0.012, 0.026, 0.039], roughness: 0.129, metalness: 0.33 },
   hinge: 0.35,
   hole: 0.0035,
   lamp: {
@@ -132,6 +133,11 @@ if (craftPlain) {
   diffuseColor.rgb = vec3(vCraft.x);
   roughnessFactor = vCraft.y;
   metalnessFactor = craftSteel ? ${glslNumber(steel)} : 0.0;
+  normal = nonPerturbedNormal;
+} else if ${is(CRAFT_KIND.canopy)} {
+  diffuseColor.rgb = ${glslVector(CRAFT_COAT.canopy.tint)};
+  roughnessFactor = ${glslNumber(CRAFT_COAT.canopy.roughness)};
+  metalnessFactor = ${glslNumber(CRAFT_COAT.canopy.metalness)};
   normal = nonPerturbedNormal;
 } else if ${is(CRAFT_KIND.hot)} {
   diffuseColor.rgb *= mix(${glslVector(hot.cool)}, ${glslVector(hot.burnt)}, smoothstep(${glslNumber(hot.from)}, 1.0, vCraft.x));
@@ -320,6 +326,9 @@ export function wingMarks(fitted: Dressing): WingMarks | null {
 }
 
 const WRAPS: readonly { readonly names: RegExp; readonly at: (x: number, y: number, z: number) => Point }[] = [
+  { names: /^(Tailplane|Elevator)/, at: (x, _, z) => [1, 0.56 + 0.55 * (z + 2.46), 2.9 - 1.7 * x] },
+  { names: /^Boom/, at: (_, y, z) => [1, y, z + 1.28] },
+  { names: /^Hydro/, at: (x, y, z) => [1 + (x - 1.2) * 0.3, y, z] },
   { names: /^Winglet/, at: () => [1, 0.4, 0.3] },
   { names: /^(Wing|Flap|Aileron)/, at: (x, _, z) => [1, 0.48 + 0.45 * (z + 0.3), 1.6 - x] },
   { names: /^(Fin|Rudder|LampTail)/, at: (_, y, z) => [1, 0.45 + 0.5 * (y - CRAFT.fin.base[1]), z + 0.78] },

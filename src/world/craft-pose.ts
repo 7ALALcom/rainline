@@ -1,10 +1,16 @@
 import { clamp, lerp } from '../../sim/math.ts';
-import type { CraftParts } from '../../sim/mirage/craft.ts';
+import { CRAFT_EXTENT, foredeckShare, type CraftParts } from '../../sim/mirage/craft.ts';
+import { AIRFRAME, AIRFRAME_PAIRS, AIRFRAME_PIVOTS, poseAirframe } from './craft-airframe.ts';
+import { HYDRO, HYDRO_PAIRS, HYDRO_PIVOTS, poseHydro } from './craft-hydro.ts';
+import { SPINE, SPINE_CENTRE, SPINE_PAIRS, SPINE_PIVOTS, poseChine, poseDeck, poseFlank, poseFuselage, poseProw, type Centre } from './craft-spine.ts';
 
 export type Point = readonly [number, number, number];
 export type Beat = readonly [number, number];
 
 export const CRAFT = {
+  airframe: AIRFRAME,
+  hydro: HYDRO,
+  spine: SPINE,
   wing: {
     stations: [[0.86, 0.247, 0.56, -0.46, 0.104], [1.03, 0.253, 0.71, -0.85, 0.116], [2.7, 0.317, 0.1, -0.8, 0.076], [4.26, 0.482, -0.3, -0.86, 0.034]],
     camber: 0.012,
@@ -58,7 +64,7 @@ export const CRAFT = {
     tilt: 3,
     ahead: { Aft: 0.3, Mid: 0.12, Fore: 0 },
   },
-  bow: { from: 1.42, to: 2.96, back: 1.32, up: 0.31 },
+  bow: { from: 1.42, to: CRAFT_EXTENT.bow, back: 1.32, up: 0.31 },
   transom: { at: [0, 0.02, -1.72], back: 0.4, up: 0.4, jets: { x: 0.25, y: 0.055, radius: 0.092, from: -1.82, to: -2.16 }, push: 0.2, steer: 17 },
   sponson: {
     at: [1.29, 0.01, 0],
@@ -83,13 +89,16 @@ export const CRAFT_BEATS = {
   wings: { slide: [0.1, 0.4], swing: [0.12, 0.5], outer: [0.36, 0.78], winglet: [0.68, 0.9], flapsDown: [0.68, 0.8], flapsUp: [0.84, 1], check: [0.8, 1] },
   tail: { rise: [0.045, 0.27], lean: [0.045, 0.16], level: [0.16, 0.29], canard: [0.24, 0.6], check: [0.64, 1] },
   jet: { collar: [0.09, 0.39], slide: [0.07, 0.74], petals: [0.6, 1], intake: [0.5, 0.9] },
-  wheels: { fold: [0, 0.74], front: [0.6, 0.96], rear: [0.64, 1] },
+  wheels: { nose: [0, 0.65], main: [0.124, 0.774], front: [0.56, 0.92], rear: [0.68, 1] },
   hull: { Aft: [0, 0.44], Mid: [0.07, 0.51], Fore: [0.14, 0.58], bowDown: [0.22, 0.54], bowOut: [0.42, 0.92], transomDown: [0.03, 0.42], transomBack: [0.3, 0.72], jets: [0.6, 0.96], swing: [0.08, 0.72], ends: [0.62, 1] },
 } as const;
 
 const OVER = { slide: 0.012, sweep: 0.034, fold: 0.018, winglet: 0.035, fin: 0.02, canard: 0.02, nozzle: 0.018, keel: 0.02, swing: 0.012, wheel: 0.03 } as const;
 
 const PAIRS = {
+  ...AIRFRAME_PAIRS,
+  ...HYDRO_PAIRS,
+  ...SPINE_PAIRS,
   WingYoke: 'wings', WingInner: 'wings', Flap: 'wings', WingOuter: 'wings', Aileron: 'wings', Winglet: 'wings', FoldRamFront: 'wings', FoldRodFront: 'wings', FoldRamRear: 'wings', FoldRodRear: 'wings', LampWing: 'wings',
   Fin: 'tail', Rudder: 'tail', Canard: 'tail', LampTail: 'tail',
   Intake: 'jet',
@@ -135,6 +144,9 @@ export const rudderAt = (height: number): Point => onFin(height, lerp(finEdge(fi
 const RUDDER = [rudderAt(fin.rudder.from), rudderAt(fin.rudder.to)] as const;
 
 const PIVOTS: Readonly<Record<Pair, Point>> = {
+  ...AIRFRAME_PIVOTS,
+  ...HYDRO_PIVOTS,
+  ...SPINE_PIVOTS,
   WingYoke: wing.pivot, WingInner: wing.pivot, Flap: middle(...WING_LINES.flap), WingOuter: wing.hinge, Aileron: middle(...WING_LINES.aileron), Winglet: wing.winglet.hinge,
   FoldRamFront: WING_LINES.rams.Front.body, FoldRodFront: WING_LINES.rams.Front.rod, FoldRamRear: WING_LINES.rams.Rear.body, FoldRodRear: WING_LINES.rams.Rear.rod, LampWing: lamps.wing.at,
   Fin: onFin(0, fin.trail[0]), Rudder: middle(...RUDDER), Canard: canard.at, LampTail: lamps.tail.at,
@@ -178,6 +190,7 @@ const SINGLES: readonly Single[] = [
   { name: 'KeelFore', part: 'hull', pivot: [0, keel.deck, keel.sections.Fore[1]] },
   { name: 'Bow', part: 'hull', pivot: [0, keel.deck, bow.from] },
   { name: 'Transom', part: 'hull', pivot: transom.at },
+  ...SPINE_CENTRE,
 ];
 
 export interface CraftNode {
@@ -357,15 +370,19 @@ export interface WheelFold {
   up: number;
 }
 
-export function foldWheel(wheels: number, side: -1 | 1, into: WheelFold): WheelFold {
-  const { wheel } = CRAFT, share = settled(ownShare(wheels, side), CRAFT_BEATS.wheels.fold, OVER.wheel), held = Math.min(share, 1);
+export function foldWheel(wheels: number, side: -1 | 1, into: WheelFold, front: boolean): WheelFold {
+  const { wheel } = CRAFT, { nose, main } = CRAFT_BEATS.wheels;
+  const share = settled(ownShare(wheels, side), front ? nose : main, OVER.wheel), held = Math.min(share, 1);
   into.turn = -side * radians(wheel.turn) * share;
-  into.inward = wheel.inward * held;
+  into.inward = wheel.inward * Math.sin(held * Math.PI / 2);
   into.up = wheel.up * held + wheel.swell * Math.sin(Math.PI * held);
   return into;
 }
 
 const LEFT = Object.fromEntries(NAMES.map((name) => [name, fresh()])) as Record<Pair, Rigid>;
+const CENTRE = Object.fromEntries(SPINE_CENTRE.map(({ name }) => [name, fresh()])) as Record<Centre, Rigid>;
+const tools = { still, turn, shift, carry, aim, ease, settled, radians };
+export type CraftTools = typeof tools;
 const STILL = fresh(), lone = fresh(), petal = fresh(), nozzle = fresh(), stern = fresh();
 
 function poseWings(share: number, steer: number): void {
@@ -398,6 +415,7 @@ function poseTail(share: number, steer: number, climb: number): void {
 }
 
 function poseBesideHull(share: number, wings: number, steer: number): void {
+  poseHydro(share, steer, LEFT, tools);
   const { hull: beat } = CRAFT_BEATS, q = settled(share, beat.swing, OVER.swing), t = Math.min(q, 1), s = 1 - t, [a, b, c, d] = sponson.path;
   const ends = ease(share, beat.ends), first = s * s * s, second = 3 * s * s * t, third = 3 * s * t * t, last = t * t * t;
   const x = first * a[0] + second * b[0] + third * c[0] + last * d[0], y = first * a[1] + second * b[1] + third * c[1] + last * d[1];
@@ -433,6 +451,7 @@ export function write(into: Float32Array, slot: number, m: Rigid, mirrored: bool
 }
 
 const FIRST_SINGLE = NAMES.length * 2, SLOTS_JET = FIRST_SINGLE, SLOTS_HULL = FIRST_SINGLE + 2 + jet.petals.count * 3;
+const SLOTS_SPINE = CRAFT_NODES.length - SPINE_CENTRE.length;
 const keelHinge = (place: keyof typeof keel.sections): Point => [0, keel.deck, keel.sections[place][1]];
 const KEEL_HINGES = { Aft: keelHinge('Aft'), Mid: keelHinge('Mid'), Fore: keelHinge('Fore') };
 
@@ -464,13 +483,32 @@ function poseHull(share: number, into: Float32Array, slot: number): void {
 
 export function poseCraft(parts: CraftParts, thrust: number, { steer, climb }: CraftTrim, into: Float32Array): void {
   into.fill(0);
+  const prow = foredeckShare(parts.hull, parts.deck);
   if (parts.jet > 0) poseJet(parts.jet, thrust, into, SLOTS_JET);
-  if (parts.hull > 0) poseHull(parts.hull, into, SLOTS_HULL);
+  if (parts.hull > 0) {
+    poseHull(parts.hull, into, SLOTS_HULL);
+    poseProw(CENTRE, prow, tools);
+  }
+  if (parts.wings > 0) poseFuselage(CENTRE, parts.wings, tools);
+  if (parts.deck > 0) poseDeck(CENTRE, parts.deck, tools);
+  for (let i = 0; i < SPINE_CENTRE.length; i++) {
+    const node = SPINE_CENTRE[i];
+    if (node && parts[node.part] > 0) write(into, SLOTS_SPINE + i, CENTRE[node.name], false);
+  }
   for (const side of SIDES) {
     const lean = steer * side, wheels = ownShare(parts.wheels, side), left = 1 - settled(ownShare(parts.jet, side), CRAFT_BEATS.jet.intake, OVER.canard);
-    if (parts.wings > 0) poseWings(ownShare(parts.wings, side), lean);
+    if (parts.wings > 0) {
+      const share = ownShare(parts.wings, side);
+      poseWings(share, lean);
+      poseAirframe(LEFT, share, lean, climb, tools);
+    }
     if (parts.tail > 0) poseTail(ownShare(parts.tail, side), lean, climb);
-    if (parts.hull > 0) poseBesideHull(ownShare(parts.hull, side), parts.wings, lean);
+    if (parts.hull > 0) {
+      const share = ownShare(parts.hull, side);
+      poseBesideHull(share, parts.wings, lean);
+      poseChine(LEFT, CENTRE, ownShare(prow, side), tools);
+    }
+    if (parts.wings > 0 || parts.deck > 0) poseFlank(LEFT, CENTRE, ownShare(parts.wings, side), ownShare(parts.deck, side), lean, tools);
     shift(turn(still(LEFT.Intake), intake.hinge, UPWARD, -radians(intake.shut) * left), -intake.back * left, 0, 0);
     const front = 1 - ease(wheels, CRAFT_BEATS.wheels.front), rear = 1 - ease(wheels, CRAFT_BEATS.wheels.rear);
     shift(still(LEFT.ArchDoorFront), -arch.back * front, arch.tuck * front, 0);
@@ -482,9 +520,11 @@ export function poseCraft(parts: CraftParts, thrust: number, { steer, climb }: C
   }
 }
 
-export const craftFolded = ({ wheels, tail, wings, jet: nozzles, hull }: CraftParts): boolean => wheels === 0 && tail === 0 && wings === 0 && nozzles === 0 && hull === 0;
+export const craftFolded = ({ wheels, tail, wings, jet: nozzles, hull, deck }: CraftParts): boolean => wheels === 0 && tail === 0 && wings === 0 && nozzles === 0 && hull === 0 && deck === 0;
 
 export const CRAFT_PLACES = {
+  nose: [0, 0.542, SPINE.nose.end],
+  pump: [SPINE.deck.drive[0], SPINE.deck.drive[1], SPINE.deck.drive[2] - SPINE.deck.length],
   nozzle: [jet.at[0], jet.at[1], jet.petals.hinge[1] - jet.petals.length],
   burner: [jet.at[0], jet.at[1], jet.floor],
   nozzleRadius: [0.16, 0.24],

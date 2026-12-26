@@ -87,22 +87,32 @@ export function createCowl(): THREE.Mesh {
 }
 
 export class Bodywork {
-  private readonly put: THREE.Object3D[] = [];
-  private hidden = false;
+  private readonly put = new Set<THREE.Mesh>();
+  private readonly mounts = new Set<THREE.Group>();
+  private inside: THREE.Object3D | null = null;
+  private readonly attached = ({ child }: { child: THREE.Object3D }): void => {
+    if (this.inside) this.hide(child, this.inside);
+  };
 
   show(car: THREE.Object3D, inside: THREE.Object3D, shown: boolean): void {
-    if (shown === !this.hidden) return;
-    this.hidden = !shown;
+    if (shown === (this.inside === null)) return;
+    this.inside = shown ? null : inside;
     if (shown) {
+      for (const group of this.mounts) group.removeEventListener('childadded', this.attached);
+      this.mounts.clear();
       this.put.forEach(letIn);
-      this.put.length = 0;
+      this.put.clear();
     } else this.hide(car, inside);
   }
 
   private hide(object: THREE.Object3D, inside: THREE.Object3D): void {
     if (object === inside) return;
-    if (object instanceof THREE.Mesh && (ownMask(object) & 1 << REFLECTED_LAYER) !== 0) {
-      this.put.push(object);
+    if (object instanceof THREE.Group && !this.mounts.has(object)) {
+      this.mounts.add(object);
+      object.addEventListener('childadded', this.attached);
+    }
+    if (object instanceof THREE.Mesh && !this.put.has(object) && (ownMask(object) & 1 << REFLECTED_LAYER) !== 0) {
+      this.put.add(object);
       keepOut(object);
     }
     for (const child of object.children) this.hide(child, inside);

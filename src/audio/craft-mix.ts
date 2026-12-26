@@ -1,5 +1,5 @@
 import { clamp, lerp, smoothstep } from '../../sim/math.ts';
-import type { CraftKind, CraftParts } from '../../sim/mirage/craft.ts';
+import { freshParts, PART_NAMES, type CraftKind, type CraftParts } from '../../sim/mirage/craft.ts';
 import { SKY } from '../../sim/mirage/sky-way.ts';
 import { slamWeight } from '../camera/road-moments.ts';
 import { DRAWBRIDGE } from '../world/mirage/draw-plan.ts';
@@ -14,8 +14,6 @@ export const CRAFT_LOOPS = [
 export type CraftLoop = (typeof CRAFT_LOOPS)[number];
 export const MACHINE_LOOPS: ReadonlySet<LoopSound> = new Set<LoopSound>(['craft-jet-loop', 'craft-boat-loop', 'craft-servo-loop']);
 
-const PARTS = ['wheels', 'tail', 'wings', 'jet', 'hull'] as const;
-
 export const CRAFT_SOUND = {
   slowPitch: 0.32,
   fastest: 1.1,
@@ -24,13 +22,13 @@ export const CRAFT_SOUND = {
   boat: { gain: 0.57, idle: 0.42, pushed: 0.7, going: 0.45, comes: [SKY.splashes + 3, SKY.splashes + 58], goes: [SKY.wheels - 6, SKY.wheels + 44], top: 63, rate: [0.74, 1.16], thrust: 0.1, hop: 0.16 },
   water: { gain: 0.31, power: 0.9, clear: 0.45, rate: [0.8, 1.12] },
   spray: { gain: 0.3, power: 1.8, clear: 0.6, rate: [0.86, 1.1] },
-  servo: { gain: 0.33, rate: [0.8, 1.26], share: { wheels: 0.6, tail: 0.75, wings: 1, jet: 0.6, hull: 0.9 } },
+  servo: { gain: 0.33, rate: [0.8, 1.26], share: { wheels: 0.6, tail: 0.75, wings: 1, jet: 0.6, hull: 0.9, deck: 0.72 } },
   rise: { gain: 1.5, reach: 95, fades: [12, 24], rate: [0.9, 1.06] },
   pour: { gain: 0.62, late: 10, fades: [22, 74] },
   waves: { fork: { ...HEAVE.waves.deck, last: 1322 }, slip: { ...HEAVE.waves.slip, last: 2265 } },
   lock: { gain: 1.1, early: 4, reach: 170 },
   clank: { every: 9.1, gain: 0.34, rate: [0.6, 0.74], turns: 0.618, pan: 0.16 },
-  latch: { gain: { wheels: 0.42, tail: 0.36, wings: 0.68, jet: 0.32, hull: 0.62 }, open: { wheels: 1.12, tail: 1.2, wings: 0.94, jet: 1.28, hull: 0.96 }, shut: 0.86, side: { wheels: 0, tail: 0.12, wings: -0.12, jet: 0.05, hull: 0 }, jump: 0.5 },
+  latch: { gain: { wheels: 0.42, tail: 0.36, wings: 0.68, jet: 0.32, hull: 0.62, deck: 0.5 }, open: { wheels: 1.12, tail: 1.2, wings: 0.94, jet: 1.28, hull: 0.96, deck: 1.04 }, shut: 0.86, side: { wheels: 0, tail: 0.12, wings: -0.12, jet: 0.05, hull: 0, deck: 0 }, jump: 0.5 },
   splash: { gain: 1.5, from: 0.5, rate: [1.12, 0.94] },
   slam: { gain: 0.95, rate: [1.2, 0.86] },
   towers: { gain: 0.2, rate: 0.72, pan: 0.85 },
@@ -92,7 +90,7 @@ export function createWaveFront(): (course: CourseSound | undefined) => number {
 export function partsMoving(parts: CraftParts): number {
   const { share } = CRAFT_SOUND.servo;
   let most = 0;
-  for (const part of PARTS) most = Math.max(most, 4 * parts[part] * (1 - parts[part]) * share[part]);
+  for (const part of PART_NAMES) most = Math.max(most, 4 * parts[part] * (1 - parts[part]) * share[part]);
   return most;
 }
 
@@ -106,7 +104,7 @@ export function mixCraft(course: CourseSound | undefined, speed: number, into: C
   const lead = clamp(craft?.lead ?? 0, 0, 1), thrust = clamp(craft?.thrust ?? 0, 0, 1), afloat = clamp(craft?.afloat ?? 0, 0, 1), fast = clamp(speed / air.top, 0, fastest), going = clamp(speed / boat.top, 0, fastest);
   const drowned = smoothstep(...jet.drowns, station), sailing = craft ? smoothstep(...boat.comes, station) * (1 - smoothstep(...boat.goes, station)) : 0;
   into.own = 1 - lead;
-  set(voices['craft-jet-loop'], jet.gain * thrust ** jet.power * (1 - drowned), lerp(...jet.rate, thrust) * slow);
+  set(voices['craft-jet-loop'], jet.gain * thrust ** jet.power * (craft?.parts.jet ?? 0), lerp(...jet.rate, thrust) * slow);
   const diving = 1 + air.dive * clamp(-(craft?.climb ?? 0) / air.diveClimb, 0, 1) * (1 - drowned);
   set(voices['craft-air-loop'], air.gain * lead * fast ** air.power * diving * lerp(1, air.afloat, sailing), lerp(...air.rate, fast) * diving ** air.diveRate * slow);
   set(voices['craft-boat-loop'], boat.gain * sailing * lerp(boat.idle, 1, clamp(thrust * boat.pushed + going * boat.going, 0, 1)), (lerp(...boat.rate, Math.min(1, going)) + boat.thrust * thrust + boat.hop * (1 - afloat) * sailing) * slow);
@@ -132,7 +130,7 @@ export interface CraftEvents {
 }
 
 export function createCraftEvents(): CraftEvents {
-  const held: CraftParts = { wheels: 0, tail: 0, wings: 0, jet: 0, hull: 0 };
+  const held = freshParts();
   let station = Number.NaN, front = Number.NaN, splash = Number.NaN, kind: CraftKind = 'car';
   return {
     forget() {
@@ -146,7 +144,7 @@ export function createCraftEvents(): CraftEvents {
         if (front < mark && led >= mark) play('craft-lock', lock.gain * carries, 1, 0);
       }
       if (craft) {
-        for (const part of PARTS) {
+        for (const part of PART_NAMES) {
           const now = craft.parts[part], before = held[part], small = near && Math.abs(now - before) < latch.jump, name = part === 'hull' ? 'craft-hull' : 'craft-latch';
           if (small && now === 1 && before < 1) play(name, latch.gain[part], latch.open[part], latch.side[part]);
           else if (small && now === 0 && before > 0) play(name, latch.gain[part], latch.open[part] * latch.shut, latch.side[part]);

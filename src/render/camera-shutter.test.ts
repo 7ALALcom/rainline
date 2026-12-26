@@ -345,7 +345,7 @@ test('the near focus asks for depth and light only where something near can reac
   assert.equal(NEAR_FOCUS_GLSL.split('lensTap(').length, 2);
 });
 
-const TIP = [4.45, 0.6, -0.6] as const, BEYOND = [5.49, 0.6, -0.6] as const, FLYING: CraftParts = { wheels: 1, tail: 1, wings: 1, jet: 1, hull: 0 }, BANKED = 0.7;
+const TIP = [4.45, 0.6, -0.6] as const, BEYOND = [5.49, 0.6, -0.6] as const, FLYING: CraftParts = { wheels: 1, tail: 1, wings: 1, jet: 1, hull: 0, deck: 0 }, BANKED = 0.7;
 
 function flown(parts: CraftParts | undefined, roll: number): { readonly own: (place: readonly [number, number, number]) => boolean; readonly rival: (place: readonly [number, number, number]) => boolean; readonly shutter: CameraShutter } {
   const camera = new THREE.PerspectiveCamera(60, 1.8, 0.3, 1600), shutter = new CameraShutter(), craft = new THREE.Matrix4(), other = new THREE.Matrix4(), key = {};

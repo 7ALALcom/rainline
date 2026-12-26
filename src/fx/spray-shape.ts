@@ -1,4 +1,5 @@
 import { SEA_LEVEL } from '../../sim/mirage/sky-way.ts';
+import { SPINE } from '../world/craft-spine.ts';
 import { CRAFT_PLACES } from '../world/craft-pose.ts';
 import { glslNumber as number, glslVector as vector, glslVectors } from '../world/mirage/glsl.ts';
 import { CRAFT_GLSL, HASH_GLSL } from './craft-light.ts';
@@ -22,13 +23,14 @@ export interface SpraySource {
   readonly line: HullLineName | null;
 }
 
-const { sponsonNose, sponsonStern, waterJet } = CRAFT_PLACES, OUTER = sponsonNose[0] + 0.13;
+const JET = { spread: 0.56, drop: 0.48 } as const;
+const { sponsonNose, sponsonStern, pump } = CRAFT_PLACES, OUTER = sponsonNose[0] + 0.13;
 
 export const SPRAY_SOURCES = {
   tip: { from: [OUTER, 0.02, sponsonNose[2] - 0.08], to: [OUTER + 0.02, 0.02, -1.7], out: [8.4, 5], up: [9.8, 5.4], carry: [0.5, 0.48], bend: 0.8, drag: 4.6, lasts: 0.52, metres: 1.5, opacity: 0.97, round: 0, line: 'sponson' },
   edge: { from: [0.3, 0.02, 2.5], to: [0.7, 0.02, -1.5], out: [11.5, 6.5], up: [5, 2.6], carry: [0.36, 0.4], bend: 0.85, drag: 4.8, lasts: 0.44, metres: 1.5, opacity: 0.7, round: 0, line: 'keel' },
   skirt: { from: [OUTER, 0.02, 1.2], to: [OUTER, 0.02, sponsonStern[2]], out: [10.2, 6], up: [7.4, 4], carry: [0.4, 0.42], bend: 0.8, drag: 4.6, lasts: 0.42, metres: 1.5, opacity: 0.8, round: 0, line: 'sponson' },
-  stern: { from: [waterJet[0] - 0.1, waterJet[1], waterJet[2]], to: [waterJet[0] + 0.1, waterJet[1], waterJet[2]], out: [-3.4, 4.6], up: [11.5, 9.5], carry: [0.02, 0.08], bend: 1, drag: 3, lasts: 0.4, metres: 1.3, opacity: 0.8, round: 0.3, line: null },
+  stern: { from: [pump[0] - SPINE.deck.radius * JET.spread, pump[1] - SPINE.deck.radius * JET.drop, pump[2]], to: [pump[0] + SPINE.deck.radius * JET.spread, pump[1] - SPINE.deck.radius * JET.drop, pump[2]], out: [-3.4, 4.6], up: [8.8, 6.7], carry: [0.02, 0.08], bend: 1, drag: 3, lasts: 0.4, metres: 1.3, opacity: 0.8, round: 0.3, line: null },
 } as const satisfies Readonly<Record<string, SpraySource>>;
 
 export const THROW = {
