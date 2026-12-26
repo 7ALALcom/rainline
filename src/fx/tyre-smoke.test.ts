@@ -269,10 +269,10 @@ test('the billows belong to the trail and not to one puff: neighbours share them
   mock.method(Math, 'random', seededRandom(5));
   const { billow: { across, along, calms, crease, held, least, relief, round, sky, skyward, small, smooth, tear, thin, under, up, warp }, side: { sunlit }, day: { key } } = TYRE_SMOKE, smoke = smokeOf(), { vertexShader, fragmentShader } = smoke.object.material;
   assert.equal(uniform(smoke, 'tLumps'), smokeBillows());
-  assert.ok(relief > 1 && round > 0.2 && least > 0 && least < 0.3 && crease[0] * 2 < crease[1] && sky[0] * 2 < sky[1] && tear > 0.2 && warp > 0 && thin.born - TYRE_SMOKE.worn * thin.opens < thin.born * 0.5 && thin.most > thin.least * 3 && along < Math.min(across, up));
-  assert.ok(under[0] < 0.75 && under[0] > under[1] && under[1] > under[2] && skyward[0] + skyward[1] < 1.2 && [calms.dark, calms.old * TYRE_SMOKE.worn, calms.wet].every((calm) => calm > 0.3 && calm < 0.7), 'an underside is dim and takes the warm road, a top the cool sky, and old, dark or wet smoke is softer');
+  assert.ok(relief > 1 && round > 0.2 && least > 0 && least < 0.5 && tear > 0.2 && warp > 0 && thin.born - TYRE_SMOKE.worn * thin.opens < thin.born * 0.5 && thin.most > thin.least * 3 && along < Math.min(across, up));
+  assert.ok(under[0] < 0.75 && under[0] > under[1] && under[1] > under[2] && skyward[0] + skyward[1] < 1.2 && [calms.old * TYRE_SMOKE.worn, calms.wet].every((calm) => calm > 0.3 && calm < 0.7) && calms.dark < calms.wet, 'an underside is dim and takes the warm road, a top the cool sky, and old or wet smoke is softer');
   assert.ok(vertexShader.includes('aTrail.x + dot(off, ahead) * aTrail.y') && fragmentShader.includes(`max(1.0 + dot(bump, vLump.zw) * ${glslNumber(relief)} + dot(vAt.zw, vKey.xy) * ${glslNumber(round)}, ${glslNumber(least)})`));
-  assert.ok(small.times > 2 && small.born > small.old * 2 && small.born < 1 && fragmentShader.includes(`texture2D(tLumps, lies * ${glslNumber(small.times)} + ${glslNumber(small.apart)}`), 'at the tyre the billows are small, further back they are big');
+  assert.ok(small.times > 2 && small.born > small.old * 2 && small.born < 0.3 && fragmentShader.includes(`texture2D(tLumps, lies * ${glslNumber(small.times)} + ${glslNumber(small.apart)}`), 'at the tyre the billows are small, further back they are big');
   assert.ok(thin.wet < thin.born * 0.6 && smooth.wet > 0.5 && fragmentShader.includes(`vKind.x * ${glslNumber(smooth.wet)}`), 'spray has no hard billows');
   const brightest = (1 + relief + round) * crease[1] * sunlit * key[0], seen = brightest / (1 + brightest * held);
   assert.ok(seen < 2.4 && brightest > seen * 2 && fragmentShader.includes(`light /= 1.0 + light.r * ${glslNumber(held)} * (1.0 - uDark) * (1.0 - drop);`), `${brightest} held to ${seen}`);
@@ -289,6 +289,14 @@ test('the billows belong to the trail and not to one puff: neighbours share them
     return Math.abs(off - Math.round(off));
   });
   assert.ok(apart.length > 30 && apart.reduce((sum, off) => sum + off / apart.length, 0) < 0.16, `${apart.reduce((sum, off) => sum + off / apart.length, 0)} of a picture apart`);
+});
+
+test('smoke by day is soft and never looks like crumpled paper: a crease keeps more than half of the light beside it, and no puff covers what is behind it, not even in the strongest gust', () => {
+  const { crease, relief, sky, soft, thin } = TYRE_SMOKE.billow, strongest = Math.max(...Array.from({ length: 20_000 }, (_, i) => gustAt(i / 1000, dry.gust)));
+  for (const [deep, high] of [crease, sky]) assert.ok(deep > 0.5 && deep * 2 > high && deep * 1.5 < high, `${deep} to ${high}`);
+  assert.ok(relief < 1.5 && soft >= 1, 'the finest folds are left out');
+  assert.ok(Math.max(thin.born, thin.most) <= 1.3, 'a picture that is made much denser than it is loses its feathered rim');
+  assert.ok(strongest > 1.25 && strongest <= 1 + dry.gust && dry.alpha[1] * strongest < 0.9 && dry.alpha[0] > 0.3, `${dry.alpha[1] * strongest} at most`);
 });
 
 test('by day the smoke throws a soft shadow on the road, away from the sun and under all smoke, and none at night', () => {
