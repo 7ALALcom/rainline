@@ -3,7 +3,7 @@ import { isDrawn, type Drawn } from './draw-alone.ts';
 import type { Rest } from './gpu-rest.ts';
 import { keepOut, letIn } from './layer-hold.ts';
 
-export const WARM_UP = { materials: 3, atOnce: 8, quickMs: 30, slowMs: 90, mostBatches: 16, quietMs: 40, expectedSteps: 120 } as const;
+export const WARM_UP = { materials: 3, atOnce: 8, compileBatches: 3, quickMs: 30, slowMs: 90, mostBatches: 16, quietMs: 40, expectedSteps: 120 } as const;
 
 type Visit = (object: THREE.Object3D) => void;
 export type Report = (share: number) => void;
@@ -115,11 +115,12 @@ export function createWarmUp({ compile, prime, rest, settled = () => Promise.res
     while (compiling < WARM_UP.atOnce) {
       const batch = queue.shift() ?? nextQuiet();
       if (!batch) return;
+      const batches = awake ? [batch] : [batch, ...queue.splice(0, WARM_UP.compileBatches - 1)];
       compiling++;
-      void compile(new Selection(batch.parts)).catch((error: unknown) => console.error(error)).then(async () => {
+      void compile(new Selection(batches.flatMap(({ parts }) => parts))).catch((error: unknown) => console.error(error)).then(async () => {
         compiling--;
-        stepped(batch);
-        ready.push(batch);
+        batches.forEach(stepped);
+        ready.push(...batches);
         if (queue.length > 0) pump();
         await primeReady();
         pump();

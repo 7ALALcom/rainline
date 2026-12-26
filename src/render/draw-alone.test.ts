@@ -52,3 +52,24 @@ test('a part that is kept out of the picture is drawn in its own layers', () => 
   assert.deepEqual([mask, road.layers.mask], [2, 0]);
   letIn(road);
 });
+
+test('priming touches one triangle of each shared mesh and restores the live draw ranges even on error', () => {
+  const { root, road, tower, shop } = scene();
+  tower.geometry = road.geometry;
+  road.geometry.setDrawRange(12, 60);
+  shop.geometry.setDrawRange(0, 0);
+  assert.throws(() => drawAlone(root, [road, tower, shop], () => {
+    assert.deepEqual(tower.geometry.drawRange, { start: 12, count: 3 });
+    assert.equal(shop.geometry.drawRange.count, 0);
+    throw new Error('interrupted');
+  }), /interrupted/);
+  assert.deepEqual(road.geometry.drawRange, { start: 12, count: 60 });
+  assert.equal(shop.geometry.drawRange.count, 0);
+});
+
+test('a shared geometry keeps every group when any selected mesh draws multiple materials', () => {
+  const { root, road, tower } = scene();
+  tower.geometry = road.geometry;
+  tower.material = [new THREE.MeshStandardMaterial(), new THREE.MeshStandardMaterial()];
+  drawAlone(root, [road, tower], () => { assert.equal(road.geometry.drawRange.count, Infinity); });
+});

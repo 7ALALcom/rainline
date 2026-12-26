@@ -56,10 +56,10 @@ export interface RockAssets {
   readonly sheets: ReadonlyMap<RockSet, { readonly map: THREE.Texture; readonly normalMap: THREE.Texture }>;
 }
 
-export async function loadRocks(): Promise<RockAssets> {
+export async function loadRocks(read = plainTexture): Promise<RockAssets> {
   const names = Object.keys(ROCKS.tints).filter(isSet);
   const [kit, ...sheets] = await Promise.all([loadKit(`${ROCKS.folder}/rocks.bin`), ...names.map(async (name) => {
-    const [map, normalMap] = await Promise.all([plainTexture(`${ROCKS.folder}/${name}-colour.webp`, true, true), plainTexture(`${ROCKS.folder}/${name}-normal.webp`, false, true)]);
+    const [map, normalMap] = await Promise.all([read(`${ROCKS.folder}/${name}-colour.webp`, true, true), read(`${ROCKS.folder}/${name}-normal.webp`, false, true)]);
     return [name, { map, normalMap }] as const;
   })]);
   return { kit, sheets: new Map(sheets) };

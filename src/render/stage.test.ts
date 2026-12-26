@@ -36,6 +36,24 @@ test('the scene is wiped once, as it starts drawing, so no full-size pass is spe
   }
 });
 
+test('offscreen primers never replace live shadows or consume a pending shadow refresh', () => {
+  const primer = new MultisampledScenePass(new THREE.Scene(), new THREE.Camera(), 4, 'warm-up');
+  for (const needsUpdate of [true, false]) {
+    const shadowMap = { needsUpdate };
+    const renderer = {
+      autoClear: false, shadowMap,
+      setRenderTarget() {},
+      render() {
+        assert.equal(shadowMap.needsUpdate, false);
+        throw new Error('interrupted');
+      },
+    };
+    assert.throws(() => primer.render(renderer as unknown as THREE.WebGLRenderer), /interrupted/);
+    assert.equal(shadowMap.needsUpdate, needsUpdate);
+    assert.equal(renderer.autoClear, false);
+  }
+});
+
 const DRY = { enabled: false, height: 0 };
 const shadeOf = (enabled = true) => ({ enabled, blendIntensity: 0.9, pdRenderTarget: new THREE.WebGLRenderTarget(2, 2), depthTexture: new THREE.DepthTexture(2, 2) });
 

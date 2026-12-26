@@ -76,6 +76,32 @@ test('the next step waits until the graphics card has done the one before', asyn
   assert.equal(primed.length, 2);
 });
 
+test('opening compiles several batches before waiting for links, then primes each part once in small steps', async () => {
+  const size = WARM_UP.materials * WARM_UP.compileBatches, root = new THREE.Group();
+  root.add(...Array.from({ length: size * 2 }, (_, i) => part(`tree ${i}`)));
+  const compiled: number[] = [], primed: string[][] = [], release: (() => void)[] = [];
+  const warmUp = createWarmUp({
+    compile(selection) {
+      let count = 0;
+      selection.traverse(() => { count++; });
+      compiled.push(count);
+      return new Promise<void>((resolve) => release.push(resolve));
+    },
+    prime(parts) { primed.push(parts.map(({ name }) => name)); },
+    rest: () => Promise.resolve(),
+    now: () => 0,
+  });
+  const ready = warmUp.prepare(root);
+  assert.deepEqual(compiled, [size, size]);
+  for (const resolve of release) resolve();
+  await turn();
+  assert.equal(primed.length, 0);
+  warmUp.open();
+  await ready;
+  assert.equal(primed[0]?.length, WARM_UP.materials);
+  assert.deepEqual(primed.flat(), root.children.map(({ name }) => name));
+});
+
 test('steps grow while the graphics card is quick', async () => {
   const root = new THREE.Group(), { warmUp, primed } = watch(1);
   root.add(...Array.from({ length: WARM_UP.materials * 7 }, (_, i) => part(`wall ${i}`)));

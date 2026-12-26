@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { loadDress, type Dress } from './dress.ts';
 import { loadFlora, type FloraAssets } from './flora.ts';
 import { loadHelicopter } from './helicopter-model.ts';
-import { loadLand, type LandAssets } from './land.ts';
+import { loadLand, plainTexture, type LandAssets } from './land.ts';
 import { loadLandmark, type LandmarkModel } from './landmark-skin.ts';
 import { loadPoles, type PoleAssets } from './poles.ts';
 import { loadRocks, type RockAssets } from './rocks.ts';
@@ -26,10 +26,10 @@ export interface MirageAssets {
 let pending: Promise<MirageAssets> | null = null;
 let ready: MirageAssets | null = null;
 
-export async function prepareMirage(): Promise<MirageAssets> {
+export async function prepareMirage(read = plainTexture): Promise<MirageAssets> {
   if (pending) return pending;
   const sky = loadSkyPhotos();
-  pending = Promise.all([loadLand(), loadRocks(), loadDress(), loadFlora(), loadTown(), loadPoles(), loadLandmark('tracking-station', ['base', 'surface']), loadLandmark('fishing-boat', []), loadHelicopter()]).then(([land, rocks, dress, flora, town, poles, station, boat, helicopter]) => {
+  pending = Promise.all([loadLand(read), loadRocks(read), loadDress(), loadFlora(undefined, read), loadTown(read), loadPoles(read), loadLandmark('tracking-station', ['base', 'surface'], read), loadLandmark('fishing-boat', []), loadHelicopter(), sky.loaded]).then(([land, rocks, dress, flora, town, poles, station, boat, helicopter]) => {
     ready = { sky, land, rocks, dress: clearedForStation(dress), flora, town, poles, station, boat, helicopter };
     return ready;
   }).catch((error: unknown) => {

@@ -40,11 +40,11 @@ function copyPublic(portal: boolean, playgama: boolean, outDir: string): Plugin 
   return {
     name: 'copy-public',
     apply: 'build',
-    async writeBundle() {
+    async writeBundle(_options, bundle) {
       cpSync('public', outDir, { recursive: true, filter: (source) => shipped(portal, source) });
       if (playgama) writeFileSync(join(outDir, PLAYGAMA_BRIDGE.config), bridgeConfigText());
       const small = await shrinkShipped(outDir), packed = await packShipped(outDir);
-      if (!portal) cacheStart(outDir);
+      if (!portal) cacheStart(outDir, undefined, Object.keys(bundle));
       console.log(`made ${small.files} smaller copies for phones: ${megabytes(small.before)} to ${megabytes(small.after)}`);
       console.log(`packed ${packed.files} model and data files: ${megabytes(packed.before)} to ${megabytes(packed.after)}`);
     },

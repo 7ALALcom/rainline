@@ -29,8 +29,8 @@ export interface PoleAssets {
   readonly sheets: ReadonlyMap<string, { readonly map: THREE.Texture; readonly normalMap: THREE.Texture; readonly aoMap: THREE.Texture }>;
 }
 
-export async function loadPoles(): Promise<PoleAssets> {
-  const at = (sheet: SheetName, name: string, colour: boolean): Promise<THREE.Texture> => plainTexture(`${POLE_LINE.folder}/${sheet}-${name}.webp`, colour, true);
+export async function loadPoles(read = plainTexture): Promise<PoleAssets> {
+  const at = (sheet: SheetName, name: string, colour: boolean): Promise<THREE.Texture> => read(`${POLE_LINE.folder}/${sheet}-${name}.webp`, colour, true);
   const [kit, ...sheets] = await Promise.all([loadKit(`${POLE_LINE.folder}/poles.bin`), ...SHEETS.map(async (sheet) => {
     const [map, normalMap, aoMap] = await Promise.all([at(sheet, 'colour', true), at(sheet, 'normal', false), at(sheet, 'surface', false)]);
     return [sheet, { map, normalMap, aoMap }] as const;

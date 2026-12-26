@@ -5,6 +5,30 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { cacheStart } from './start-cache.ts';
 
+test('the page requests the exact physics and road dependencies without competing with the entry script for large models', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rainline-start-'));
+  const files = ['models/strada.glb', 'small/models/strada.glb', 'textures/asphalt_diff.ktx2'];
+  for (const file of files) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), file);
+  }
+  const index = join(dir, 'index.html');
+  writeFileSync(index, '<head></head>');
+  cacheStart(dir, files, ['assets/rapier-ab_c.js', 'assets/KTX2Loader-z-0.js', 'assets/basis_transcoder-123.wasm', 'assets/basis_transcoder-a.js', 'assets/unrelated.js']);
+  const html = readFileSync(index, 'utf8'), text = /id="start-files">([^<]+)/.exec(html)?.[1];
+  assert.ok(text);
+  const paths: Record<string, string> = JSON.parse(text);
+  assert.ok(html.includes('rel="modulepreload" crossorigin href="assets/rapier-ab_c.js"'));
+  assert.ok(html.includes('rel="modulepreload" crossorigin href="assets/KTX2Loader-z-0.js"'));
+  assert.ok(html.includes('rel="modulepreload" crossorigin href="assets/basis_transcoder-a.js"'));
+  for (const url of ['assets/basis_transcoder-123.wasm', paths['textures/asphalt_diff.ktx2']]) {
+    assert.ok(html.includes(`as="fetch" crossorigin href="${url}"`));
+  }
+  assert.doesNotMatch(html, /<link[^>]*\.glb/);
+  assert.equal(html.match(/fetchpriority="low"/g)?.length, 5);
+  assert.ok(!html.includes('unrelated'));
+});
+
 test('only the packed bytes determine each startup URL, and the page stays revalidatable', () => {
   const dir = mkdtempSync(join(tmpdir(), 'rainline-cache-'));
   const car = 'models/strada.glb', phone = 'small/models/strada.glb', still = 'mirage/first/wide.webp';

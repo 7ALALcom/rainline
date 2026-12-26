@@ -9,7 +9,20 @@ const scans = ['asphalt', 'concrete'].flatMap((name) => ['diff', 'nor_gl', 'roug
 const pictures = ['mirage/first/upright.webp', 'mirage/first/wide.webp'];
 const files = START_FILES.flatMap(([file]) => hasSmall(file) ? [file, SMALL.folder + file] : [file]);
 
-export function cacheStart(folder: string, names: readonly string[] = [...files, ...scans, ...pictures]): void {
+function preload(versions: Readonly<Record<string, string>>, bundle: readonly string[]): string {
+  const modules = bundle.filter((url) => /^assets\/(KTX2Loader|rapier|basis_transcoder)-[\w-]+\.js$/.test(url));
+  const basis = bundle.filter((url) => /^assets\/basis_transcoder-[\w-]+\.wasm$/.test(url));
+  const fetch = (url: string): string => `<link rel="preload" as="fetch" crossorigin href="${url}" fetchpriority="low">`;
+  const hints = modules.map((url) => `<link rel="modulepreload" crossorigin href="${url}" fetchpriority="low">`);
+  for (const url of basis) hints.push(fetch(url));
+  for (const file of scans) {
+    const url = versions[file];
+    if (url) hints.push(fetch(url));
+  }
+  return hints.join('\n  ');
+}
+
+export function cacheStart(folder: string, names: readonly string[] = [...files, ...scans, ...pictures], bundle: readonly string[] = []): void {
   const index = join(folder, 'index.html'), versions: Record<string, string> = {};
   let html = readFileSync(index, 'utf8');
   mkdirSync(join(folder, CACHE.folder), { recursive: true });
@@ -21,6 +34,6 @@ export function cacheStart(folder: string, names: readonly string[] = [...files,
     else versions[file] = url;
   }
   const manifest = `<script type="application/json" id="start-files">${JSON.stringify(versions)}</script>`;
-  writeFileSync(index, html.replace('</head>', manifest + '\n  </head>'));
+  writeFileSync(index, html.replace('</head>', preload(versions, bundle) + '\n  ' + manifest + '\n  </head>'));
   writeFileSync(join(folder, '_headers'), `/${CACHE.folder}*\n  Cache-Control: public, max-age=${CACHE.seconds}, immutable\n`);
 }

@@ -34,9 +34,9 @@ export interface LandmarkSkin {
   readonly shade?: SunShade;
 }
 
-export async function loadLandmark(name: string, wanted: readonly LandmarkPicture[]): Promise<LandmarkModel> {
+export async function loadLandmark(name: string, wanted: readonly LandmarkPicture[], read = plainTexture): Promise<LandmarkModel> {
   const { folder, pictures } = LANDMARK_SKIN;
-  const [{ scene }, ...found] = await Promise.all([loadModel(`${folder}/${name}.glb`), ...wanted.map(async (kind) => [kind, await plainTexture(`${folder}/${name}-${kind}.webp`, pictures[kind], false)] as const)]);
+  const [{ scene }, ...found] = await Promise.all([loadModel(`${folder}/${name}.glb`), ...wanted.map(async (kind) => [kind, await read(`${folder}/${name}-${kind}.webp`, pictures[kind], false)] as const)]);
   return { root: scene, pictures: Object.fromEntries(found) };
 }
 

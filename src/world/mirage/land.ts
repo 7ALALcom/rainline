@@ -78,14 +78,32 @@ export interface LandAssets {
   readonly ground: Readonly<Record<string, THREE.IUniform>>;
 }
 
-export async function plainTexture(url: string, colour: boolean, repeat: boolean): Promise<THREE.Texture> {
+function sheet(colour: boolean, repeat: boolean): THREE.Texture {
   const texture = new THREE.Texture();
   texture.flipY = false;
   texture.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   texture.wrapS = texture.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
   texture.anisotropy = 16;
+  return texture;
+}
+
+export async function plainTexture(url: string, colour: boolean, repeat: boolean): Promise<THREE.Texture> {
+  const texture = sheet(colour, repeat);
   await fillTexture(texture, url).loaded;
   return texture;
+}
+
+export function openingTextures(fill = fillTexture) {
+  const pending: Promise<void>[] = [];
+  const read: typeof plainTexture = async (url, colour, repeat) => {
+    const texture = sheet(colour, repeat);
+    const { loaded, sent } = fill(texture, url);
+    const ready = Promise.all([loaded, sent]).then(() => undefined);
+    void ready.catch(() => undefined);
+    pending.push(ready);
+    return texture;
+  };
+  return { read, async ready(): Promise<void> { await Promise.all(pending); } };
 }
 
 export function settleSpikes(positions: Float32Array, triangles: ArrayLike<number>): number {
@@ -154,21 +172,20 @@ const GROUND_SHEETS = [
   ['tRock', 'mirage/land/sandstone-colour.webp', true], ['tRockRelief', 'mirage/land/sandstone-normal.webp', false],
 ] as const;
 
-async function loadGround(): Promise<Record<string, THREE.IUniform>> {
-  const arriving = Promise.all(GROUND_SHEETS.map(async ([name, url, colour]) => [name, { value: await plainTexture(url, colour, true) }] as const)), scrub = scrubTexture();
+async function loadGround(read: typeof plainTexture): Promise<Record<string, THREE.IUniform>> {
+  const arriving = Promise.all(GROUND_SHEETS.map(async ([name, url, colour]) => [name, { value: await read(url, colour, true) }] as const)), scrub = scrubTexture();
   return { ...Object.fromEntries(await arriving), tScrub: { value: scrub } };
 }
 
-export async function loadLand(): Promise<LandAssets> {
+export async function loadLand(read = plainTexture): Promise<LandAssets> {
   const { file, folder } = LAND_LOOK;
-  const [buffer, normal, mask, ground] = await Promise.all([
-    fetchParcel(file),
-    plainTexture(`${folder}/normal.webp`, false, false),
-    plainTexture(`${folder}/mask.webp`, false, false),
-    loadGround(),
-    MeshoptDecoder.ready,
+  const [shape, normal, mask, ground] = await Promise.all([
+    Promise.all([fetchParcel(file), MeshoptDecoder.ready]).then(([buffer]) => landGeometry(buffer)),
+    read(`${folder}/normal.webp`, false, false),
+    read(`${folder}/mask.webp`, false, false),
+    loadGround(read),
   ]);
-  return { ...landGeometry(buffer), normal, mask, ground };
+  return { ...shape, normal, mask, ground };
 }
 
 const float = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));

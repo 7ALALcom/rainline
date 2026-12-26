@@ -39,8 +39,8 @@ export interface TownAssets {
   readonly mask: THREE.Texture;
 }
 
-export async function loadTown(): Promise<TownAssets> {
-  const at = (name: string, colour: boolean): Promise<THREE.Texture> => plainTexture(`${TOWN.folder}/${name}.webp`, colour, true);
+export async function loadTown(read = plainTexture): Promise<TownAssets> {
+  const at = (name: string, colour: boolean): Promise<THREE.Texture> => read(`${TOWN.folder}/${name}.webp`, colour, true);
   const [kit, map, normalMap, surface, farMap, farNormal, mask] = await Promise.all([loadKit(`${TOWN.folder}/houses.bin`), at('house-colour', true), at('house-normal', false), at('house-surface', false), at('far-colour', true), at('far-normal', false), at('far-mask', false)]);
   return { kit, near: { map, normalMap, surface }, far: { map: farMap, normalMap: farNormal }, mask };
 }

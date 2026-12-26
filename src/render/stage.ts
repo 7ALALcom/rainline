@@ -103,9 +103,9 @@ export class MultisampledScenePass extends Pass {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.Camera;
 
-  private readonly label: string;
+  private readonly label: 'scene' | 'warm-up';
 
-  constructor(scene: THREE.Scene, camera: THREE.Camera, samples: number, label = 'scene') {
+  constructor(scene: THREE.Scene, camera: THREE.Camera, samples: number, label: 'scene' | 'warm-up' = 'scene') {
     super();
     this.label = label;
     this.scene = scene;
@@ -126,12 +126,17 @@ export class MultisampledScenePass extends Pass {
   }
 
   override render(renderer: THREE.WebGLRenderer): void {
-    const autoClear = renderer.autoClear;
+    const autoClear = renderer.autoClear, update = renderer.shadowMap.needsUpdate;
     renderer.setRenderTarget(this.target);
     inspectFramebuffer(renderer, this.target, this.label);
-    renderer.shadowMap.needsUpdate = true;
+    renderer.shadowMap.needsUpdate = this.label === 'scene';
     renderer.autoClear = true;
-    try { renderer.render(this.scene, this.camera); } finally { renderer.autoClear = autoClear; }
+    try {
+      renderer.render(this.scene, this.camera);
+    } finally {
+      if (this.label === 'warm-up') renderer.shadowMap.needsUpdate = update;
+      renderer.autoClear = autoClear;
+    }
   }
 
   override dispose(): void {
@@ -220,6 +225,7 @@ export interface Stage {
   settleIn(root: THREE.Object3D, priority?: 'background' | 'grid'): Promise<void>;
   preparePasses(report?: Report): Promise<void>;
   alsoPrime(view: (() => void) | null): void;
+  open(): void;
   wake(): void;
   followUp(): void;
   pictureMs(): Promise<number>;
@@ -343,13 +349,20 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     }
   };
   const warmUp = createWarmUp({ compile, prime, rest, settled: picturesSettled, report });
-  const preparePasses = async (done: Report = () => undefined): Promise<void> => {
+  const compilePasses = (target: THREE.WebGLRenderTarget): Pass[] => {
     const passes = composer.passes.filter(({ enabled }) => enabled), last = passes.at(-1), previous = renderer.getRenderTarget();
-    for (const pass of passes) {
-      renderer.setRenderTarget(pass === last ? null : scenePass.target);
-      renderer.compile(sheets(passMaterials(pass)), camera, blank);
+    try {
+      for (const pass of passes) {
+        renderer.setRenderTarget(pass === last ? null : target);
+        renderer.compile(sheets(passMaterials(pass)), camera, blank);
+      }
+    } finally {
+      renderer.setRenderTarget(previous);
     }
-    renderer.setRenderTarget(previous);
+    return passes;
+  };
+  const preparePasses = async (done: Report = () => undefined): Promise<void> => {
+    const passes = compilePasses(scenePass.target), last = passes.at(-1);
     await links.linked();
     await rest();
     links.read();
@@ -416,6 +429,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
   }
 
   applyTier(tier);
+  try { compilePasses(primer.target); } catch (error) { console.warn('The active passes will compile with the scene.', error); }
   window.addEventListener('resize', resize);
 
   return {
@@ -473,6 +487,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     settleIn: warmUp.settleIn,
     preparePasses,
     alsoPrime(view) { alsoPrimed = view; },
+    open: warmUp.open,
     get awake() { return awake; },
     get settling() { return warmUp.busy; },
     wake() { awake = true; },
@@ -482,10 +497,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
       return { width: Math.round(viewWidth * pixelRatio), height: Math.round(viewHeight * pixelRatio) };
     },
     render(deltaSeconds) {
-      if (!awake) {
-        warmUp.open();
-        return;
-      }
+      if (!awake) return;
       warmUp.catchUp();
       sharpener.step(deltaSeconds);
       camera.updateMatrixWorld();

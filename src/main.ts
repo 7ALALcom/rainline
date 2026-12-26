@@ -165,23 +165,23 @@ async function boot(): Promise<void> {
     },
   });
 
-  let mounted: ActiveVenue | null;
+  const driveFor = async (info: VenueInfo): Promise<CourseDrive> => {
+    const kept = drives.get(info.id) ?? await createCourseDrive(drivenTrack(info.layout), info.id === ROAD_RACE.venue);
+    drives.set(info.id, kept);
+    return kept;
+  };
+  let mounted: ActiveVenue | null, drive: CourseDrive;
   try {
-    mounted = await session.switchTo(initialInfo.id);
+    [mounted, drive] = await Promise.all([session.switchTo(initialInfo.id), driveFor(initialInfo)]);
   } catch (error) {
     console.error(error);
-    hud.toast('Could not load the models. Reload to try again.', 'bad');
+    hud.toast('Could not load the track. Reload to try again.', 'bad');
     return;
   }
   if (!mounted) return;
   let active: ActiveVenue = mounted;
   activeVenue = mounted;
 
-  const driveFor = async (info: VenueInfo): Promise<CourseDrive> => {
-    const kept = drives.get(info.id) ?? await createCourseDrive(drivenTrack(info.layout), info.id === ROAD_RACE.venue);
-    drives.set(info.id, kept);
-    return kept;
-  };
   const settleCamera = (): void => {
     camera.floats = active.track.relief !== undefined;
     camera.startView(stage.camera.aspect < 1 ? 'far' : active.info.view ?? 'far');
@@ -219,7 +219,6 @@ async function boot(): Promise<void> {
   hud.onRadioStation(tuneRadio);
   hud.onRadioNext(skipRadio);
 
-  let drive = await driveFor(active.info);
   let car = createCar(active.track);
   let race = createRace();
   let previous = { x: car.x, z: car.z, yaw: car.yaw };
@@ -771,7 +770,11 @@ async function boot(): Promise<void> {
   await openScene({
     place: loop.place,
     prepare: () => stage.prepare(stage.scene),
-    arrived: road.ready,
+    async arrived() {
+      await session.picturesReady();
+      stage.open();
+      await road.ready();
+    },
     passes: () => stage.preparePasses((share) => loading('passes', share)),
     async draw() {
       stage.wake();

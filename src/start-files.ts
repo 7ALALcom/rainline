@@ -4,6 +4,7 @@ import type { EarlyFile } from './render/early-files.ts';
 export const START_FILES: readonly EarlyFile[] = [
   ['circuit/axle.glb', 2222],
   ['models/strada.glb', 21757],
+  ['models/helicopter.glb', 4094],
   ['hdr/malibu-clear-sky.webp', 2041],
   ['mirage/sky/breaking.webp', 382],
   ['mirage/sky/sunset.webp', 453],
@@ -33,7 +34,6 @@ export const START_FILES: readonly EarlyFile[] = [
   ['textures/field_soil_nor_gl.jpg', 514],
   ['textures/field_soil_diff.jpg', 1029],
   ['textures/hill_grass_diff.jpg', 2294],
-  ['models/helicopter.glb', 4094],
   ['mirage/land/sandstone-colour.webp', 912],
   ['mirage/land/sandstone-normal.webp', 1084],
   ['mirage/rocks/long-colour.webp', 630],

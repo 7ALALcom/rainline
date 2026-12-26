@@ -19,6 +19,7 @@ import { backdropKeyFor, usesCarVehicle, usesCoastReflections, type BackdropKey 
 import { createVenueSwitcher, type VenueSwitcher } from './venue-switcher.ts';
 export { createVenueSwitcher, type VenueSwitcher } from './venue-switcher.ts';
 import { prepareMirage } from './world/mirage/assets.ts';
+import { openingTextures } from './world/mirage/land.ts';
 import { CAR_PAINTS, loadCar, type CarVisual } from './world/car-model.ts';
 import { loadCockpit, type Cockpit } from './world/cockpit.ts';
 import { buildCityVenue } from './world/city-venue.ts';
@@ -69,6 +70,7 @@ export interface VenueSessionOptions {
 
 export interface VenueSession {
   readonly current: ActiveVenue | null;
+  picturesReady(): Promise<void>;
   switchTo(id: VenueId): Promise<ActiveVenue | null>;
 }
 
@@ -90,6 +92,7 @@ interface CachedBackdrop {
 
 export function createVenueSession(options: VenueSessionOptions): VenueSession {
   const { stage, hud, hudRoot, controls, smoke, sparks, debris, captureActive, getPaint, writeStorage, worldHooks, onMounted } = options;
+  const pictures = openingTextures();
   let carCache: Promise<CarVisual> | null = null;
   let loadedCar: CarVisual | null = null;
   let loadedCockpit: Cockpit | null = null;
@@ -166,7 +169,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
       const rider = await ensureRider();
       return { rider, carVisual: rider };
     }
-    const [carVisual] = await Promise.all([ensureCar(), id === 'world' ? prepareTownTrees() : id === 'mirage' ? prepareMirage() : undefined]);
+    const [carVisual] = await Promise.all([ensureCar(), id === 'world' ? prepareTownTrees() : undefined]);
     return { rider: null, carVisual };
   };
 
@@ -194,11 +197,11 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
     return buildCoastVenue(venueInfo('coast'), stage, initiallyActive);
   };
 
-  const ensureBackdrop = (key: BackdropKey, initiallyActive: boolean): CachedBackdrop => {
+  const ensureBackdrop = (key: BackdropKey, initiallyActive: boolean, built?: Venue): CachedBackdrop => {
     const existing = backdrops.get(key);
     if (existing) return existing;
     const openWorld = key === 'world' ? buildOpenWorldVenue(venueInfo('world'), stage, initiallyActive, townTrees, OPEN_WORLD_SCENERY) : null;
-    const venue = openWorld?.venue ?? buildVenue(key, initiallyActive);
+    const venue = built ?? openWorld?.venue ?? buildVenue(key, initiallyActive);
     const rain = createRain(venue.rainColour, venue.rainDensity);
     rain.object.layers.set(UNREFLECTED_LAYER);
     venue.group.visible = initiallyActive;
@@ -210,10 +213,16 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
     return entry;
   };
 
+  const prepareScenery = async (id: VenueId): Promise<Venue | undefined> => {
+    const opening = !stage.awake && id === 'mirage';
+    await Promise.all([prepareSurfaceScans(stage.renderer), id === 'mirage' ? prepareMirage(opening ? pictures.read : undefined) : undefined]);
+    return opening ? buildVenue('mirage', false) : undefined;
+  };
+
   const switcher: VenueSwitcher<ActiveVenue> = createVenueSwitcher<ActiveVenue, PreparedVehicle>(
     async id => {
-      const [vehicle] = await Promise.all([loadVehicle(id), prepareSurfaceScans(stage.renderer)]);
-      if (switcher.current) ensureBackdrop(backdropKeyFor(id), false);
+      const [vehicle, built] = await Promise.all([loadVehicle(id), prepareScenery(id)]);
+      if (built || switcher.current) ensureBackdrop(backdropKeyFor(id), false, built);
       return vehicle;
     },
     (id, { rider, carVisual }) => {
@@ -333,6 +342,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
 
   return {
     get current() { return switcher.current; },
+    picturesReady: pictures.ready,
     switchTo(id) { return switcher.switchTo(id); },
   };
 }

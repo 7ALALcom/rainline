@@ -1,7 +1,39 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MASS, MASS_GLSL, settleSpikes } from './land.ts';
+import * as THREE from 'three';
+import { MASS, MASS_GLSL, openingTextures, settleSpikes } from './land.ts';
 import { DAY } from './sky.ts';
+
+test('materials can compile while pictures travel but drawing waits for each full upload', async () => {
+  const images = new Map<string, THREE.Texture>();
+  let arrive = (): void => undefined, upload = (): void => undefined;
+  const loaded = new Promise<void>((resolve) => { arrive = resolve; });
+  const sent = new Promise<void>((resolve) => { upload = resolve; });
+  const batch = openingTextures((texture, url) => {
+    images.set(url, texture);
+    return url === 'grass' ? { loaded, sent: Promise.resolve() } : { loaded: Promise.resolve(), sent };
+  });
+  const map = await batch.read('grass', true, true), normal = await batch.read('rock', false, false);
+  assert.equal(map, images.get('grass'));
+  assert.equal(normal, images.get('rock'));
+  assert.deepEqual([map.colorSpace, map.wrapS, map.flipY, map.anisotropy], [THREE.SRGBColorSpace, THREE.RepeatWrapping, false, 16]);
+  assert.deepEqual([normal.colorSpace, normal.wrapT], [THREE.NoColorSpace, THREE.ClampToEdgeWrapping]);
+  let drawn = false;
+  const opening = batch.ready().then(() => { drawn = true; });
+  arrive();
+  await new Promise<void>((done) => { setImmediate(done); });
+  assert.equal(drawn, false);
+  upload();
+  await opening;
+  assert.equal(drawn, true);
+});
+
+test('a required picture that failed before the world was built still fails the opening', async () => {
+  const batch = openingTextures(() => ({ loaded: Promise.reject(new Error('missing map')), sent: Promise.resolve() }));
+  await batch.read('missing', true, true);
+  await new Promise<void>((done) => { setImmediate(done); });
+  await assert.rejects(batch.ready(), /missing map/);
+});
 
 const fan = (middle: number, rim: number): { positions: Float32Array; triangles: number[] } => ({
   positions: Float32Array.of(0, middle, 0, 2, rim, 0, 0, rim, 2, -2, rim, 0, 0, rim, -2),
