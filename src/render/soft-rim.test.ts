@@ -39,6 +39,6 @@ test('the picture keeps the car sharp and only softens its outline where the bac
   assert.ok(fragmentShader.includes(RIM_GLSL) && fragmentShader.indexOf(RIM_GLSL) > fragmentShader.indexOf('vec3 lensTexel('));
   assert.ok(RIM_GLSL.includes('if(!mixed) return rim;') && RIM_GLSL.includes('if(rim.share <= 0.0) return blurred;'));
   assert.ok(RIM_GLSL.includes('return mix(inside ? colour : blurred, ') && RIM_GLSL.includes(', streaks);'));
-  assert.ok(main.includes('if(uShutter > 0.0 && known > 0.5 && vehicleOnRay(source)) rim = rimAt(source, colour, inside, depth);'), 'only near the car, and never on a flame');
+  assert.ok(main.includes('bool onRay = vehicleOnRay(source);') && main.includes('if(uShutter > 0.0 && known > 0.5 && onRay) rim = rimAt(source, colour, inside, depth);'), 'only near the car, and never on a flame');
   assert.ok(main.includes('streaked *= 1.0 - rim.share;'), 'the weave filter does not smear the car');
 });

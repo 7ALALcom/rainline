@@ -46,6 +46,7 @@ const vec3 = (values: readonly number[]): string => `vec3(${list(values)})`;
 
 const UNIFORMS = `
 uniform float uHarmed;
+uniform int uDentCount;
 uniform vec4 uDentAt[${HARM.slots}];
 uniform vec4 uDentWay[${HARM.slots}];
 varying float vTorn;`;
@@ -61,7 +62,7 @@ vec3 harmPush(vec3 p, inout vec3 way){
   vec3 creased = ${glsl(WEAR.crumple[1] / 2)} * (cos(foldA) * sin(foldB) * alongA + sin(foldA) * cos(foldB) * alongB), flatten = vec3(1.0, ${glsl(WEAR.flat)}, 1.0);
   vec2 hub = p.z > 0.0 ? uCarWheels.xy : uCarWheels.zw;
   float room = mix(${glsl(WEAR.wheel.share)}, 1.0, smoothstep(${list(WEAR.wheel.clear)}, length(p.zy - hub)));
-  for (int i = 0; i < ${HARM.slots}; i++) {
+  for (int i = 0; i < uDentCount; i++) {
     vec4 at = uDentAt[i];
     vec3 gap = (p - vec3(at.x, ${glsl(HARM.height)}, at.y)) * flatten;
     float reach = length(gap), left = 1.0 - reach / max(at.z, ${glsl(WEAR.least.radius)}), depth = at.w * room;
@@ -103,7 +104,7 @@ float harmFar(vec2 p){
 float harmStreak(vec2 p){ return mix(harmNoise(p), 0.5, harmFar(p)); }
 float harmWorn(vec3 p){
   float worn = 0.0;
-  for (int i = 0; i < ${HARM.slots}; i++) {
+  for (int i = 0; i < uDentCount; i++) {
     vec4 at = uDentAt[i], way = uDentWay[i];
     if (way.z <= 0.0) continue;
     vec3 gap = p - vec3(at.x, ${glsl(HARM.height)}, at.y);
@@ -181,6 +182,7 @@ const slots = (): THREE.Vector4[] => Array.from({ length: HARM.slots }, () => ne
 
 export interface WearUniforms extends Readonly<Record<string, THREE.IUniform>> {
   readonly uHarmed: THREE.IUniform<number>;
+  readonly uDentCount: THREE.IUniform<number>;
   readonly uDentAt: THREE.IUniform<THREE.Vector4[]>;
   readonly uDentWay: THREE.IUniform<THREE.Vector4[]>;
   readonly uBroken: THREE.IUniform<THREE.Vector4>;
@@ -191,7 +193,7 @@ export interface WearUniforms extends Readonly<Record<string, THREE.IUniform>> {
 }
 
 export const UNHARMED: WearUniforms = {
-  uHarmed: { value: 0 }, uDentAt: { value: slots() }, uDentWay: { value: slots() }, uBroken: { value: new THREE.Vector4() }, uHanging: { value: new THREE.Vector4(0, 0, 1, 0) },
+  uHarmed: { value: 0 }, uDentCount: { value: 0 }, uDentAt: { value: slots() }, uDentWay: { value: slots() }, uBroken: { value: new THREE.Vector4() }, uHanging: { value: new THREE.Vector4(0, 0, 1, 0) },
   uCarEnds: { value: new THREE.Vector4(1, -1, 1, 0) }, uCarWheels: { value: new THREE.Vector4() }, uRattle: { value: 0 },
 };
 
@@ -215,7 +217,7 @@ export function wear(material: THREE.MeshStandardMaterial, uniforms: WearUniform
 export function createWear({ front, rear, halfWidth }: Pick<CarHull, 'front' | 'rear' | 'halfWidth'>, { front: [, frontY, frontZ], rear: [, rearY, rearZ] }: RivalNote['hubs']): Wear {
   const at = slots(), way = slots(), broken = new THREE.Vector4(), hanging = new THREE.Vector4(0, 0, 1, 0), dark = { front: 0, rear: 0 };
   const uniforms: WearUniforms = {
-    uHarmed: { value: 0 }, uDentAt: { value: at }, uDentWay: { value: way }, uBroken: { value: broken }, uHanging: { value: hanging },
+    uHarmed: { value: 0 }, uDentCount: { value: 0 }, uDentAt: { value: at }, uDentWay: { value: way }, uBroken: { value: broken }, uHanging: { value: hanging },
     uCarEnds: { value: new THREE.Vector4(front, rear, halfWidth, 0) }, uCarWheels: { value: new THREE.Vector4(frontZ, frontY, rearZ, rearY) }, uRattle: { value: 0 },
   };
   return {
@@ -226,7 +228,7 @@ export function createWear({ front, rear, halfWidth }: Pick<CarHull, 'front' | '
         const next = fresh ? to : damp(from, to, WEAR.rate, dt);
         return to === 0 && next < WEAR.shut ? 0 : next;
       };
-      let harmed = false;
+      let count = 0;
       for (let i = 0; i < HARM.slots; i++) {
         const spot = at[i], line = way[i], dent = harm.dents[i];
         if (!spot || !line) continue;
@@ -241,14 +243,15 @@ export function createWear({ front, rear, halfWidth }: Pick<CarHull, 'front' | '
         }
         spot.w = ease(spot.w, shown?.depth ?? 0);
         line.z = ease(line.z, shown?.scuff ?? 0);
-        harmed ||= spot.w > 0 || line.z > 0;
+        if (spot.w > 0 || line.z > 0) count = i + 1;
       }
       const [headLeft, headRight, tailLeft, tailRight] = harm.lamps;
       broken.set(ease(broken.x, headLeft), ease(broken.y, headRight), ease(broken.z, tailLeft), ease(broken.w, tailRight));
       hanging.set(ease(hanging.x, harm.bumper.front), ease(hanging.y, harm.bumper.rear), fresh ? harm.bumper.side : damp(hanging.z, harm.bumper.side, WEAR.rate, dt), ease(hanging.w, harm.cover));
       dark.front = (broken.x + broken.y) / 2;
       dark.rear = (broken.z + broken.w) / 2;
-      uniforms.uHarmed.value = harmed || dark.front + dark.rear + hanging.x + hanging.y + hanging.w > 0 ? 1 : 0;
+      uniforms.uDentCount.value = count;
+      uniforms.uHarmed.value = count > 0 || dark.front + dark.rear + hanging.x + hanging.y + hanging.w > 0 ? 1 : 0;
       uniforms.uRattle.value = (uniforms.uRattle.value + Math.abs(pace) * dt * WEAR.rattle.perMetre) % WEAR.rattle.wrap;
     },
   };

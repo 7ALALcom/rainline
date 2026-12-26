@@ -103,8 +103,7 @@ vec2 markPlane(vec3 p, float face, float side){
 }
 void stampMarks(vec3 p, vec3 across, vec3 down, vec3 way, inout vec3 colour, inout vec2 sheen){
   float side = p.x > 0.0 ? 1.0 : -1.0;
-  for (int i = 0; i < ${WRAP.marks}; i++) {
-    if (i >= uMarks) break;
+  for (int i = 0; i < uMarks; i++) {
     float face = uMarkKind[i].x;
     float facing = face < 0.5 ? -way.z : face < 1.5 ? abs(way.x) : way.y;
     if (facing < ${MARKS.facing}) continue;

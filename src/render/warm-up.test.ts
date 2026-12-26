@@ -102,15 +102,18 @@ test('opening compiles several batches before waiting for links, then primes eac
   assert.deepEqual(primed.flat(), root.children.map(({ name }) => name));
 });
 
-test('parallel linking receives all visible programs before waiting and keeps the small draw steps', async () => {
+test('parallel opening releases linked materials for the full scene draw once the pictures are ready', async () => {
   const root = new THREE.Group(), count = WARM_UP.materials * (WARM_UP.atOnce * WARM_UP.compileBatches + 1);
   const visible = Array.from({ length: count }, (_, i) => part(`house ${i}`));
   const hidden = part('launch site');
   hidden.visible = false;
   root.add(hidden, ...visible);
   const calls: string[][] = [], sizes: number[] = [], shares: number[] = [];
+  let arrive = (): void => undefined;
+  const pictures = new Promise<void>((resolve) => { arrive = resolve; });
   const warm = createWarmUp({
     parallel: true,
+    settled: () => pictures,
     report(share) { shares.push(share); },
     async compile(selection, progress) {
       const parts: string[] = [];
@@ -127,11 +130,18 @@ test('parallel linking receives all visible programs before waiting and keeps th
   assert.equal(shares.at(-1), halfway / WARM_UP.expectedSteps);
   assert.deepEqual(sizes, []);
   warm.open();
+  await turn();
+  assert.ok(visible.every((mesh) => mesh.layers.mask === 0));
+  arrive();
   await done;
-  assert.equal(sizes[0], WARM_UP.materials);
-  assert.equal(sizes.reduce((sum, size) => sum + size, 0), count);
+  assert.deepEqual(sizes, []);
+  assert.ok(visible.every((mesh) => mesh.layers.mask === 1));
   assert.equal(shares.length, 2 * count / WARM_UP.materials);
   assert.equal(hidden.layers.mask, 0);
+  warm.wake();
+  await settle();
+  assert.equal(hidden.layers.mask, 1);
+  assert.deepEqual(sizes, [1]);
 });
 
 test('steps grow while the graphics card is quick', async () => {

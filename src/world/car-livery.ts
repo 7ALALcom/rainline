@@ -196,8 +196,7 @@ void wrapTap(vec3 p, inout vec3 colour, inout vec2 sheen){
   vec3 folded = vec3(abs(p.x), p.yz);
   vec4 near = facetAt(folded);
   int ink = 0;
-  for (int i = 0; i < ${WRAP.layers}; i++) {
-    if (i >= uWrapLayers) break;
+  for (int i = 0; i < uWrapLayers; i++) {
     vec4 cut = uCut[i];
     bool broken = cut.y > 0.0 || cut.z < 1.0;
     vec3 place = broken ? near.xyz : folded;
@@ -264,5 +263,5 @@ export function loadWrap(uniforms: WrapUniforms, livery: Livery | null, plain: I
   });
   uniforms.uWrapSeed.value = livery?.seed ?? 0;
   uniforms.uWrapGrain.value = livery?.grain ?? 1;
-  uniforms.uWrapLayers.value = layers.length;
+  uniforms.uWrapLayers.value = Math.min(layers.length, WRAP.layers);
 }

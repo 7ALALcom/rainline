@@ -789,7 +789,11 @@ async function boot(): Promise<void> {
   closeEarly();
   opened = true;
   finishBoot(window, hud, audio, enterLobby, capture !== null);
-  if (new URLSearchParams(window.location.search).get('diagnostics') === '1') console.info(`Rainline ready after ${Math.round(performance.now())} ms`);
+  if (new URLSearchParams(window.location.search).get('diagnostics') === '1') {
+    console.info(`Rainline ready after ${Math.round(performance.now())} ms`);
+    const files = performance.getEntriesByType('resource').filter((file): file is PerformanceResourceTiming => file instanceof PerformanceResourceTiming && file.name.startsWith(window.location.origin + '/'));
+    console.info(`Rainline transferred ${files.reduce((sum, file) => sum + file.transferSize, 0)} bytes for ${files.filter((file) => file.transferSize > 0).length} of ${files.length} requests by ${Math.round(Math.max(0, ...files.map((file) => file.responseEnd)))} ms`);
+  }
 }
 
 boot().catch((error: unknown) => explainStop(element('#hud', HTMLElement), error));

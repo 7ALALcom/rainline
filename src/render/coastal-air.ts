@@ -72,10 +72,9 @@ vec3 coastalScatter(vec2 uv){
   float stride = min(metres, ${COASTAL_AIR.maxMetres.toFixed(1)}) / float(max(uAirSteps, 1));
   vec3 start = (uAirLight * vec4(uAirOrigin, 1.0)).xyz;
   vec3 stepLight = (uAirLight * vec4(ray * stride, 0.0)).xyz;
-  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float jitter = shutterDither(gl_FragCoord.xy);
   float litMetres = 0.0;
-  for(int i = 0; i < ${COASTAL_AIR.samples}; i++){
-    if(i >= uAirSteps) break;
+  for(int i = 0; i < min(uAirSteps, ${COASTAL_AIR.samples}); i++){
     vec3 p = start + stepLight * (float(i) + jitter);
     vec3 border = min(p, 1.0 - p);
     float coverage = smoothstep(0.0, 0.07, min(min(border.x, border.y), border.z));

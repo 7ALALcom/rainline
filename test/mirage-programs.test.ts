@@ -102,6 +102,21 @@ test('every family of finishes is whole once the world is built', () => {
   assert.deepEqual([...new Set(skins.map(({ family }) => family))].sort(), Object.keys(FAMILIES).sort());
 });
 
+test('the grid compiles the tunnel stone independently of the night windows', () => {
+  const sources = new Map<string, string>();
+  root.traverse((mesh) => {
+    if (!(mesh instanceof THREE.Mesh)) return;
+    for (const material of [mesh.material].flat()) {
+      if (material instanceof THREE.MeshStandardMaterial && ['tunnel-front', 'facade'].includes(material.name)) sources.set(material.name, sourceOf(material).fragmentShader);
+    }
+  });
+  const tunnel = sources.get('tunnel-front') ?? '', city = sources.get('facade') ?? '';
+  assert.match(tunnel, /stoneNoise/);
+  assert.doesNotMatch(tunnel, /vFacade/);
+  assert.match(city, /vFacade/);
+  assert.doesNotMatch(city, /stoneNoise/);
+});
+
 test('a family is one program: the same key and the same settings for every mesh in it', () => {
   for (const name of Object.keys(FAMILIES)) {
     const kin = kinOf(name);

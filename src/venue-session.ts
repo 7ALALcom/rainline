@@ -218,7 +218,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
   const prepareScenery = async (id: VenueId): Promise<Venue | undefined> => {
     const opening = !stage.awake && id === 'mirage';
     await Promise.all([prepareSurfaceScans(stage.renderer), id === 'mirage' ? prepareMirage(opening ? pictures.read : undefined) : undefined]);
-    return opening ? openingVenue(venueInfo('mirage'), stage) : undefined;
+    return opening ? openingVenue(venueInfo('mirage'), stage, carCache) : undefined;
   };
 
   const switcher: VenueSwitcher<ActiveVenue> = createVenueSwitcher<ActiveVenue, PreparedVehicle>(

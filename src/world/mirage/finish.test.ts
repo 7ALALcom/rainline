@@ -131,6 +131,23 @@ test('long shadows stay on the ground until the real sun is gone, and leave with
   assert.ok(handOver(from) < 0.35 && until - from > 0.1);
 });
 
+test('fully open probes keep directional bounce and live shadows while partial exposure samples the sun', () => {
+  const open = shaderOf({ probes: true, open: 1, lit: 'float castHere = probeCast;' }).fragmentShader;
+  for (const part of ['probeCast = receiveShadow', 'probeLight(probeSpot, probeWay)', 'probeGlow * PI', 'uProbed * (1.0 - uTurn)', 'castHere = probeCast']) assert.ok(open.includes(part));
+  assert.doesNotMatch(open, /probeSun\(probeSpot|\*= probeSeen/);
+  assert.match(shaderOf({ probes: true }).fragmentShader, /probeShade = probeSun\(probeSpot, uDusk\),/);
+  assert.match(shaderOf({ probes: true, open: 0.6 }).fragmentShader, /mix\(probeSun\(probeSpot, uDusk\), 1\.0, 0\.6\)/);
+});
+
+test('fixed bakes keep the dusk and probe inputs needed by each surface and moving bakes keep the transition', () => {
+  const day = shaderOf({ baked: true, world: 'day' }).fragmentShader, night = shaderOf({ baked: true, world: 'night' }).fragmentShader;
+  assert.ok(day.includes('bakedLight = bakedDay;') && day.includes('mix(vBakeDay.a, vBakeNight.a, uDusk)'));
+  assert.ok(night.includes('bakedLight = bakedNight;') && !night.includes('*= bakedSun;'));
+  const both = shaderOf({ baked: true, world: 'both' }).fragmentShader;
+  assert.ok(both.includes('float bakedTurn = uTurn;') && both.includes('bakedTurn * (2.0 - bakedTurn)') && both.includes('*= bakedSun;'));
+  for (const source of [day, night, both]) assert.ok(source.includes('bakedShare = uBaked;') && source.includes('bakedLight * PI * bakedLean'));
+});
+
 test('a thin fading thing gives up its light instead of its width', () => {
   const { vertex } = sourcesOf({ fade: 'detail', slim: true });
   assert.ok(vertex.indexOf('transformed *= slimGrow') < vertex.indexOf('vSlim *= 1.0 - fadeFrom'));
@@ -191,6 +208,7 @@ test('finishes of one family share one text and one program, and a number says w
   const read = ({ uniforms }: typeof stone): unknown[] => ['uKind', 'uKinInside', 'uKinCap', 'uKinOpen', 'uKinFixed'].map((name) => uniforms[name]?.value);
   assert.deepEqual(read(stone), [0, 0, 0.8, 0.4, 0]);
   assert.deepEqual(read(wall), [1, 1, 6, 0.9, 1]);
+  assert.ok(stone.fragmentShader.includes('mix(probeSun(probeSpot, uDusk), 1.0, uKinOpen)'));
   assert.match(stone.fragmentShader, /if \(uKind == 0\) \{\ndiffuseColor\.rgb \*= 0\.5;\n\}/);
 });
 

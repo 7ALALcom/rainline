@@ -9,18 +9,12 @@ export const HOLDS_SHAPE = {
   transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
 } as const;
 
-export const MOTION_GLSL = `uniform sampler2D uHeatDepth, uScene; uniform vec2 uHeatClip, uScreenSize; uniform float uShutter;
+const VEHICLE_GLSL = `uniform sampler2D uHeatDepth, uScene; uniform vec2 uHeatClip, uScreenSize; uniform float uShutter;
 uniform mat4 uPreviousClip, uVehicleFromClip;
 uniform int uMovers;
 uniform mat4 uMoverFromClip[${SHUTTER.movers}], uMoverPreviousClip[${SHUTTER.movers}];
 uniform vec4 uMoverBounds[${SHUTTER.movers}], uMoverSizes[${SHUTTER.movers}], uMoverTreads[${SHUTTER.movers}], uMoverWheels[${SHUTTER.movers}], uTreads;
 uniform vec3 uMoverCalm[${SHUTTER.movers}];
-uniform mat4 uSwingPreviousClip;
-uniform vec4 uSwingBounds;
-uniform vec2 uSwingPivot;
-uniform float uSwing;
-uniform vec4 uSunward;
-uniform vec3 uMoverSunward[${SHUTTER.movers}];
 ${CRAFT_GLSL}
 bool withinCar(vec3 place, vec3 reach, float middle, vec4 treads){
   vec2 axle = place.z > 0.0 ? treads.xy : treads.zw;
@@ -35,16 +29,14 @@ vec3 vehiclePlace(vec2 uv, float depth){
 bool exhaustFire(vec3 place){
   return place.z < uCraft.y && all(lessThan(abs(place - vec3(${SHUTTER.fireCentre.join(', ')})), vec3(${SHUTTER.fireHalfExtents.join(', ')})));
 }
-bool insideVehicle(vec2 uv, float depth){
-  vec3 place = vehiclePlace(uv, depth);
+bool insideVehicle(vec3 place){
   if(uCraft.x > 0.0 && dot(uCraftSea, vec4(place, 1.0)) < 0.0) return false;
   if(uCraft.x > 0.0 && withinCraft(place)) return true;
   return withinCar(place, vec3(${SHUTTER.carHalfExtents.join(', ')}), ${SHUTTER.carCentreY}, uTreads) || exhaustFire(place);
 }
 int moverAt(vec2 uv, float depth){
   if(depth >= 1.0) return -1;
-  for(int i = 0; i < ${SHUTTER.movers}; i++){
-    if(i >= uMovers) break;
+  for(int i = 0; i < min(uMovers, ${SHUTTER.movers}); i++){
     vec4 bounds = uMoverBounds[i];
     if(uv.x < bounds.x || uv.y < bounds.y || uv.x > bounds.z || uv.y > bounds.w) continue;
     vec4 local = uMoverFromClip[i] * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
@@ -62,7 +54,14 @@ vec2 trailFrom(vec4 previous, vec2 uv){
 vec2 shutterTrail(vec2 uv, float depth){
   if(depth >= 1.0) return vec2(0.0);
   return trailFrom(uPreviousClip * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0), uv);
-}
+}`;
+
+export const LENS_MOTION_GLSL = `uniform mat4 uSwingPreviousClip;
+uniform vec4 uSwingBounds;
+uniform vec2 uSwingPivot;
+uniform float uSwing;
+uniform vec4 uSunward;
+uniform vec3 uMoverSunward[${SHUTTER.movers}];
 vec2 swingTrail(vec2 uv, float depth){
   vec4 before = uSwingPreviousClip * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
   vec2 trail = ((before.xy / max(before.w, 0.000001)) * 0.5 + 0.5 - uv - uSwingPivot) * uShutter * uSwing * ${SHUTTER.swing.gain};
@@ -78,8 +77,7 @@ float calmRoad(vec2 uv, float depth, vec3 place){
   float away = length(max(abs(place.xz) - vec2(${SHUTTER.beside.half.map((metres) => metres.toFixed(2)).join(', ')}), 0.0)), shaded = 0.0;
   if(uSunward.w > 0.0 && depth < 1.0){
     shaded = shadedBy(place, vec3(${SHUTTER.carHalfExtents.join(', ')}), ${SHUTTER.carCentreY}, uSunward.xyz);
-    for(int i = 0; i < ${SHUTTER.movers}; i++){
-      if(i >= uMovers) break;
+    for(int i = 0; i < min(uMovers, ${SHUTTER.movers}); i++){
       vec4 local = uMoverFromClip[i] * vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);
       if(local.w <= 0.0) continue;
       shaded = max(shaded, shadedBy(local.xyz / max(local.w, 0.000001), uMoverSizes[i].xyz, uMoverSizes[i].w, uMoverSunward[i]) * uMoverCalm[i].x);
@@ -87,7 +85,9 @@ float calmRoad(vec2 uv, float depth, vec3 place){
   }
   float beside = (1.0 - smoothstep(0.0, ${SHUTTER.beside.reach.toFixed(2)}, away)) * (1.0 - smoothstep(${SHUTTER.beside.ground.map((metres) => metres.toFixed(2)).join(', ')}, abs(place.y)));
   return mix(${SHUTTER.middle.share}, 1.0, smoothstep(${SHUTTER.middle.from}, ${SHUTTER.middle.to}, abs(uv.x - 0.5))) * mix(1.0, ${SHUTTER.beside.share}, max(beside, shaded * uSunward.w));
-}
+}`;
+
+export const MOTION_GLSL = `${VEHICLE_GLSL}
 vec2 calmTrail(vec2 trail, float calm){
   float pixels = length(trail * uScreenSize) * ${SHUTTER.calmShare};
   return trail * mix(1.0, ${SHUTTER.calmShare} / (1.0 + pixels / (uScreenSize.y * ${SHUTTER.calmHeights})), calm);
@@ -124,7 +124,8 @@ ${MOTION_GLSL}
 void main(){
   float depth = texelFetch(uHeatDepth, ivec2(gl_FragCoord.xy), 0).x;
   int mover = moverAt(vUv, depth);
-  gl_FragColor = vec4(exhaustFire(vehiclePlace(vUv, depth)) ? ${OWN_FIRE.toFixed(1)} : insideVehicle(vUv, depth) ? ${OWN_CAR.toFixed(1)} : sceneDistance(depth), trailOf(vUv, depth, mover) * uScreenSize * heldShare(solidShare(ivec2(gl_FragCoord.xy))), float(mover));
+  vec3 place = vehiclePlace(vUv, depth);
+  gl_FragColor = vec4(exhaustFire(place) ? ${OWN_FIRE.toFixed(1)} : insideVehicle(place) ? ${OWN_CAR.toFixed(1)} : sceneDistance(depth), trailOf(vUv, depth, mover) * uScreenSize * heldShare(solidShare(ivec2(gl_FragCoord.xy))), float(mover));
 }`;
 
 export class PixelMotionPass extends Pass {

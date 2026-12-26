@@ -15,12 +15,14 @@ const count = (source: string, mark: string): number => source.split(mark).lengt
 
 test('the damage finds every place it needs in the coated car shader, and leaves it closed and declared', () => {
   const vertex = wearVertex(coatVertex(vertexShader));
+  assert.match(vertex, /i < uDentCount;/);
   assert.match(vertex, /if \(uHarmed > 0\.5\) harmShift = harmPush\(aRest, objectNormal\);/);
   assert.match(vertex, /transformed \+= harmShift;/);
   assert.match(vertex, /vRestNormal = objectNormal;/);
   assert.ok(vertex.indexOf('attribute vec3 aRest') < vertex.indexOf('harmPush(aRest'));
   for (const kind of KINDS) {
     const source = wearFragment(coatFragment(fragmentShader, BARE), kind);
+    assert.match(source, /i < uDentCount;/);
     for (const [open, shut] of [['{', '}'], ['(', ')'], ['[', ']']] as const) assert.equal(count(source, open), count(source, shut), `${kind} ${open}`);
     assert.equal(count(source, `uDentAt[${HARM.slots}]`), 1);
     assert.ok(source.indexOf('float harmBare') < source.indexOf('material.clearcoat *= 1.0 - harmBare'), kind);
@@ -75,6 +77,21 @@ test('parts that wear in different ways can share one text, and each one says wh
   assert.deepEqual([count(whole, 'float harmStreaks = '), count(whole, 'float harmDead = ')], [1, 1]);
   assert.deepEqual(all.map((kind) => worn(kind, all)[1]), [0, 0, 1]);
   assert.deepEqual([worn('paint', all)[2], worn('plain', all)[2], worn('plain', ['plain'])[2]], [WEAR.share.paint, WEAR.share.plain, WEAR.share.plain].map((share) => [...share]));
+});
+
+test('dent work covers sparse scuffs through their fade and stops at the last active slot', () => {
+  const harm = freshHarm(), worn = createWear(hull, HUBS), { uDentCount } = worn.uniforms;
+  hurt(harm, hull, BLOW);
+  const dent = harm.dents[0];
+  assert.ok(dent);
+  harm.dents[HARM.slots - 1] = { ...dent, depth: 0 };
+  worn.follow(harm, 0, FRAME, true);
+  assert.equal(uDentCount.value, HARM.slots);
+  mendHarm(harm);
+  worn.follow(harm, 0, FRAME, false);
+  assert.equal(uDentCount.value, HARM.slots);
+  worn.follow(harm, 0, FRAME, true);
+  assert.equal(uDentCount.value, 0);
 });
 
 test('damage grows over a few frames, never in one, and stays until the car is mended', () => {

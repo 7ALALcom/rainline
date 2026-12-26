@@ -340,7 +340,7 @@ test('a soft edge runs evenly from one side to the other, with no dark or bright
 });
 
 test('the near focus asks for depth and light only where something near can reach the pixel', () => {
-  const order = ['if(scale <= 0.0) return colour;', 'float own = nearBlur(spot)', `if(reach <= ${FOCUS.least.toFixed(6)}) return colour;`, `i < ${FOCUS.taps}`, 'if(!even) blur = nearBlur(at) * scale;'].map((part) => NEAR_FOCUS_GLSL.indexOf(part));
+  const order = ['if(scale <= 0.0) return colour;', 'float own = nearBlur(spot)', `if(reach <= ${FOCUS.least.toFixed(6)}) return colour;`, 'i < uFocusSamples', 'if(!even) blur = nearBlur(at) * scale;'].map((part) => NEAR_FOCUS_GLSL.indexOf(part));
   assert.ok(order.every((at, index) => at > (order[index - 1] ?? 0)), `${order}`);
   assert.equal(NEAR_FOCUS_GLSL.split('lensTap(').length, 2);
 });

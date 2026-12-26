@@ -221,6 +221,7 @@ export interface Stage {
   setDaylight(day: number): void;
   applyTier(tier: QualityTier): void;
   readonly rest: Rest;
+  readonly linkOpening?: (grid: THREE.Scene) => void;
   compile(object: THREE.Object3D): Promise<void>;
   prepare(root: THREE.Object3D): Promise<void>;
   settleIn(root: THREE.Object3D, priority?: 'background' | 'grid'): Promise<void>;
@@ -353,6 +354,17 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     }
   };
   const parallel = !holdsLess(ownDevice()) && !crashedLately() && renderer.extensions.has('KHR_parallel_shader_compile');
+  const linkOpening = (grid: THREE.Scene): void => {
+    const previous = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(primer.target);
+      renderer.compile(grid, camera);
+    } catch (error) {
+      console.warn('The car and road will compile with the scene.', error);
+    } finally {
+      renderer.setRenderTarget(previous);
+    }
+  };
   const warmUp = createWarmUp({ parallel, compile, prime, rest, settled: picturesSettled, report });
   const compilePasses = (target: THREE.WebGLRenderTarget): Pass[] => {
     const passes = composer.passes.filter(({ enabled }) => enabled), last = passes.at(-1), previous = renderer.getRenderTarget();
@@ -371,7 +383,14 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     await links.linked();
     await rest();
     links.read();
+    freshLights();
     drawViews();
+    if (parallel && !awake) {
+      composer.render(0);
+      await rest();
+      done(1);
+      return;
+    }
     for (const [index, pass] of passes.entries()) {
       try {
         for (const each of passes) each.enabled = each === pass;
@@ -487,6 +506,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     setDaylight(day) { setGradeDaylight(output, day); },
     applyTier,
     rest,
+    ...(parallel ? { linkOpening } : {}),
     async compile(object) { await Promise.all([compile(object), picturesSettled()]); },
     prepare: warmUp.prepare,
     settleIn: warmUp.settleIn,

@@ -93,6 +93,13 @@ export function createWarmUp({ parallel = false, compile, prime, rest, settled =
     priming = true;
     while (ready.length > 0) {
       await settled();
+      if (parallel && !awake) {
+        for (const batch of ready.splice(0)) {
+          stepped(batch);
+          batch.done();
+        }
+        continue;
+      }
       const batches = ready.splice(0, stride), from = now();
       try {
         prime(batches.flatMap(({ parts }) => parts));

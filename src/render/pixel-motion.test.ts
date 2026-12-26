@@ -19,8 +19,9 @@ test('every pixel gets its motion once a frame, in a picture as large as the fra
 test('the blur reads whole pixels of that picture, never a mix of two', () => {
   const { texture } = new PixelMotionPass();
   assert.deepEqual([texture.minFilter, texture.magFilter, texture.type], [THREE.NearestFilter, THREE.NearestFilter, THREE.HalfFloatType]);
-  assert.ok(OWN_FIRE < OWN_CAR && MOTION_FRAGMENT.includes(`exhaustFire(vehiclePlace(vUv, depth)) ? ${OWN_FIRE.toFixed(1)} : insideVehicle(`));
-  assert.ok(OWN_CAR < 0 && MOTION_FRAGMENT.includes(`insideVehicle(vUv, depth) ? ${OWN_CAR.toFixed(1)} : sceneDistance(depth)`));
+  assert.equal(MOTION_FRAGMENT.split('vehiclePlace(vUv, depth)').length - 1, 1);
+  assert.ok(OWN_FIRE < OWN_CAR && MOTION_FRAGMENT.includes(`exhaustFire(place) ? ${OWN_FIRE.toFixed(1)} : insideVehicle(`));
+  assert.ok(OWN_CAR < 0 && MOTION_FRAGMENT.includes(`insideVehicle(place) ? ${OWN_CAR.toFixed(1)} : sceneDistance(depth)`));
 });
 
 test('the lens and the motion picture follow the same shutter, cars and depth', () => {
@@ -77,8 +78,10 @@ test('smoke and thin wires take most of the smear out of the picture behind them
 
 test('the road beside the car and in the middle of the picture keeps its marks, the sides of the picture streak', () => {
   const { middle, beside } = SHUTTER;
-  assert.ok(MOTION_FRAGMENT.includes(`return mix(${middle.share}, 1.0, smoothstep(${middle.from}, ${middle.to}, abs(uv.x - 0.5))) * mix(1.0, ${beside.share}, max(beside, shaded * uSunward.w));`));
-  assert.ok(createLensShader().fragmentShader.includes('* calmRoad(source, rim.depth, place));'));
+  const lens = createLensShader().fragmentShader;
+  assert.ok(lens.includes(`return mix(${middle.share}, 1.0, smoothstep(${middle.from}, ${middle.to}, abs(uv.x - 0.5))) * mix(1.0, ${beside.share}, max(beside, shaded * uSunward.w));`));
+  assert.ok(lens.includes('* calmRoad(source, rim.depth, place));'));
+  assert.doesNotMatch(MOTION_FRAGMENT, /calmRoad\(|shadedBy\(|swingTrail\(/);
   assert.ok(middle.share >= 0.4 && middle.share < 0.7 && middle.from < 0.2 && middle.to < 0.5);
   assert.ok(beside.half[0] < SHUTTER.carHalfExtents[0] && beside.half[1] < SHUTTER.carHalfExtents[2] && beside.reach > 1.5 && beside.share < 0.2);
   const shadowEdge = 60 * SHUTTER.exposureSeconds * middle.share * beside.share;
@@ -89,8 +92,9 @@ test('a shadow travels with its car, so the road inside it stays crisp for the p
   const shutter = new CameraShutter(), { uniforms } = new PixelMotionPass(shutter), { margin, soft } = SHUTTER.shade;
   assert.equal(uniforms['uSunward']?.value, shutter.sunward);
   assert.equal(uniforms['uMoverSunward']?.value, shutter.moverSunward);
-  assert.ok(MOTION_FRAGMENT.includes('uMoverSizes[i].w, uMoverSunward[i]) * uMoverCalm[i].x);'), 'an oncoming car does not keep pace, its shadow streaks');
-  assert.ok(MOTION_FRAGMENT.includes('if(uSunward.w > 0.0 && depth < 1.0){'), 'no sun, no work');
+  const lens = createLensShader().fragmentShader;
+  assert.ok(lens.includes('uMoverSizes[i].w, uMoverSunward[i]) * uMoverCalm[i].x);'), 'an oncoming car does not keep pace, its shadow streaks');
+  assert.ok(lens.includes('if(uSunward.w > 0.0 && depth < 1.0){'), 'no sun, no work');
   const inside = (place: THREE.Vector3, sun: THREE.Vector3): number => {
     const [wide, tall, long] = SHUTTER.carHalfExtents, room = new THREE.Vector3(wide, tall, long).addScalar(margin), from = place.clone().setY(place.y - SHUTTER.carCentreY);
     let enter = 0, leave = Infinity;
@@ -114,9 +118,13 @@ test('the lens knows how the player car turned under the camera and only looks n
   assert.equal(uniforms['uSwingBounds']?.value, shutter.swingBounds);
   assert.equal(uniforms['uSwing']?.value, 0);
   assert.ok(lens.includes('bool swings = uSwing > 0.0 && uShutter > 0.0 && all(greaterThan(source, uSwingBounds.xy)) && all(lessThan(source, uSwingBounds.zw));'));
-  assert.ok(lens.includes('if(swings) colour = swungCar(source, depth, colour, known < 0.5 ? colour : behind, inside);'), 'the fire of the exhaust stays in a drift');
-  assert.equal(lens.split('ivec2 spot = swingSpot(uv, trail, i, jitter);').length, 3, 'the road behind the swinging car is blurred wherever one of its samples misses the car');
+  assert.ok(lens.includes('if(swing.pixels > 0.0) colour = swungCar(swing, colour, known < 0.5 ? colour : behind);'), 'the fire of the exhaust stays in a drift');
+  assert.equal(lens.split('ivec2 spot = swingSpot(uv, trail, i, jitter);').length - 1, 1);
+  assert.ok(lens.includes('if(inside && !swing.open && !(mark < 0.0)){\n      beyond = texelFetch(uHeatDepth, spot, 0).x;\n      swing.open = true;'), 'only the first sample off the car supplies the road depth');
+  assert.ok(lens.includes('swing.car += vec4(lensTexel(spot), 1.0) * step(mark, -0.5);'), 'every sample still contributes its share of the car');
+  const steps = ['if(swings) swing = sampleSwing(source, depth, inside, rim.depth);', 'behind = shutterBlur(source, rim.depth', 'colour = swungCar(swing, colour'].map((step) => lens.indexOf(step));
+  assert.ok(steps.every((at, i) => at > (steps[i - 1] ?? -1)));
   assert.ok(lens.includes('(car.rgb + behind * ('));
   assert.ok(SHUTTER.swing.whole > SHUTTER.multiSamplePixels && SHUTTER.swing.whole < SHUTTER.swing.samples / 2, 'a short swing needs no scattered samples');
-  assert.ok(MOTION_FRAGMENT.includes(`min(1.0, ${SHUTTER.swing.most} * uScreenSize.y`));
+  assert.ok(lens.includes(`min(1.0, ${SHUTTER.swing.most} * uScreenSize.y`));
 });

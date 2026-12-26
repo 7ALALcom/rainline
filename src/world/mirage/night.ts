@@ -193,7 +193,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
     group.add(mesh);
     glowing.push(mesh);
   };
-  const towers = takesLight(new THREE.Mesh(seated(plan.walls.geometry(), seats.walls(plan.walls)), facadeMaterial(shared, 'facade', { family: 'fronts', world: 'night', baked: true })), { key: 'facade' }), { solid, from, share } = planFootings(plan.walls);
+  const towers = takesLight(new THREE.Mesh(seated(plan.walls.geometry(), seats.walls(plan.walls)), facadeMaterial(shared, 'facade', { world: 'night', baked: true })), { key: 'facade' }), { solid, from, share } = planFootings(plan.walls);
   const footings = borrowsLight(new THREE.Mesh(seated(solid.geometry()), towers.material), { of: towers, from, share });
   footings.name = FOOTING.name;
   show(towers);

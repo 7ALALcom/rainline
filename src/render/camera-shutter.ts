@@ -69,6 +69,7 @@ export const nearBlur = (metres: number): number => clamp((1 / metres - 1 / FOCU
 const told = (value: number): string => value.toFixed(6);
 
 export const NEAR_FOCUS_GLSL = `uniform float uNearFocus;
+uniform int uFocusSamples;
 float nearBlur(vec2 spot){
   float depth = texelFetch(uHeatDepth, ivec2(clamp(spot, vec2(0.0), uScreenSize - 1.0)), 0).x;
   return clamp((mix(1.0 / uHeatClip.x, 1.0 / uHeatClip.y, depth) - ${told(1 / FOCUS.limit)}) * ${told(FOCUS.blur)}, 0.0, ${told(FOCUS.most)});
@@ -88,7 +89,7 @@ vec3 nearFocus(vec2 uv, vec3 colour){
   float share = reach * reach * ${told(Math.PI / FOCUS.taps)}, kept = 1.0, covered = 0.0, whole = 0.0;
   vec4 mine = vec4(colour, 1.0) / (1.0 + dot(colour, weights)), before = vec4(0.0);
   vec2 arm = vec2(reach, 0.0);
-  for(int i = 0; i < ${FOCUS.taps}; i++){
+  for(int i = 0; i < uFocusSamples; i++){
     float part = sqrt((float(i) + 0.5) * ${told(1 / FOCUS.taps)});
     float away = part * reach;
     vec2 at = spot + arm * part;

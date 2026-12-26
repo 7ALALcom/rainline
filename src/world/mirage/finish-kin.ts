@@ -1,7 +1,7 @@
 export type Text = string | readonly string[];
 
 export const KIND = 'uKind';
-export const FAMILIES = { leaves: 4, wood: 5, walls: 8, cast: 4, metal: 5, poured: 3, strewn: 2, signs: 3, sheets: 2, slopes: 2, fittings: 3, ropes: 3, painted: 2, horns: 2, marks: 2, strands: 3, fronts: 2, grounds: 2 } as const;
+export const FAMILIES = { leaves: 4, wood: 5, walls: 8, cast: 4, metal: 5, poured: 3, strewn: 2, signs: 3, sheets: 2, slopes: 2, fittings: 3, ropes: 3, painted: 2, horns: 2, marks: 2, strands: 3, grounds: 2 } as const;
 
 export type Family = keyof typeof FAMILIES;
 

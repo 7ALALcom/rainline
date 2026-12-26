@@ -35,6 +35,7 @@ test('the paint knows how near the lettering is, so whatever settles on the car 
 });
 
 test('taking the wrap off clears its marks and a long list stops at the last slot', () => {
+  assert.match(MARKS_GLSL, /i < uMarks;/);
   const uniforms = createMarkUniforms(null), { marks } = LIVERIES.faultline;
   placeMarks(uniforms, Array.from({ length: WRAP.marks + 3 }, () => marks[0]).filter((mark) => mark !== undefined));
   assert.equal(uniforms.uMarks.value, WRAP.marks);

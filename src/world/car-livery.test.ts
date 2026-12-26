@@ -57,8 +57,15 @@ test('loading a wrap and then a plain paint leaves nothing of the wrap behind', 
 
 test('the wrap shader declares a slot for every ink and layer', () => {
   const source = wrapGlsl();
+  assert.match(source, /i < uWrapLayers;/);
   assert.match(source, new RegExp(`uInk\\[${WRAP.inks}\\]`));
   assert.match(source, new RegExp(`uCut\\[${WRAP.layers}\\]`));
+});
+
+test('a long wrap cannot address layers beyond the uploaded cuts', () => {
+  const uniforms = createWrapUniforms(), wrap = LIVERIES.faultline;
+  loadWrap(uniforms, { ...wrap, layers: Array(WRAP.layers + 1).fill(wrap.layers[0]) }, PLAIN);
+  assert.equal(uniforms.uWrapLayers.value, WRAP.layers);
 });
 
 test('the four points of a wrap pixel are read one after another, because a loop rounds the dice of the shards differently and deals other colours', () => {

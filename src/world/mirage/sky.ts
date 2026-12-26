@@ -8,6 +8,7 @@ import type { GradeLook } from '../../render/world-grade.ts';
 import { cloudSunAt } from './cloud-shade.ts';
 import { DAY_SKY, daySkyGlsl, visibleSun } from './day-sky.ts';
 import { BLAZE_SKY, type MirageUniforms } from './finish.ts';
+import type { GridLight } from './grid-programs.ts';
 import { LOOKS, lookAt } from './looks.ts';
 import { NIGHT_HILLS_GLSL, townCloud, townSky } from './night-hills.ts';
 import { sunsetSkyGlsl } from './sunset-sky.ts';
@@ -204,6 +205,7 @@ export const SKY_GLSL = { vertex: RAW.vertex + VERTEX, fragment: RAW.fragment + 
 export const skyMaterial = (uniforms: Record<string, THREE.IUniform>): THREE.RawShaderMaterial => new THREE.RawShaderMaterial({ uniforms, vertexShader: SKY_GLSL.vertex, fragmentShader: SKY_GLSL.fragment, glslVersion: THREE.GLSL3, side: THREE.BackSide, depthWrite: false, fog: false });
 
 export interface MirageSky extends Sky {
+  readonly gridLight: GridLight;
   readonly lampDay: number;
   readonly sunWay: THREE.Vector3;
   readonly glintWay: THREE.Vector3;
@@ -355,6 +357,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
 
   return {
     dome,
+    gridLight: { sun: sun.light, environment: mixed.texture, fog },
     get exposure() { return exposure; },
     get look() { return look; },
     get daylight() { return 0; },

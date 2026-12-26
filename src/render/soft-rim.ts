@@ -4,8 +4,10 @@ import { OWN_CAR, OWN_FIRE } from './pixel-motion.ts';
 export const RIM = { reach: 2, spread: 0.85, inward: 1.5, own: [0.55, 0.85], oneWay: 0.35 } as const;
 
 const ACROSS = RIM.reach * 2 + 1, FIRE_BELOW = (OWN_CAR + OWN_FIRE) / 2;
+export const RIM_SAMPLES = ACROSS * ACROSS;
 
-export const RIM_GLSL = `struct Rim { float share; float depth; vec3 car; };
+export const RIM_GLSL = `uniform int uRimSamples;
+struct Rim { float share; float depth; vec3 car; };
 bool carAt(ivec2 at){ float mark = texelFetch(uMotion, at, 0).x; return mark < 0.0 && mark > ${glslNumber(FIRE_BELOW)}; }
 float brightness(vec3 light){ return dot(light, vec3(0.2126, 0.7152, 0.0722)); }
 Rim rimAt(vec2 uv, vec3 colour, bool inside, float depth){
@@ -17,8 +19,8 @@ Rim rimAt(vec2 uv, vec3 colour, bool inside, float depth){
   if(!mixed) return rim;
   vec4 front = vec4(0.0);
   vec2 inward = vec2(0.0);
-  float back = 0.0, nearest = ${glslNumber(ACROSS * ACROSS)};
-  for(int i = 0; i < ${ACROSS * ACROSS}; i++){
+  float back = 0.0, nearest = ${glslNumber(RIM_SAMPLES)};
+  for(int i = 0; i < uRimSamples; i++){
     ivec2 aside = ivec2(i % ${ACROSS}, i / ${ACROSS}) - ${RIM.reach}, at = clamp(spot + aside, ivec2(0), last);
     vec2 away = vec2(spot + aside) - exact;
     float apart = dot(away, away), weight = exp(-apart * ${glslNumber(0.5 / (RIM.spread * RIM.spread))});

@@ -4,10 +4,11 @@ import * as THREE from 'three';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityHighPassShader.js';
 import { TAIL_LAMP } from '../world/car-rear.ts';
-import { SHUTTER } from './camera-shutter.ts';
+import { FOCUS, SHUTTER } from './camera-shutter.ts';
 import { CRAFT_BOXES } from './craft-boxes.ts';
 import { BLOOM_CEILING, BLOOM_CEILING_LEAST, BLOOM_EDGE, BLOOM_EDGE_FADE, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_HUE_SHARE, BLOOM_LUMA_READ, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_NEAR_FOCUS, dropsLeft, LENS_DROPLETS } from './lens-pass.ts';
 import { MOTION_FRAGMENT } from './pixel-motion.ts';
+import { RIM } from './soft-rim.ts';
 import { RENDER } from './stage.ts';
 import { gradeWorldOutput } from './world-grade.ts';
 
@@ -39,7 +40,9 @@ test('every tap of the lens pass goes through the finite guard', () => {
   const fragment = createLensShader().fragmentShader;
   const reads = fragment.split('texture2D(tDiffuse').length - 1;
   assert.equal(reads, 1);
-  assert.ok(fragment.includes(finiteRgb('tap')));
+  assert.equal(fragment.split(finiteRgb('tap')).length - 1, 1);
+  assert.ok(fragment.includes('lensColour(texture2D(tDiffuse, uv).rgb)') && fragment.includes('lensColour(texelFetch(tDiffuse, at, 0).rgb)'));
+  assert.equal(fragment.split('lensTap(source)').length - 1, 1);
 });
 
 test('the lens draws no lines over the picture, speed shows in the blur alone', () => {
@@ -89,8 +92,9 @@ test('edge blur builds with speed, jumps with nitro and stays off when standing 
 
 test('edge blur leaves the player car sharp with and without scene depth', () => {
   const shader = createLensShader().fragmentShader;
-  assert.ok(shader.includes('bool inside = uShutter > 0.0 ? insideVehicle(source, depth) : vehicleOnRay(source);\n  Rim rim = Rim(inside ? 1.0 : 0.0, depth, colour);'));
-  assert.ok(shader.includes('edge > 0.0) && (rim.share < 1.0 || open)){'));
+  assert.equal(shader.split('vehicleOnRay(source)').length - 1, 1);
+  assert.ok(shader.includes('bool inside = uShutter > 0.0 ? insideVehicle(known > 0.5 ? place : vehiclePlace(source, depth)) : onRay;\n  Rim rim = Rim(inside ? 1.0 : 0.0, depth, colour);'));
+  assert.ok(shader.includes('edge > 0.0) && (rim.share < 1.0 || swing.open)){'));
 });
 
 test('wings, nozzle and bow count as the car while they are out, and cost nothing while they are folded', () => {
@@ -167,7 +171,7 @@ test('the road seen through the faint rim of a flame stays blurred, the flame it
 
 test('the exhaust shimmer never drags a piece of the car over the road', () => {
   const shader = createLensShader().fragmentShader;
-  assert.ok(shader.includes('if(!insideVehicle(0.5 + shimmer, texture2D(uHeatDepth, 0.5 + shimmer).x)) fromCentre = shimmer;'));
+  assert.ok(shader.includes('if(!insideVehicle(vehiclePlace(0.5 + shimmer, texture2D(uHeatDepth, 0.5 + shimmer).x))) fromCentre = shimmer;'));
   assert.equal(shader.match(/heatDisplacement\(sceneUv\)/g)?.length, 1);
 });
 
@@ -206,7 +210,7 @@ test('what is close to the eye goes soft over the finished road behind it, and o
 test('nearby cars carry their own motion through the blur, and none are read when none are given', () => {
   const { fragmentShader, uniforms } = createLensShader();
   assert.equal(uniforms['uMovers']?.value, 0);
-  assert.match(fragmentShader, /if\(i >= uMovers\) break;/);
+  assert.equal(fragmentShader.split(`i < min(uMovers, ${SHUTTER.movers})`).length - 1, 2);
   assert.match(fragmentShader, /if\(mover < 0\) return shutterTrail\(uv, depth\);/);
   assert.match(fragmentShader, /if\(local\.w <= 0\.0\) continue;/);
   for (const name of ['uMoverFromClip', 'uMoverPreviousClip', 'uMoverBounds', 'uMoverSizes']) assert.equal(uniforms[name]?.value.length, SHUTTER.movers);
@@ -226,11 +230,20 @@ test('the blur reads the motion of each pixel it crosses and never works it out 
   }
 });
 
+test('the lens keeps the full sample counts in uniforms so its long loops can stay compact', () => {
+  const { fragmentShader, uniforms } = createLensShader();
+  const counts = { uVelocitySamples: SHUTTER.velocitySamples, uNearSearch: SHUTTER.nearSearch, uSwingSamples: SHUTTER.swing.samples, uFocusSamples: FOCUS.taps, uRimSamples: (2 * RIM.reach + 1) ** 2 };
+  for (const [name, count] of Object.entries(counts)) {
+    assert.equal(uniforms[name]?.value, count, name);
+    assert.equal(fragmentShader.split(`i < ${name};`).length - 1, 1, name);
+  }
+});
+
 test('the blur takes every sample without a branch and asks for the picture size once', () => {
   const shader = createLensShader().fragmentShader, loop = partOf(shader, 'vec3 shutterBlur(', 'for(int i = 0;');
   for (const part of [partOf(shader, 'vec2 passingTrail('), partOf(shader, 'vec4 blurTap('), loop]) assert.doesNotMatch(part, /\bif\(|continue|break|textureSize/);
   assert.equal(SHUTTER.velocitySamples % 2, 0);
-  assert.ok(loop.startsWith(`for(int i = 0; i < ${SHUTTER.velocitySamples}; i += 2){`));
+  assert.ok(loop.startsWith('for(int i = 0; i < uVelocitySamples; i += 2){'));
   assert.equal(loop.split('sum += blurTap(').length - 1, 2);
 });
 

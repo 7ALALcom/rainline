@@ -3,6 +3,7 @@ import { eyeOf, keepSunPlace, keepViewPlace, PIXEL_PLACE, sendUvOnce, sunPlaces,
 import { CLOUD_SHADE_GLSL } from './cloud-shade.ts';
 import { FADE_GLSL, type FadeMeasure } from './crossfade.ts';
 import { blanks, FAMILIES, gathered, KIND, oneOf, whole, type Family, type Text } from './finish-kin.ts';
+import { shareFinishLight } from './finish-light.ts';
 import { launchLight, lightFall } from './launch-light.ts';
 import { blankProbes, PROBE_PARS, probeLights } from './probes.ts';
 import { cutFragment, LIFT_GLSL, liftVertex, TURN_GLSL, type Belongs } from './turning.ts';
@@ -81,23 +82,29 @@ export const BAKE = {
   held: { from: 0.55, reach: 0.55, soft: 0.55, tint: [1, 0.86, 0.68], tinted: [1.2, 2.3] },
   vertex: 'attribute vec4 aBakeDay;\nattribute vec4 aBakeNight;\nvarying vec4 vBakeDay;\nvarying vec4 vBakeNight;',
   fragment: 'varying vec4 vBakeDay;\nvarying vec4 vBakeNight;\nuniform float uBaked; uniform float uDusk; uniform vec3 uDayTint;',
-  lights: (turned: string, share: string, lamps = 'vec3(1.0)'): string => `
+  lights: (turned: string, share: string, lamps?: string): string => {
+    const day = turned === '0.0', night = turned === '1.0', lit = lamps ? `bakedNight * ${lamps}` : 'bakedNight';
+    const light = day ? 'bakedDay' : night ? lit : `mix(bakedDay, ${lit}, mix(bakedTurn, bakedTurn * (2.0 - bakedTurn), uDusk))`;
+    const shade = 'mix(vBakeDay.a, vBakeNight.a, uDusk)', sun = day ? shade : `mix(${shade}, 1.0, mix(bakedTurn, smoothstep(${BAKE.sunGone.map(glsl).join(', ')}, bakedTurn), uDusk))`;
+    return `
 vec3 bakedDay = vBakeDay.rgb * vBakeDay.rgb * ${BAKE.dayRange.toFixed(2)} * uDayTint, bakedNight = vBakeNight.rgb * vBakeNight.rgb * ${BAKE.nightRange.toFixed(2)};
 float bakedPeak = max(bakedNight.r, max(bakedNight.g, bakedNight.b));
 if (bakedPeak > ${glsl(BAKE.held.from)}) bakedNight *= mix(vec3(1.0), ${vec3(BAKE.held.tint)}, smoothstep(${BAKE.held.tinted.map(glsl).join(', ')}, bakedPeak)) * (${glsl(BAKE.held.from)} + ${glsl(BAKE.held.reach)} * (1.0 - exp((${glsl(BAKE.held.from)} - bakedPeak) / ${glsl(BAKE.held.soft)}))) / bakedPeak;
-vec3 bakedLight = mix(bakedDay, bakedNight * ${lamps}, mix(${turned}, ${turned} * (2.0 - ${turned}), uDusk));
+float bakedTurn = ${turned};
+vec3 bakedLight = ${light};
 float bakedShare = ${share};
-float bakedSun = mix(1.0, mix(mix(vBakeDay.a, vBakeNight.a, uDusk), 1.0, mix(${turned}, smoothstep(${BAKE.sunGone.map(glsl).join(', ')}, ${turned}), uDusk)), bakedShare);
+${night ? 'float bakedSun = 1.0;' : `float bakedSun = mix(1.0, ${sun}, bakedShare);
 reflectedLight.directDiffuse *= bakedSun;
-reflectedLight.directSpecular *= bakedSun;
+reflectedLight.directSpecular *= bakedSun;`}
 #if defined( RE_IndirectDiffuse )
   float bakedLean = 1.0 + 0.55 * (dot(normal, vec3(viewMatrix[1].x, viewMatrix[1].y, viewMatrix[1].z)) - dot(nonPerturbedNormal, vec3(viewMatrix[1].x, viewMatrix[1].y, viewMatrix[1].z)));
   irradiance = mix(irradiance, bakedLight * PI * bakedLean, bakedShare);
   iblIrradiance *= 1.0 - bakedShare;
 #endif
 #if defined( RE_IndirectSpecular )
-  radiance *= mix(1.0, clamp(dot(bakedLight, vec3(0.5, 0.9, 0.3)) * mix(1.0, 7.0, ${turned}), 0.12, 1.0), bakedShare);
-#endif`,
+  radiance *= mix(1.0, clamp(dot(bakedLight, vec3(0.5, 0.9, 0.3)) * mix(1.0, 7.0, bakedTurn), 0.12, 1.0), bakedShare);
+#endif`;
+  },
 } as const;
 
 const LAMP_VERTEX = 'attribute vec2 aStation;\nvarying vec2 vStation;\nvarying vec3 vMirageNormal;';
@@ -194,6 +201,7 @@ export function lampLit<T extends THREE.MeshStandardMaterial>(material: T, share
   material.customProgramCacheKey = () => `mirage-lit-${key}`;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
+    shareFinishLight(shader);
     Object.assign(shader.uniforms, shared);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vMirage;\n${LAMP_VERTEX}\n${BAKE.vertex}\n${wear.vertex?.declare ?? ''}`)
@@ -318,6 +326,7 @@ export function finish<T extends THREE.MeshStandardMaterial>(material: T, shared
   material.customProgramCacheKey = () => (family && family.size > 1 ? `mirage-${options.family}-${family.size}` : program);
   if (options.lean) material.onBeforeRender = (renderer, _scene, camera) => { eyeOf(camera, renderer.getCurrentViewport(viewport), shared.uEye.value); };
   material.onBeforeCompile = (shader) => {
+    shareFinishLight(shader);
     const kin = family ? [...family.values()] : [options], mixed = kin.length > 1, own: Record<string, THREE.IUniform> = family && mixed ? { [KIND]: { value: [...family.keys()].indexOf(program) } } : {};
     const has = (read: (one: FinishOptions) => unknown): boolean => kin.some((one) => Boolean(read(one)));
     const pick = (read: (one: FinishOptions) => Text | undefined): string => oneOf(kin.map((one) => read(one) ?? ''));
