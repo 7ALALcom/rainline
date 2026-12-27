@@ -8,6 +8,7 @@ import { ROAD } from '../road-material.ts';
 import { surfaceMaps, tiledTexture } from '../surfaces.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { SIDE_ASPHALT, SIDE_ASPHALT_PARS, townSky } from './fold-asphalt.ts';
+import { FOLD_LAWN_LAID, FOLD_LAWN_PARS } from './fold-lawn.ts';
 import { FOLD_VIEW, foldSideFrame } from './fold-layout.ts';
 import { FOLD_LIGHT_LIT, FOLD_LIGHT_PARS } from './fold-light.ts';
 import { FOLD_SLABS, FOLD_SLABS_LAID } from './fold-slabs.ts';
@@ -63,6 +64,7 @@ float branchLine = stripeMask(block, ${n(paint / 2)}, aa.y) * stripeMask(foldRep
 float walk = stripeMask(lane - ${n(stop)}, 1.2, aa.x) * stripeMask(foldRepeat(local.y, ${n(stripe)}), 0.3, aa.y) * side;
 float trim = stripeMask(lane - ${n(edge + kerb / 2)}, ${n(kerb / 2)}, aa.x) * (1.0 - side);
 ${FOLD_SLABS_LAID}
+${FOLD_LAWN_LAID}
 normal = normalize(mix(tbn * relief, normal, asphalt));
 roughnessFactor = mix(slabRough, roughnessFactor, asphalt);
 ${SIDE_ASPHALT}
@@ -215,7 +217,7 @@ export function buildFoldStreet(track: Track, shared: MirageUniforms, town: THRE
   const blocks = tiledTexture('mirage/city/blocks-colour.webp', true, 1, 1), relief = tiledTexture('mirage/city/blocks-normal.webp', false, 1, 1);
   const surface = finish(new THREE.MeshStandardMaterial({ ...maps, roughness: 1 }), shared, 'fold-street', {
     vertex: { declare: `${VARYING}\nattribute float aSkirt, aGallery;\nattribute vec2 aFoldGlow;`, body: 'vFoldMetres = uv;\nvFoldSkirt = aSkirt;\nvFoldGlow = aFoldGlow;\nvGallery = aGallery;' },
-    declare: `${FOLD_VIEW.declare}\n${VARYING}\nuniform sampler2D tFoldStone, tFoldRelief, tFoldRough, tWallStone, tWallRelief, tWallTown;\n${SIDE_ASPHALT_PARS}\n${MARKS}\n${FOLD_LIGHT_PARS}`,
+    declare: `${FOLD_VIEW.declare}\n${VARYING}\nuniform sampler2D tFoldStone, tFoldRelief, tFoldRough, tWallStone, tWallRelief, tWallTown;\n${SIDE_ASPHALT_PARS}\n${MARKS}\n${FOLD_LAWN_PARS}\n${FOLD_LIGHT_PARS}`,
     uniforms: {
       uFoldPresence, tWallTown: { value: town }, tFoldStone: { value: paving.map }, tFoldRelief: { value: paving.normalMap }, tFoldRough: { value: paving.roughnessMap },
       tWallStone: { value: blocks }, tWallRelief: { value: relief },

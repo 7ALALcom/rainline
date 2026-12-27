@@ -5,7 +5,7 @@ export const FOLD_SLABS = {
   size: [1.6, 1.6],
   joint: { half: 0.008, dark: 0.5 },
   tone: { spread: 0.1, fades: [0.3, 0.9] },
-  tint: { dry: [1.28, 1.25, 1.18], damp: [0.72, 0.71, 0.68] },
+  tint: { dry: [0.98, 1.04, 1.08], damp: [0.72, 0.71, 0.68] },
   rough: 0.7,
 } as const;
 

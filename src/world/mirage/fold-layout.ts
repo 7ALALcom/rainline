@@ -34,6 +34,11 @@ export function foldSideFrame(track: Track, station: number, across: number, pro
   return { ...frame, terrace, width };
 }
 
+export function foldStretch(track: Track, { station, across }: FoldSite, span: number, progress: number): number {
+  const at = foldLength(station), from = foldSideFrame(track, foldAt(at - span), across, progress).point, to = foldSideFrame(track, foldAt(at + span), across, progress).point;
+  return Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / (2 * span);
+}
+
 export function foldMatrix(track: Track, site: FoldSite, progress: number = FOLD.closed, result = new THREE.Matrix4()): THREE.Matrix4 {
   const { station, across, facing, plot } = site;
   const { point, forward, normal, right } = foldSideFrame(track, station, across, progress);

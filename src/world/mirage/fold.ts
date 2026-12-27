@@ -3,6 +3,7 @@ import { foldLift, foldPose } from '../../../sim/mirage/fold.ts';
 import { BLOCKS, foldLamps, foldLots } from '../../../sim/mirage/fold-blocks.ts';
 import { mirageAssets } from './assets.ts';
 import { finish } from './finish.ts';
+import { buildFoldGardens } from './fold-gardens.ts';
 import { buildFoldHouses } from './fold-houses.ts';
 import { FOLD_VIEW, foldMatrix, foldPresence } from './fold-layout.ts';
 import { buildFoldStreet } from './fold-street.ts';
@@ -28,10 +29,10 @@ export function streetlight() {
 }
 
 export const buildFold: LandmarkMaker = ({ track, shared }) => {
-  const { town } = mirageAssets();
+  const { town, flora } = mirageAssets();
   const uFoldPresence = { value: 0 }, group = new THREE.Group(), street = buildFoldStreet(track, shared, town.far.map, uFoldPresence);
   const lots = foldLots(), sites = lots.map((site) => foldMatrix(track, site));
-  const houses = buildFoldHouses(town, shared, sites, uFoldPresence);
+  const houses = buildFoldHouses(town, shared, sites, uFoldPresence), gardens = buildFoldGardens(track, { flora, town }, shared, sites, uFoldPresence);
   const traffic = buildFoldTraffic(track, shared);
   const lights = foldLamps(), matrix = new THREE.Matrix4(), part = new THREE.Matrix4(), { frame, glass } = streetlight();
   const lit = { ...FOLD_VIEW, uniforms: { uFoldPresence }, slim: true };
@@ -49,10 +50,10 @@ export const buildFold: LandmarkMaker = ({ track, shared }) => {
   lenses.name = 'fold-bulbs';
   group.name = 'folded-waterfront';
   group.visible = false;
-  group.add(street.mesh, houses.group, poles, lenses, traffic.group);
+  group.add(street.mesh, houses.group, gardens.group, poles, lenses, traffic.group);
   let last = Number.NaN, seconds = 0;
   return {
-    group, overlays: [houses.group, lenses, traffic.group],
+    group, overlays: [houses.group, gardens.group, lenses, traffic.group],
     update({ dt, station, night }) {
       seconds += dt;
       uFoldPresence.value = foldPresence(station);
@@ -66,6 +67,7 @@ export const buildFold: LandmarkMaker = ({ track, shared }) => {
         last = pose;
         street.update(station);
         lots.forEach((site, i) => foldMatrix(track, site, station, sites[i]));
+        gardens.place(station);
         lights.forEach((site, i) => {
           foldMatrix(track, site, station, matrix);
           frame.forEach((piece, j) => poles.setMatrixAt(i * frame.length + j, part.multiplyMatrices(matrix, piece)));
@@ -74,6 +76,7 @@ export const buildFold: LandmarkMaker = ({ track, shared }) => {
         poles.instanceMatrix.needsUpdate = lenses.instanceMatrix.needsUpdate = true;
       }
       houses.update();
+      gardens.update(station);
     },
   };
 };

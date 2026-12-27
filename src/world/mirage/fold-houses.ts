@@ -4,7 +4,7 @@ import { fadedDepth, fadeHolds } from './crossfade.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { FOLD_LOT, FOLD_VIEW } from './fold-layout.ts';
 import { FOLD_LIGHT_LIT, FOLD_LIGHT_PARS } from './fold-light.ts';
-import { glslNumber, glslVector } from './glsl.ts';
+import { glslNumber, glslVectors } from './glsl.ts';
 import { HERD, shellOf } from './herd.ts';
 import { baySheet } from './town-bays.ts';
 import { TOWN_PAINT, washAt } from './town-paint.ts';
@@ -14,7 +14,8 @@ import { TOWN, type TownAssets } from './town.ts';
 const HOUSES = {
   seed: 4621,
   churches: [0.74, 0.91],
-  spill: { reach: 0.56, gain: 0.32, tiles: [1.55, 1.13, 1.01] },
+  spill: { reach: 0.56, gain: 0.32 },
+  tiles: { lots: 61.7, looks: [[2.5, 0.9, 0.42], [1.3, 0.72, 0.46], [2.1, 1.44, 0.94], [0.72, 0.75, 0.8]] },
   plans: [
     { name: 'house-00', scale: [1.14, 0.97, 0.96] },
     { name: 'house-06', scale: [1.06, 1, 1] },
@@ -49,11 +50,11 @@ export function foldHouse(site: number, count: number): FoldHouse {
   return { name, piece, scale, colour: wash.colour, shutter: Math.floor(random() * colours.length) / steps, seed: random() };
 }
 
-const { reach, gain, tiles } = HOUSES.spill;
+const { spill: { reach, gain }, tiles } = HOUSES;
 const SPILL = `
   float foldSill = (1.0 - smoothstep(0.0, ${glslNumber(reach)} + townFine, townRing)) * townOpening * (1.0 - townTone.b);
   totalEmissiveRadiance += townGlow * diffuseColor.rgb * foldSill * townLate * ${glslNumber(gain)};
-  diffuseColor.rgb *= mix(vec3(1.0), ${glslVector(tiles)}, townTiled * townLate);`;
+  diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * FOLD_TILES[int(fract(townSeed * ${glslNumber(tiles.lots)}) * ${glslNumber(tiles.looks.length)})], townTiled * townLate);`;
 
 export function foldFoundation(source: THREE.BufferGeometry): THREE.BufferGeometry {
   const geometry = shellOf(source), position = source.getAttribute('position').clone();
@@ -73,7 +74,7 @@ function houseSkin(assets: TownAssets, level: Level, shared: MirageUniforms, bay
       tTownBays: { value: bays }, uTownLevel: { value: new THREE.Vector3(...townLevel(near)) },
     },
     vertex: TOWN_VERTEX,
-    declare: `${FOLD_VIEW.declare}\nuniform float uDusk;\n${TOWN_PARS}\n${FOLD_LIGHT_PARS}`,
+    declare: `${FOLD_VIEW.declare}\n${glslVectors('FOLD_TILES', HOUSES.tiles.looks)}\nuniform float uDusk;\n${TOWN_PARS}\n${FOLD_LIGHT_PARS}`,
     cutout: FOLD_VIEW.cutout,
     normal: TOWN_NORMAL,
     fragment: townFragment('', SPILL),
