@@ -23,7 +23,7 @@ export const HUMP_DECK = {
   wall: { lateral: 12.55, thick: 0.36, tall: 0.8, foot: 0.2, coping: [0.44, 0.14], tone: [1.42, 1.37, 1.24] },
   rail: { lateral: 12.55, posts: [0.25, 0.75], post: [0.07, 0.09], high: 1.24, beam: [0.1, 0.1] },
   hidden: 1.5,
-  seal: { half: 12.34, wide: 0.05, lift: 0.004, thick: 0.02, tone: [0.13, 0.12, 0.11] },
+  seal: { half: 12.34, wide: 0.13, lift: 0.004, thick: 0.02, tone: [0.25, 0.235, 0.215] },
   guides: { laterals: [-9.4, -4.2, 4.2, 9.4], wide: 0.42, thick: 0.16, tone: [0.55, 0.52, 0.48] },
   shoulder: 1,
 } as const;
