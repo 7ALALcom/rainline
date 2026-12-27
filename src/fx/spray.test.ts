@@ -49,6 +49,12 @@ test('the puffs are drawn out by the camera that races past them, and no puff be
   assert.ok(MIST_VERTEX.includes('drop.now - uEyeSpeed'));
 });
 
+test('a drop that crosses the picture is a thin streak and never a round dot, however large it is', () => {
+  const { radius, most, shutter } = SPRAY.drops, view = { away: 5, zoom: 1.8, crossing: 12 }, scale = (view.zoom * 0.5) / view.away;
+  for (const metres of radius) assert.ok(view.crossing * shutter * scale > 5 * 2 * Math.min(metres * scale, most));
+  assert.ok(SPRAY.light.spark[0] * 3 < SPRAY.light.spark[1]);
+});
+
 test('the spray stays cheap: most of it is drops, the large puffs of mist are few', () => {
   const { drops, mist } = SPRAY;
   for (const [flying, hanging] of [[drops.count, mist.count], [drops.burst, mist.burst]] as const) {

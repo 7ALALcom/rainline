@@ -10,7 +10,7 @@ import { FLOAT_GLSL } from './twin-hulls.ts';
 export const SPRAY = {
   seed: 40917,
   sources: [0.42, 0.55, 0.71, 0.84, 1],
-  drops: { count: [12000, 3400], burst: [6400, 1900], cluster: 12, string: 0.13, loose: 0.06, phase: 0.03, radius: [0.0022, 0.0125], most: 0.0023, few: 3.8, shutter: 0.0018, least: 0.62, alpha: 0.86, thinner: 0.8, clears: 0.12, edge: 2.1, jitter: [0.5, 0.5, 0.16], drag: [0.45, 1.5], rim: 0.6, order: 2.15 },
+  drops: { count: [12000, 3400], burst: [6400, 1900], cluster: 12, string: 0.13, loose: 0.06, phase: 0.03, radius: [0.0014, 0.006], most: 0.0011, few: 4, shutter: 0.0062, least: 0.55, alpha: 0.9, thinner: 0.8, clears: 0.12, edge: 2.1, jitter: [0.5, 0.5, 0.16], drag: [0.45, 1.5], rim: 0.6, order: 2.15 },
   mist: { count: [260, 75], burst: [150, 50], wide: [0.36, 0.95], grows: [1.8, 3.6], burstWide: [0.5, 1.2], burstGrows: [1.4, 3.2], high: [0.8, 1.75], beside: { high: 0.82, opacity: 0.74, wide: 1 }, astern: { high: 1, opacity: 0.72, wide: 1.4 }, long: [0.1, 0.3], shutter: 0.02, stretch: 1.6, patch: [0.4, 0.2], opacity: 0.39, burstOpacity: 0.34, drag: [4.4, 7.6], rim: 0.9, order: 2.02, tail: 1.4, second: [0.52, 0.46], wisps: [0.35, 1.25], round: 1.6, corner: 0.72, lit: { shade: [0.66, 0.74, 0.82], sun: [1.12, 1.1, 1.06], round: 0.8, wrap: 0.6 }, sources: [0.3, 0.42, 0.5, 0.66, 1], wash: { wide: 1.9, long: 0.3, opacity: 0.17, body: [0.72, 0.62, 0.42] }, white: 0.7 },
   life: { run: [0.24, 0.7], burst: [0.75, 1.5], mist: [0.34, 0.95], burstMist: [0.9, 2.3] },
   open: 0.03,
@@ -19,7 +19,7 @@ export const SPRAY = {
   close: 0.5,
   near: { drops: [0.7, 2.2], mist: [1, 3.6] },
   sea: { mist: 0.3, under: 0.03 },
-  light: { spark: [0.55, 1.5], drop: 0.78, mist: 0.74 },
+  light: { spark: [0.3, 1.25], drop: 0.7, mist: 0.74 },
 } as const;
 
 const { drops, mist, life, light, near, sea } = SPRAY, pair = (values: readonly number[]): string => values.map(number).join(', ');
