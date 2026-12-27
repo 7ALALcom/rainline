@@ -422,12 +422,10 @@ async function boot(): Promise<void> {
     const wallLanding = car.wallContact && car.impactNx === 0 && car.impactNz === 0;
     const nx = wallLanding ? car.wallNx : car.impactNx;
     const nz = wallLanding ? car.wallNz : car.impactNz;
-    const { x, z } = bodyContact(car, nx, nz), roamGround = groundHeight(), high = roamGround + FX.impactContactHeight;
+    const { x, z } = bodyContact(car, nx, nz), ground = groundHeight(), high = ground + FX.impactContactHeight, bent = fold.road;
     burst(glow, x, high, z, Math.round(clamp(impact * 2, 6, 40)), 4 + impact * 0.4, SCRAPE.colour, car);
     if (impact <= CAR.damageFreeImpact || impact < FX.debrisFromImpact) return;
-    const away = fold.travel(-nx, -nz);
-    fold.spark(point.set(x, high, z));
-    debris.spawn(point.x, point.y, point.z, away.vx, away.vz, impact * FX.debrisSpeedShare, Math.round(impact * FX.debrisPerImpactSpeed), active.carVisual.debrisColours, active.roam ? () => roamGround : debrisFloor(drive.circuit, car.trackIndex));
+    debris.spawn(x, high, z, -nx, -nz, impact * FX.debrisSpeedShare, Math.round(impact * FX.debrisPerImpactSpeed), active.carVisual.debrisColours, active.roam || bent ? () => ground : debrisFloor(drive.circuit, car.trackIndex), car, bent);
   }
   function simulate(input: CarInput): void {
     previous = { x: car.x, z: car.z, yaw: car.yaw };

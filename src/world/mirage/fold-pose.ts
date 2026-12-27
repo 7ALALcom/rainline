@@ -108,16 +108,10 @@ export function createFoldRig() {
       root.updateMatrixWorld(true);
     },
     cabin(root: THREE.Object3D): THREE.Object3D { return active ? seat : root; },
-    spark(point: THREE.Vector3): THREE.Vector3 { return active ? point.applyMatrix4(matrix) : point; },
     seated<Body extends PlacedBody>(body: Body): Body {
       return active ? { ...body, localToWorld: (x: number, y: number, z: number, out: THREE.Vector3) => out.set(x, y, z).applyMatrix4(seat.matrixWorld) } : body;
     },
     onto: (pool: Thrower): Thrower => ({ spawn: (puff) => { pool.spawn(active ? bentPuff(puff, matrix) : puff); } }),
-    travel(vx: number, vz: number): Pick<ParticleSpawn, 'vx' | 'vz'> {
-      if (!active) return { vx, vz };
-      const { x, z } = way.set(vx, 0, vz).applyQuaternion(turn);
-      return { vx: x, vz: z };
-    },
     align,
   };
 }

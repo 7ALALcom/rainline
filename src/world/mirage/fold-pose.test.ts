@@ -130,9 +130,7 @@ test('what the player throws starts at the drawn wheels and flies the way the dr
     assert.ok(puff && wheel.distanceTo(new THREE.Vector3(puff.x, puff.y, puff.z)) < 1e-6, at);
     const flies = new THREE.Vector3(puff.vx, puff.vy, puff.vz);
     assert.ok(Math.abs(flies.length() - PACE) < 1e-6 && flies.normalize().dot(goes) > 0.995, `${at} ${flies.dot(goes)}`);
-    const drawn = rig.travel(vx, vz);
-    assert.ok(Math.hypot(drawn.vx - puff.vx, drawn.vz - puff.vz) < 1e-6, at);
-    if (vx * drawn.vx + vz * drawn.vz < PACE * PACE / 2) sideways += 1;
+    if (vx * puff.vx + vz * puff.vz < PACE * PACE / 2) sideways += 1;
   }
   assert.ok(sideways > 6, `${sideways}`);
 });
@@ -201,5 +199,4 @@ test('off the fold nothing is moved or turned', () => {
   rig.place(root);
   rig.onto({ spawn: (one) => { thrown.push(one); } }).spawn(puff);
   assert.ok(rig.road === undefined && rig.soaks === 1 && rig.seated(body) === body && thrown[0] === puff);
-  assert.deepEqual(rig.travel(4, 5), { vx: 4, vz: 5 });
 });
