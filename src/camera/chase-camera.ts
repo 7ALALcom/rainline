@@ -364,12 +364,12 @@ export class ChaseCamera {
     this.lastAltitude = altitude;
     this.grade = following ? damp(this.grade, air.seconds > 0 ? 0 : clamp(grade, -CHASE.maxGrade, CHASE.maxGrade), air.seconds > 0 ? MOMENTS.airGradeRate : CHASE.gradeRate, dt) : 0;
     const hood = this.view === 'hood', slope = hood ? this.grade * CHASE.gradeShare * (1 - craft.lead) : lerp(this.grade, craft.slope, craft.lead) * CHASE.gradeShare;
-    const uphill = (at: THREE.Vector3): number => ((at.x - x) * Math.sin(yaw) + (at.z - z) * Math.cos(yaw)) * slope;
+    const heading = following && !hood && this.ride?.sunk ? this.yaw : yaw, uphill = (at: THREE.Vector3): number => ((at.x - x) * Math.sin(heading) + (at.z - z) * Math.cos(heading)) * slope;
     const bob = Math.sin(t * 47 + 1.3) * shake, drift = this.rolls * calm, moved = (moments.dip + moments.rattle + moments.lift) * felt + craft.lift * drift, aside = moments.sway * felt + craft.sway * drift;
     const give = (metres: number): number => (hood ? CHASE.hoodGive * Math.tanh(metres / CHASE.hoodGive) : metres), jump = give(hood ? moved + bob : moved);
     this.outside.set(this.shown.position.x + Math.cos(yaw) * aside, this.shown.position.y + this.floatY + uphill(this.shown.position) + jump, this.shown.position.z - Math.sin(yaw) * aside);
     if (finish.active && this.floor) this.outside.y += finish.liftOver(this.outside.y, this.floor(this.outside.x, this.outside.z), dt);
-    else if (craft.lead > 0 && !hood && this.floor) this.outside.y = lerp(this.outside.y, aboveFloor(this.outside.y, this.floor(this.outside.x, this.outside.z)), craft.lead);
+    else if (!hood && this.floor && (craft.lead > 0 || this.ride?.sunk)) this.outside.y = lerp(this.outside.y, aboveFloor(this.outside.y, this.floor(this.outside.x, this.outside.z)), this.ride?.sunk ? 1 : craft.lead);
     this.outsideTarget.set(this.shown.target.x, this.shown.target.y + this.floatLookY + uphill(this.shown.target) + jump * CHASE.momentLookShare, this.shown.target.z);
     if (this.opening.active && !this.opening.boards) this.inside.leave();
     else if (this.cabin || !this.seated) this.inside.step(this.cabin !== null && this.mode === 'chase' && this.view === 'cockpit', dt);
@@ -445,7 +445,7 @@ export class ChaseCamera {
     const velocityYaw = car.speed > CHASE.velocityYawMinSpeed && !reversing ? Math.atan2(car.vx, car.vz) : yaw;
     const speedBlend = smoothstep(CHASE.velocityBlendMinSpeed, CHASE.velocityBlendFullSpeed, car.speed);
     const crawlBlend = smoothstep(0, CHASE.crawlMaxSpeed, car.speed);
-    const target = yaw + wrapAngle(velocityYaw - yaw) * speedBlend * CHASE.velocityBlend;
+    const target = this.ride?.sunk ? this.yaw : yaw + wrapAngle(velocityYaw - yaw) * speedBlend * CHASE.velocityBlend;
     const followRate = reversing ? CHASE.crawlYawRate : lerp(CHASE.crawlYawRate, lerp(CHASE.lowSpeedYawRate, CHASE.yawRate, speedBlend), crawlBlend);
     this.yaw = dampAngle(this.yaw + this.guideTurn * dt, target, followRate, dt);
     const extraDist = this.view === 'far' ? CHASE.farExtraDistance : 0;

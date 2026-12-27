@@ -222,7 +222,7 @@ async function boot(): Promise<void> {
   let race = createRace();
   let previous = { x: car.x, z: car.z, yaw: car.yaw };
   const ridePose = createRidePose();
-  const jumpMeter = createJumpMeter(), landing = createLanding(sparks), plunge = createPlunge({ smoke, random: Math.random, splash: (volume) => audio.play('splash', volume), veil: hud.setVeil, back: () => { backOnTrack(); active.carVisual.damage.repair(); debris.clear(); if (!finish.over) hud.toast(tooSlowText(UNITS.current), 'bad'); } });
+  const jumpMeter = createJumpMeter(), landing = createLanding(sparks), plunge = createPlunge({ smoke, splash: (volume) => audio.play('splash', volume), veil: hud.setVeil, back: () => { backOnTrack(); active.carVisual.damage.repair(); debris.clear(); if (!finish.over) hud.toast(tooSlowText(UNITS.current), 'bad'); } });
   const groundHeight = (): number => active.roam?.air.y ?? (active.track.relief ? ridePose.height : 0);
   const lampDaylight = (): number => active.openWorld?.daylight() ?? active.sky.lampDay ?? 0;
   let accumulator = 0;
@@ -262,7 +262,7 @@ async function boot(): Promise<void> {
   function mend(): void {
     repairCar(car);
     drive.reset(car);
-    plunge.step({ sunk: 0, rescued: false }, car);
+    plunge.step({ sunk: 0, rescued: false }, false);
     active.carVisual.damage.repair();
     active.carVisual.resetRide?.();
     debris.clear();
@@ -433,7 +433,7 @@ async function boot(): Promise<void> {
     ridePose.settle(drive.ride);
     drive.step(car, input, active.track, STEP, ROAD.dryVenues.includes(active.venue.info.id) ? ROAD.circuitWetness : rainStrength, road.fixtures ?? active.venue.fixtures);
     road.step(car, STEP);
-    plunge.step(drive.ride, car);
+    plunge.step(drive.ride, camera.currentView === 'cockpit' || camera.currentView === 'hood');
     const jumped = jumpMeter(drive.ride.flight !== null, drive.ride.rescued, car.distance);
     const flown = landing(car, groundHeight(), jumped, STEP), filled = fillsBoost(jumped);
     if (filled) car.boost = 1;

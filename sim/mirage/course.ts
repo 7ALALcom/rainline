@@ -78,7 +78,7 @@ export const COURSE_RELIEF: Relief = {
     { from: STATION.rampTo - 3, to: STATION.spanFrom, landing: STATION.rampTo + JUMP.metres, height: SPAN.height, climb: JUMP.climb, gravityScale: JUMP.gravityScale, step: JUMP.step, bounce: JUMP.bounce },
   ],
   rescues: [
-    { from: STATION.rampTo, to: STATION.shoreFrom, station: STATION.rampFrom - 150, speed: 46, below: -6.4, seconds: 0.55, sinking: 1.6 },
+    { from: STATION.rampTo, to: STATION.shoreFrom, station: STATION.rampFrom - 150, speed: 46, below: -6.4, seconds: 1, sinking: 1.6 },
   ],
   hardLanding: 14,
   height: courseHeight,

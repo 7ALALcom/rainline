@@ -20,7 +20,7 @@ export const SHEET = {
   side: 0.16,
   leaves: 0.012,
   faces: [0.03, 0.2],
-  lands: { high: [0.04, 0.3], from: [0.1, 0.4] },
+  lands: { high: [0.04, 0.3], crown: [0.02, 0.6], from: [0.1, 0.4] },
   tears: { high: [0.8, 2.1], more: 0.95 },
   haze: { run: 0.05, crown: 0.2, from: 0.14 },
   near: [0.55, 2.1],
@@ -114,6 +114,7 @@ void main(){
 #ifdef BURST
   vec2 cloth = vSheet.xy * ${vector(crownWear.scale)}, softs = ${vector(crownWear.soft)};
   shown *= smoothstep(${pair(crownWear.faces)}, faces);
+  shown *= smoothstep(${pair(SHEET.lands.crown)}, vPlace.y - SEA);
   float deepness = max(-vSeen.z, 0.5);
   vec2 right = dFdx(cloth), down = dFdy(cloth), passes = (vDrift.xy + vSeen.xy * vDrift.z / deepness) * vSeen.w / deepness, smear = right * passes.x + down * passes.y;
   smear *= min(1.0, ${number(crownSmear.most)} / max(length(smear), 0.0001));

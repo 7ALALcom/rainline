@@ -110,9 +110,11 @@ varying vec3 vWear;
 varying vec3 vSun;
 varying vec3 vFrom;
 varying vec3 vRay;
+varying float vDrawn;
 void main(){
   vAt = position.xy;
   vPart = vec2(0.0);
+  vDrawn = uDrawnIn[uBody];
   vWear = vSun = vFrom = vRay = vec3(0.0);
   vTone = vec4(0.0);
   Drop drop = launched(vec2(${pair(life.mist)}), vec2(${pair(life.burstMist)}), ${number(mist.rim)}, vec2(${pair(mist.drag)}), aLuck.z);
@@ -161,12 +163,13 @@ varying vec3 vWear;
 varying vec3 vSun;
 varying vec3 vFrom;
 varying vec3 vRay;
+varying float vDrawn;
 ${FLOAT_GLSL}
 void main(){
   vec3 one = texture2D(tSpray, vPart).rgb, two = texture2D(tSpray, vPart * ${vector(mist.second)} + 0.29).rgb;
   float inside = max(1.0 - dot(vAt, vAt), 0.0), wash = smoothstep(0.0, 1.0, two.b * ${number(mist.wash.body[0])} + inside * ${number(mist.wash.body[1])} - ${number(mist.wash.body[2])}) * smoothstep(0.0, 1.0, inside);
   float veil = pow(max(inside, 0.0), ${number(mist.round)}) * mix(${pair(mist.wisps)}, clamp(one.g * 0.45 + two.b * 0.75 - vWear.x * 0.2, 0.0, 1.0));
-  float alpha = vTone.a * mix(veil, wash, vWear.z) * clamp(vWear.y + 0.25, 0.0, 1.0) * besideFloat(vFrom, vRay);
+  float alpha = vTone.a * mix(veil, wash, vWear.z) * clamp(vWear.y + 0.25, 0.0, 1.0) * besideFloat(vFrom, vRay, vDrawn);
   if (alpha < 0.003) discard;
   vec3 bulge = vec3((vAt + (vec2(one.b, two.b) - 0.5) * 0.7) * ${number(mist.lit.round)}, sqrt(inside));
   float lit = smoothstep(-${number(mist.lit.wrap)}, 1.0, dot(bulge, vSun));

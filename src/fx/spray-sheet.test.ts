@@ -27,6 +27,8 @@ test('a sheet is torn to pieces above the sills of the car, lands softly on the 
   const { tears, lands, faces, leaves, tube } = SHEET;
   assert.ok(tears.high[0] < 1 && tears.high[1] < 2.4 && tears.more > 0.8);
   assert.ok(lands.high[0] > 0 && lands.high[1] < 0.5 && lands.from[1] < 0.5 && leaves < lands.from[0]);
+  assert.ok(lands.crown[0] > 0 && lands.crown[1] > lands.high[1] && lands.crown[1] < 1);
+  assert.ok(SHEET_SHADERS.fragment.includes(`shown *= smoothstep(${lands.crown.join(', ')}, vPlace.y - SEA);`), 'the newest water stands at the foot of the crown, so the foot fades by its height and not by its age');
   assert.ok(faces[0] > 0 && faces[1] < 0.3 && tube.faces[1] > faces[1]);
 });
 

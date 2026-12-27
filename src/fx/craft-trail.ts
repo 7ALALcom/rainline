@@ -3,6 +3,7 @@ import { clamp, damp, smoothstep, wrapAngle } from '../../sim/math.ts';
 import { FLY, type Craft } from '../../sim/mirage/craft.ts';
 import { SEA_LEVEL } from '../../sim/mirage/sky-way.ts';
 import { glslNumber as number } from '../world/mirage/glsl.ts';
+import { drawnIn } from './twin-hulls.ts';
 
 export const TRAIL = {
   bodies: 4,
@@ -22,7 +23,7 @@ export const TRAIL = {
   runsDry: 62,
   boatFlame: 0.62,
   lights: [0.62, 0.92],
-  burst: { from: 4.2, rise: 1.6, full: 10, lasts: 5 },
+  burst: { from: 4.2, rise: 1.6, full: 10, lasts: 5, falls: 12 },
   least: 0.002,
   never: -1000,
   tiny: 0.0001,
@@ -37,6 +38,7 @@ export interface CraftBody {
   readonly roll: number;
   readonly speed: number;
   readonly airborne: boolean;
+  readonly sinks?: boolean;
   readonly craft: Craft;
 }
 
@@ -70,6 +72,7 @@ export interface CraftTrail {
   readonly heads: readonly THREE.Vector4[];
   readonly bursts: readonly THREE.Vector4[];
   readonly burstForces: readonly THREE.Vector4[];
+  readonly drawnIn: Float32Array;
   readonly states: readonly Readonly<TrailState>[];
   record(body: number, now: CraftBody | null | undefined, clock: number, dt: number): void;
   clear(body: number): void;
@@ -98,7 +101,7 @@ export function createCraftTrail(): CraftTrail {
   texture.magFilter = texture.minFilter = THREE.NearestFilter;
   texture.generateMipmaps = false;
   texture.needsUpdate = true;
-  const blank = (): THREE.Vector4[] => Array.from({ length: bodies }, () => new THREE.Vector4()), states = Array.from({ length: bodies }, blankState), heads = blank(), bursts = blank(), burstForces = blank();
+  const blank = (): THREE.Vector4[] => Array.from({ length: bodies }, () => new THREE.Vector4()), states = Array.from({ length: bodies }, blankState), heads = blank(), bursts = blank(), burstForces = blank(), drawn = new Float32Array(bodies);
   for (const burst of bursts) burst.w = -TRAIL.burst.lasts;
 
   const put = (body: number, row: number, column: number, a: number, b: number, c: number, d: number): void => {
@@ -115,6 +118,7 @@ export function createCraftTrail(): CraftTrail {
     Object.assign(state, blankState());
     burst.w = -TRAIL.burst.lasts;
     head.set(0, 0, 0, 0);
+    drawn[body] = 0;
   }
 
   function step(state: TrailState, now: CraftBody, dt: number): void {
@@ -136,7 +140,7 @@ export function createCraftTrail(): CraftTrail {
   }
 
   function begin(state: TrailState, now: CraftBody, clock: number): void {
-    Object.assign(state, blankState(), { count: 1, yaw: now.yaw, climb: now.craft.climb, keptBorn: clock, born: clock, wet: now.craft.kind === 'boat' ? 1 : 0, splash: now.craft.splash });
+    Object.assign(state, blankState(), { count: 1, yaw: now.yaw, climb: now.craft.climb, keptBorn: clock, born: clock, wet: now.craft.kind === 'boat' ? 1 : 0, splash: now.sinks ? 0 : now.craft.splash });
   }
 
   function record(body: number, now: CraftBody | null | undefined, clock: number, dt: number): void {
@@ -144,7 +148,7 @@ export function createCraftTrail(): CraftTrail {
     if (!state || !head || !burst || !force) return;
     const gone = now && state.count > 0 && state.quiet === 0 ? Math.hypot(now.x - state.x, now.z - state.z) : 0;
     if (now && gone > TRAIL.jump.metres + now.speed * dt * TRAIL.jump.share) clear(body);
-    const flying = now && (now.craft.kind !== 'car' || now.craft.lead > TRAIL.tiny || (state.count > 0 && state.wet > 0));
+    const flying = now && (now.sinks || now.craft.kind !== 'car' || now.craft.lead > TRAIL.tiny || (state.count > 0 && state.wet > 0));
     if (!flying) {
       state.quiet += dt;
       if (state.count > 0 && state.quiet > TRAIL.outlives) clear(body);
@@ -153,10 +157,10 @@ export function createCraftTrail(): CraftTrail {
     if (state.quiet > 0) clear(body);
     if (state.count === 0) begin(state, now, clock);
     else step(state, now, dt);
-    const { craft } = now, rose = craft.splash - state.splash;
-    if (craft.splash > TRAIL.burst.from && rose > TRAIL.burst.rise) {
+    const { craft } = now, splash = now.sinks ? TRAIL.burst.falls : craft.splash, rose = splash - state.splash;
+    if (splash > TRAIL.burst.from && rose > TRAIL.burst.rise) {
       burst.set(now.x, now.z, state.yaw, clock);
-      force.set(clamp(craft.splash / TRAIL.burst.full, 0, 1.4), now.speed, 0, 0);
+      force.set(clamp(splash / TRAIL.burst.full, 0, 1.4), now.speed, 0, 0);
     }
     const wake = wakeOf(now), low = lowOf(now), { vapour } = state, track = craft.kind === 'car' && !now.airborne ? state.wet : 0;
     state.x = now.x;
@@ -164,7 +168,7 @@ export function createCraftTrail(): CraftTrail {
     state.z = now.z;
     state.born = clock;
     state.climb = craft.climb;
-    state.splash = craft.splash;
+    state.splash = splash;
     state.quiet = 0;
     state.flame = flameOf(craft);
     if (wake > TRAIL.least) state.wakeAt = clock;
@@ -173,19 +177,21 @@ export function createCraftTrail(): CraftTrail {
     if (track > TRAIL.least) state.trackAt = clock;
     put(body, 0, state.head, now.x, now.y, now.z, state.yaw);
     put(body, 1, state.head, state.metres, clock, now.speed, now.pitch);
-    put(body, 2, state.head, now.roll, wake, craft.splash, state.flame);
+    put(body, 2, state.head, now.roll, wake, splash, state.flame);
     put(body, 3, state.head, low, vapour, track, state.turn);
     head.set(state.head, state.count, state.metres, 1);
+    drawn[body] = drawnIn(craft.parts.hull);
     texture.needsUpdate = true;
   }
 
-  return { texture, heads, bursts, burstForces, states, record, clear };
+  return { texture, heads, bursts, burstForces, drawnIn: drawn, states, record, clear };
 }
 
 export const TRAIL_GLSL = `uniform highp sampler2D tTrail;
 uniform vec4 uTrail[${TRAIL.bodies}];
 uniform vec4 uBurst[${TRAIL.bodies}];
 uniform vec4 uBurstForce[${TRAIL.bodies}];
+uniform float uDrawnIn[${TRAIL.bodies}];
 uniform int uBody;
 uniform float uClock;
 vec4 trailAt(int row, int back){

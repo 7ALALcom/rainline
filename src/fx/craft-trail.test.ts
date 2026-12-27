@@ -42,6 +42,18 @@ test('a hard hit on the water marks one burst, small slaps do not', () => {
   assert.ok(Math.abs(burst.w - 1 - 2 * DT) < 1e-9);
 });
 
+test('a car that falls into the sea throws up one crown where it goes under, and leaves nothing behind once it is back on the road', () => {
+  const trail = createCraftTrail(), burst = trail.bursts[0], force = trail.burstForces[0], dry = { kind: 'car', afloat: 0 } as const;
+  assert.ok(burst && force);
+  trail.record(0, body(0, dry, 2), 1, DT);
+  assert.ok(burst.w < 0 && trail.states[0]?.count === 0);
+  for (let i = 0; i < 30; i++) trail.record(0, { ...body(10 + i / 10, dry, SEA_LEVEL - i / 30), sinks: true }, 2 + i * DT, DT);
+  assert.ok(burst.w === 2 && burst.y === 10 && force.x > 1, `${burst.w} ${burst.y} ${force.x}`);
+  assert.ok((trail.states[0]?.count ?? 0) > 2, 'the crown reads the way the car took while it rises');
+  trail.record(0, body(-200, dry, 2), 2.5, DT);
+  assert.ok(burst.w < 0 && trail.states[0]?.count === 0);
+});
+
 test('a car that was in the water drips for some metres and then leaves no trail', () => {
   const trail = createCraftTrail();
   trail.record(0, body(0), 0, DT);

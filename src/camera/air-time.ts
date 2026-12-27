@@ -15,6 +15,7 @@ export const AIR_TIME = {
 
 export interface Flight {
   readonly grounded: boolean;
+  readonly sunk?: number;
 }
 
 export interface AirTime {

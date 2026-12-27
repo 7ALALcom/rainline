@@ -84,7 +84,7 @@ class Held extends Fixtures {
 }
 
 test('two short dips under the open deck do not add up to one long one', async () => {
-  const car = createCar(track), drive = await createCircuitDrive(track), hold = new Held([]);
+  const car = createCar(track), drive = await createCircuitDrive(track), hold = new Held([]), whole = relief?.rescues[0]?.seconds ?? 0;
   const dip = (y: number, seconds: number): void => {
     hold.lift = { y, climb: 0 };
     for (let i = 0; i < seconds / DT; i++) drive.step(car, IDLE_INPUT, track, DT, 0, hold);
@@ -92,13 +92,13 @@ test('two short dips under the open deck do not add up to one long one', async (
   try {
     moveAlongTrack(car, track, STATION.rampTo + 20);
     drive.reset(car);
-    dip(-7, 0.4);
-    assert.ok(drive.ride.sunk > 0.3 && !drive.ride.grounded, `${drive.ride.sunk}`);
+    dip(-7, whole * 0.7);
+    assert.ok(drive.ride.sunk > whole * 0.6 && !drive.ride.grounded, `${drive.ride.sunk}`);
     dip(-3, 0.1);
     assert.equal(drive.ride.sunk, 0);
-    dip(-7, 0.4);
-    assert.ok(drive.ride.sunk > 0.3 && car.progress > STATION.rampTo, `${drive.ride.sunk} at ${car.progress}`);
-    dip(-7, 0.3);
+    dip(-7, whole * 0.7);
+    assert.ok(drive.ride.sunk > whole * 0.6 && car.progress > STATION.rampTo, `${drive.ride.sunk} at ${car.progress}`);
+    dip(-7, whole * 0.4);
     assert.ok(car.progress < STATION.rampTo, `${car.progress}`);
   } finally {
     drive.dispose();

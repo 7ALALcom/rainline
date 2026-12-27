@@ -1,6 +1,9 @@
 import type * as THREE from 'three';
 import { createCraft, type Craft } from '../../sim/mirage/craft.ts';
+import { SEA_LEVEL } from '../../sim/mirage/sky-way.ts';
 import { TRAIL, type CraftBody } from './craft-trail.ts';
+
+export const CRAFT_CREW = { sinks: SEA_LEVEL + 0.5 } as const;
 
 export interface Sailor {
   readonly body: { readonly x: number; readonly z: number; readonly yaw: number };
@@ -15,14 +18,17 @@ export interface Sailor {
 export type CraftCrew = (root: Pick<THREE.Object3D, 'position' | 'rotation'>, craft: Craft | null | undefined, speed: number, rivals: readonly Sailor[], airborne?: boolean) => readonly (CraftBody | null)[];
 
 export function createCraftCrew(): CraftCrew {
-  const seats = Array.from({ length: TRAIL.bodies }, () => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0, airborne: false, craft: createCraft() })), aboard: (CraftBody | null)[] = seats.map(() => null);
+  const seats = Array.from({ length: TRAIL.bodies }, () => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, speed: 0, airborne: false, sinks: false, craft: createCraft() })), aboard: (CraftBody | null)[] = seats.map(() => null), ashore = createCraft(), dry = seats.map(() => false);
   return ({ position, rotation }, craft, speed, rivals, airborne = false) => {
     seats.forEach((seat, i) => {
-      const rival = i > 0 ? rivals[i - 1] : undefined, own = i === 0 ? craft : rival?.craft;
+      const rival = i > 0 ? rivals[i - 1] : undefined, given = i === 0 ? craft : rival?.craft, y = rival ? rival.height : position.y, drives = (i === 0 || rival) && (given?.kind ?? 'car') === 'car';
+      dry[i] = drives ? dry[i] || y > CRAFT_CREW.sinks : false;
+      seat.sinks = dry[i] === true && y <= CRAFT_CREW.sinks;
+      const own = given ?? (seat.sinks ? ashore : null);
       aboard[i] = own ? seat : null;
       if (!own) return;
       seat.x = rival ? rival.body.x : position.x;
-      seat.y = rival ? rival.height : position.y;
+      seat.y = y;
       seat.z = rival ? rival.body.z : position.z;
       seat.yaw = rival ? rival.body.yaw : rotation.y;
       seat.pitch = rival ? rival.pitch : rotation.x;

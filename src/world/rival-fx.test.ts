@@ -56,16 +56,15 @@ test('the spray of a rival names the car that threw it and follows its body', ()
   assert.deepEqual([...new Set(followed)], [0, 1, 2]);
 });
 
-test('the splash of a rival that falls into the water names that rival, so it is kept off its own body', () => {
-  const field = createRivals(track), thrown: ParticleSpawn[] = [], skids = { mark: () => undefined, lift: () => undefined }, fx = createRivalFx({ smoke: { spawn: (puff: ParticleSpawn) => { thrown.push(puff); }, update: () => undefined, clear: () => undefined }, sparks: counted().pool }, createRivalVoices()), rules = RIVAL_FX.splash;
+test('a rival that falls into the water is heard there once and throws no smoke', () => {
+  const field = createRivals(track), voices = createRivalVoices(), smoke = counted(), skids = { mark: () => undefined, lift: () => undefined }, fx = createRivalFx({ smoke: smoke.pool, sparks: counted().pool }, voices), { level } = RIVAL_FX.splash;
   field.reset(300, 45);
-  for (const rival of field.rivals) {
-    thrown.length = 0;
-    rival.height = rules.level - 1;
-    fx.update(field.rivals, { track, skids, dt: FRAME });
-    const splash = thrown.filter(({ y }) => y === rules.level);
-    assert.deepEqual([splash.length, new Set(splash.map(({ car }) => car))], [rules.count, new Set([rival.seat])]);
-  }
+  field.rivals.forEach((rival, i) => {
+    rival.height = level - 1;
+    for (let frame = 0; frame < 3; frame++) fx.update(field.rivals, { track, skids, dt: FRAME });
+    assert.deepEqual([voices.splash.takes, voices.splash.place.x, voices.splash.place.y, voices.splash.place.z], [i + 1, rival.body.x, level, rival.body.z]);
+  });
+  assert.equal(smoke.heights.length, 0);
 });
 
 test('rivals on the soaked night road throw water up behind their own rear wheels, in the tunnel and on a dry road none', () => {

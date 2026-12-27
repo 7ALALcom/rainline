@@ -5,7 +5,7 @@ import { createCar } from '../../sim/car.ts';
 import { MIRAGE_COAST } from '../../sim/mirage/course.ts';
 import { FOLD } from '../../sim/mirage/fold.ts';
 import { createCraft } from '../../sim/mirage/craft.ts';
-import { createWays, SKY } from '../../sim/mirage/sky-way.ts';
+import { createWays, SEA_LEVEL, SKY } from '../../sim/mirage/sky-way.ts';
 import { buildTrack, MIDNIGHT_LOOP, sampleAt } from '../../sim/track.ts';
 import type { Route } from '../road-route.ts';
 import { CHASE, ChaseCamera } from './chase-camera.ts';
@@ -541,6 +541,55 @@ test('wide and upright screens keep the whole rear of the car in frame as the ho
         corner.project(camera);
         assert.ok(Math.max(Math.abs(corner.x), Math.abs(corner.y)) < 0.99, `${view} ${aspect} speed ${speed} at ${station} has rear at ${corner.toArray()}`);
       }
+    }
+  }
+});
+
+test('the camera stays above the water while the car below it sinks, and gets there without a jump', () => {
+  for (const view of ['chase', 'far'] as const) {
+    const car = createCar(track), rig = new ChaseCamera(), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000), dry = { grounded: false, sunk: 0 };
+    rig.floor = () => (dry.sunk > 0 ? SEA_LEVEL : 0);
+    rig.startView(view);
+    rig.setMode('chase', car);
+    rig.ride = { grounded: true, sunk: 0 };
+    for (let i = 0; i < 90; i++) rig.update(camera, car, car.x, car.z, car.yaw, DT);
+    let height = 0, climb = 0, before = camera.position.y, quick = 0;
+    for (let i = 0; i < 150; i++) {
+      climb = height < SEA_LEVEL + 0.6 ? climb + (-1.6 - climb) * (1 - Math.exp(-7 * DT)) : climb - 9.81 * DT;
+      height += climb * DT;
+      dry.sunk = height < SEA_LEVEL + 0.6 ? dry.sunk + DT : 0;
+      rig.ride = { ...dry };
+      rig.update(camera, car, car.x, car.z, car.yaw, DT, height);
+      const pace = (camera.position.y - before) / DT;
+      if (i > 0) assert.ok(Math.abs(pace - quick) < 3, `${view} ${i}: ${quick} then ${pace}`);
+      assert.ok(camera.position.y > SEA_LEVEL + 0.4, `${view} ${i}: ${camera.position.y} with the car at ${height}`);
+      quick = pace;
+      before = camera.position.y;
+    }
+    assert.ok(height < SEA_LEVEL - 1.5, 'the car is under water at the end');
+  }
+});
+
+test('the camera keeps looking the same way when a sinking car tips over its nose and its heading turns round', () => {
+  for (const view of ['chase', 'far'] as const) {
+    const car = createCar(track), rig = new ChaseCamera(), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000), way = new THREE.Vector3();
+    rig.floor = () => SEA_LEVEL;
+    rig.startView(view);
+    rig.setMode('chase', car);
+    car.vx = -Math.sin(car.yaw) * 5.4;
+    car.vz = -Math.cos(car.yaw) * 5.4;
+    car.speed = 5.4;
+    car.forwardSpeed = -5.4;
+    rig.ride = { grounded: false, sunk: 0 };
+    for (let i = 0; i < 90; i++) rig.update(camera, car, car.x, car.z, car.yaw, DT, SEA_LEVEL + 0.5);
+    const facing = (): number => Math.atan2(camera.getWorldDirection(way).x, way.z), before = facing();
+    car.yaw += Math.PI;
+    car.forwardSpeed = 5.4;
+    for (let i = 0; i < 40; i++) {
+      rig.ride = { grounded: false, sunk: 0.2 + i * DT };
+      rig.update(camera, car, car.x, car.z, car.yaw, DT, SEA_LEVEL - 0.5);
+      const turned = Math.abs(Math.atan2(Math.sin(facing() - before), Math.cos(facing() - before)));
+      assert.ok(turned < 0.02, `${view} ${i}: turned by ${turned}`);
     }
   }
 });

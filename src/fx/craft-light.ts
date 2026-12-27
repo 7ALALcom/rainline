@@ -35,6 +35,7 @@ export interface CraftUniforms {
   readonly uTrail: THREE.IUniform<readonly THREE.Vector4[]>;
   readonly uBurst: THREE.IUniform<readonly THREE.Vector4[]>;
   readonly uBurstForce: THREE.IUniform<readonly THREE.Vector4[]>;
+  readonly uDrawnIn: THREE.IUniform<Float32Array>;
   readonly uBody: THREE.IUniform<number>;
   readonly uClock: THREE.IUniform<number>;
   readonly uDaylight: THREE.IUniform<number>;
@@ -46,9 +47,9 @@ export interface CraftUniforms {
   readonly fogFar: THREE.IUniform<number>;
 }
 
-export function craftUniforms(trail: Pick<CraftTrail, 'texture' | 'heads' | 'bursts' | 'burstForces'>, { foam, spray, churn }: Pick<SeaTextures, 'foam' | 'spray' | 'churn'>): CraftUniforms {
+export function craftUniforms(trail: Pick<CraftTrail, 'texture' | 'heads' | 'bursts' | 'burstForces' | 'drawnIn'>, { foam, spray, churn }: Pick<SeaTextures, 'foam' | 'spray' | 'churn'>): CraftUniforms {
   return {
-    tTrail: { value: trail.texture }, tFoam: { value: foam }, tSpray: { value: spray }, tChurn: { value: churn }, uTrail: { value: trail.heads }, uBurst: { value: trail.bursts }, uBurstForce: { value: trail.burstForces }, uBody: { value: 0 }, uClock: { value: 0 },
+    tTrail: { value: trail.texture }, tFoam: { value: foam }, tSpray: { value: spray }, tChurn: { value: churn }, uTrail: { value: trail.heads }, uBurst: { value: trail.bursts }, uBurstForce: { value: trail.burstForces }, uDrawnIn: { value: trail.drawnIn }, uBody: { value: 0 }, uClock: { value: 0 },
     uDaylight: { value: 1 }, uEyeSpeed: { value: new THREE.Vector3() }, uTall: { value: 1080 }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogNear: { value: 1 }, fogFar: { value: 2000 },
   };
 }

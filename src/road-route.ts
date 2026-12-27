@@ -49,6 +49,7 @@ export function confineToRoad(position: THREE.Vector3, drive: CourseDrive, car: 
 }
 
 export function floorUnder(x: number, z: number, drive: CourseDrive, car: CarState): number {
+  if (drive.ride.sunk > 0) return SEA_LEVEL;
   const floor = debrisFloor(drive.circuit, car.trackIndex)(x, z), slipping = drive.way.name === 'sky' && car.progress >= SKY.wheels && car.progress < SKY.wheels + ROAD_ROUTE.slipMetres;
   return overWater(drive, car.progress) || slipping ? Math.max(floor, SEA_LEVEL) : floor;
 }

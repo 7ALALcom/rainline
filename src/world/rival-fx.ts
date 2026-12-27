@@ -29,7 +29,7 @@ export const RIVAL_FX = {
   sparks: { capacity: 320, gravity: 9, drag: 0.6, streak: 0.02, height: [0.36, 0.62], size: [0.016, 0.005], life: [0.22, 0.5], perForce: 2.4, most: 34, carry: [0.35, 0.95], out: 2.4, up: 3.2, along: 0.16, spread: 2.6, fromForce: 0.8, fromSlide: 5, slideApart: 0.045, always: 3, atSlide: 2, aside: 0.2, trail: [0.4, 0.1], upPerForce: 0.08 },
   marks: { from: 0.2, full: 7 },
   steam: { rate: 15, at: [0, 0.98, -1.2], wide: 0.5, carry: 0.62, loose: 0.6, rise: [1.1, 2.1], size: [0.4, 2.5], life: [0.9, 1.7], light: [0.56, 0.57, 0.59], dark: [0.12, 0.12, 0.13], alpha: 0.26, burn: [0.82, 1] },
-  splash: { level: -6.6, count: 70, up: [5, 15], out: 6, size: [0.5, 3.6], life: [0.7, 1.5], colour: [0.72, 0.77, 0.8], alpha: 0.5 },
+  splash: { level: -6.6 },
   dragging: { from: 0.55, speed: [9, 40], rate: 46, at: [0.72, 0.05, 0.12], up: 1.6, back: 0.55, loose: 1.2 },
   wheels: [[-0.896, 1.325], [0.896, 1.325], [-0.929, -1.325], [0.929, -1.325]],
   slipSpeed: 0.5,
@@ -199,15 +199,11 @@ export function createRivalFx({ smoke, sparks }: Pick<RivalPools, 'smoke' | 'spa
   }
 
   function splash(rival: Rival): void {
-    const rules = RIVAL_FX.splash, { seat, body } = rival, afloat = rival.craft.kind === 'boat', under = afloat || rival.height < rules.level;
+    const { level } = RIVAL_FX.splash, { seat, body } = rival, under = rival.craft.kind === 'boat' || rival.height < level;
     if (under && !sunk[seat]) {
-      voices.splash.place.set(body.x, rules.level, body.z);
+      voices.splash.place.set(body.x, level, body.z);
       voices.splash.loud = 1;
       voices.splash.takes += 1;
-    }
-    if (under && !afloat && !sunk[seat]) for (let i = 0; i < rules.count; i++) {
-      const angle = Math.random() * Math.PI * 2, out = Math.random() * rules.out;
-      smoke.spawn({ x: body.x + Math.cos(angle), y: rules.level, z: body.z + Math.sin(angle) * 2, vx: Math.cos(angle) * out, vy: between(rules.up), vz: Math.sin(angle) * out, life: between(rules.life), startSize: rules.size[0], endSize: rules.size[1], colour: rules.colour, alpha: rules.alpha, tile: VAPOUR_TILE.spray, car: seat });
     }
     sunk[seat] = under;
   }
