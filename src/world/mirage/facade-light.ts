@@ -13,7 +13,7 @@ export const FACADE_LIGHT = {
     horizon: [0.22, 0.165, 0.11], low: [0.058, 0.084, 0.138], high: [0.009, 0.0165, 0.038], block: [0.02, 0.02, 0.022], lamp: [0.85, 0.6, 0.33],
     rise: [0, 0.17], top: [0.06, 0.5], lanes: 6.5, roofs: [0.03, 0.34], roofSoft: 0.012, grain: [52, 70], bright: [0.56, 0.95], glass: 0.25, pane: 0.075, sheen: 0.55,
   },
-  street: { colour: [0.33, 0.26, 0.185], level: 4, fade: 20, inGlass: 0.42 },
+  street: { colour: [0.44, 0.33, 0.215], level: 4, fade: 20, inGlass: 0.34 },
   run: {
     low: [1.5, 1.14, 0.8], middle: [1.02, 0.98, 1], high: [0.58, 0.8, 1.16], rise: [0.03, 0.27], top: [0.2, 0.68], away: 0.36, toward: 1.4,
     cloud: { grain: [1.7, 4.6], share: [0.28, 0.78], lit: [1.24, 1.08, 0.96], clear: [0.8, 0.88, 1] }, roofs: { lanes: 5.5, high: [0.015, 0.2], soft: 0.008, tone: [0.34, 0.33, 0.35] },
@@ -21,13 +21,15 @@ export const FACADE_LIGHT = {
   split: { plain: 0.66, lamp: [0.07, 0.36], glow: [1.1, 1.02, 0.94], low: [0.76, 0.88, 1.02], high: [0.46, 0.64, 0.9], climb: [5, 36] },
   blind: [0.034, 0.032, 0.029],
   climb: { level: 6, fall: 8, left: 0.2 },
-  tower: { rise: [14, 118], left: [0.4, 0.47, 0.62] },
+  tower: { rise: [14, 118], left: [0.4, 0.47, 0.62], at: [360, 190], sides: [0.42, 1.4], turns: [-0.2, 0.95] },
+  veil: { colour: [0.05, 0.041, 0.032], most: 0.42, rise: [18, 92], clear: 60, metres: 260 },
+  flood: { colour: [0.82, 0.69, 0.5], brick: 0.3, fall: 9, begins: [0.05, 0.7], bounce: 0.35, scallop: { deep: 0.6, fall: 2.8, melts: [0.15, 0.5] } },
   city: { sky: [0.026, 0.033, 0.049], lift: 0.3, up: [0.036, 0.028, 0.019], upFall: 42, street: [0.128, 0.092, 0.055], level: 3, fall: 8, shut: 0.6 },
 } as const;
 
 export const span = (values: readonly number[]): string => values.map(glslNumber).join(', ');
 
-const { nightfall, lamps, side, open, lean, mirror, street, run, split, climb, tower, city } = FACADE_LIGHT;
+const { nightfall, lamps, side, open, lean, mirror, street, run, split, climb, tower, city, veil, flood } = FACADE_LIGHT;
 
 export const FACADE_HOURS = `vec3 facadeSky = vec3(1.0);
 float facadeGlass = 0.0, nightfall = smoothstep(${span(nightfall)}, uTurn), lampsOn = mix(${glslNumber(lamps.evening)}, 1.0, smoothstep(${glslNumber(lamps.from)}, ${glslNumber(lamps.until)}, uTurn));`;
@@ -77,7 +79,9 @@ vec3 lampTone = mix(mix(${glslVector(low)}, ${glslVector(high)}, smoothstep(${sp
   irradiance = mix(irradiance, mix(irradiance, vec3(dot(irradiance, vec3(0.2126, 0.7152, 0.0722))), ${glslNumber(plain)}) * lampTone, bakedShare * smoothstep(${span(nightfall)}, uTurn));
 #endif`;
 
-export const eveningWall = (near: string, seat: string): string => `float eveningShare = bakedShare * (1.0 - uTurn) * (1.0 - uTurn), eveningSun = mix(1.0, mix(vBakeDay.a, vBakeNight.a, uDusk), bakedShare * (1.0 - smoothstep(${span(BAKE.sunGone)}, uTurn)));
+export const towardAvenue = (facing: string): string => `mix(${span(tower.sides)}, smoothstep(${span(tower.turns)}, dot(${facing}.xz, normalize(${glslVector(tower.at)} - vMirage.xz + vec2(0.0001)))))`;
+
+export const eveningWall = (near: string, seat: string, washed: boolean): string => `float eveningShare = bakedShare * (1.0 - uTurn) * (1.0 - uTurn), eveningSun = mix(1.0, mix(vBakeDay.a, vBakeNight.a, uDusk), bakedShare * (1.0 - smoothstep(${span(BAKE.sunGone)}, uTurn)));
 vec3 eveningWay = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
 vec3 eveningLight = bakedDay * mix(${glslVector(side.cool)}, ${glslVector(side.warm)}, 0.5 + 0.5 * dot(eveningWay.xz, normalize(uDayWay.xz + vec2(0.0001))));
 float openNight = clamp(dot(bakedNight, ${glslVector(open.weights)}) * ${glslNumber(open.night)}, ${glslNumber(open.least)}, 1.0), openDay = clamp(dot(bakedDay, ${glslVector(open.weights)}), ${glslNumber(open.least)}, 1.0);
@@ -94,11 +98,20 @@ ${lampSplit(split)}
   float darkShare = bakedShare * smoothstep(${span(nightfall)}, uTurn);
   irradiance *= mix(1.0, mix(${glslNumber(climb.left)}, 1.0, exp(-max(vMirage.y - ${glslNumber(climb.level)}, 0.0) / ${glslNumber(climb.fall)})), darkShare * ${near});
   irradiance += PI * darkShare * mix(${glslNumber(city.shut)}, 1.0, openNight) * (${glslVector(city.sky)} * (${glslNumber(1 - city.lift)} + ${glslNumber(city.lift)} * eveningWay.y) + ${glslVector(city.up)} * exp(-max(vMirage.y, 0.0) / ${glslNumber(city.upFall)}) + ${glslVector(city.street)} * exp(-max(vMirage.y - ${glslNumber(city.level)}, 0.0) / ${glslNumber(city.fall)}));
-  irradiance *= mix(vec3(1.0), mix(vec3(1.0), ${glslVector(tower.left)}, smoothstep(${span(tower.rise)}, vMirage.y)), darkShare * (1.0 - ${near}));
-  ${streetLight(near, seat)}
+  float farShare = darkShare * (1.0 - ${near}), farHigh = max(vMirage.y - ${seat}.y, 0.0), farTurned = ${towardAvenue('eveningWay')};
+  irradiance *= mix(vec3(1.0), farTurned * mix(vec3(1.0), ${glslVector(tower.left)}, smoothstep(${span(tower.rise)}, farHigh)), farShare);
+${washed ? `  irradiance += PI * farShare * farTurned * exp(-max(farHigh - ${glslNumber(street.level)}, 0.0) / ${glslNumber(street.fade)}) * ${glslVector(street.colour)};
+` : ''}  ${streetLight(near, seat)}
 #endif`;
 
-export const facadeLit = (near: string, seat: string): string => `${eveningWall(near, seat)}
+export const ledgeLight = (above: string): string => `(smoothstep(${span(flood.begins)}, ${above}) * exp(-max(${above}, 0.0) / ${glslNumber(flood.fall)}))`;
+
+export const scallops = (across: string, above: string, soft: string): string => `(1.0 - ${glslNumber(flood.scallop.deep)} * exp(-max(${above}, 0.0) / ${glslNumber(flood.scallop.fall)}) * cos(${across} * PI) * (1.0 - smoothstep(${span(flood.scallop.melts)}, ${soft})))`;
+
+export const towerVeil = (near: string, seat: string): string => `float veilShare = (1.0 - ${near}) * smoothstep(${span(nightfall)}, uTurn) * ${glslNumber(veil.most)} * smoothstep(${span(veil.rise)}, vMirage.y - ${seat}.y) * (1.0 - exp(-max(distance(vMirage, cameraPosition) - ${glslNumber(veil.clear)}, 0.0) / ${glslNumber(veil.metres)}));
+outgoingLight = mix(outgoingLight, ${glslVector(veil.colour)}, veilShare);`;
+
+export const facadeLit = (near: string, seat: string): string => `${eveningWall(near, seat, false)}
 #if defined( RE_IndirectSpecular )
   radiance *= mix(vec3(1.0), facadeSky * (1.0 - nightfall), facadeGlass);
 #endif`;

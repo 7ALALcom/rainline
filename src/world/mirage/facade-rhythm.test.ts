@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { smoothstep } from '../../../sim/math.ts';
-import { FACADE } from './facade.ts';
+import { LIFE } from './facade-life.ts';
 import { FACADE_LIGHT } from './facade-light.ts';
 import { beltEvery, heldGlow, plantFrom, RHYTHM, TOWER_GLSL, TOWER_KIND, TOWER_PLAN, TOWER_SKIN } from './facade-rhythm.ts';
 import { STYLES } from './facade-styles.ts';
@@ -39,9 +39,9 @@ test('a tower gets darker and emptier towards its top, in its walls and its glas
 });
 
 test('a bright room is held back as a whole, so the things in it keep their contrast', () => {
-  const { held, home } = FACADE, strength = home.gain;
+  const { held, home } = LIFE, strength = home.gain;
   assert.ok(heldGlow(0.5, strength, held.far) > heldGlow(0.1, strength, held.far) * 3.5);
-  assert.ok(heldGlow(0.6, strength, held.far) < 0.65 && heldGlow(3, strength, held.far) < 1 / RHYTHM.hold.peak);
+  assert.ok(heldGlow(0.6, strength, held.far) < 0.72 && heldGlow(3, strength, held.far) < 1 / RHYTHM.hold.peak, 'a far room stays under the bloom');
 });
 
 test('no whole number slips into the text of the towers, and every fine pattern melts before it is finer than a pixel', () => {

@@ -4,6 +4,8 @@ import { glslNumber as glsl, glslVector as vec } from './glsl.ts';
 
 export const RHYTHM = {
   pairs: 0.46,
+  slender: { share: 0.42, jamb: 0.62 },
+  broad: 0.74,
   transom: { share: 0.42, at: 0.76 },
   sill: [-0.08, 0.17],
   jamb: [-0.05, 0.06],
@@ -14,13 +16,15 @@ export const RHYTHM = {
   heap: { wide: 9, tall: 2.6, over: [0.3, 0.7], share: [0.12, 1.88] },
   thin: { rise: [12, 112], share: [1.55, 0.8], level: [1.45, 1.2], mirror: [1.3, 0.42] },
   sinks: { away: [150, 620], lamps: 1.7, wall: 0.72 },
-  whole: { used: 0.8, team: [0.45, 1.1] },
+  stair: { share: 0.66, among: 4, gable: 2, faces: 3.5, half: 0.4, slab: 0.14 },
+  core: { share: 0.62, wide: [0.5, 1.5], frame: [0.5, 0.75] },
+  minor: { share: 0.5, every: [2, 3], jamb: 0.07, sill: 0.16 },
   flight: { dark: 0.5, wide: 0.07, melts: [0.16, 0.4], idle: 0.26, dim: 0.22, half: 0.5, wall: 0.08 },
   hold: { average: 0.4, peak: 0.5 },
   cord: [0.011, 0.012, 0.015],
 } as const;
 
-const { pairs, transom, sill, jamb, tones, belt, plant, group, heap, thin, sinks, whole, flight, hold, cord } = RHYTHM, CURTAIN = styleIndex('curtain'), RIBBON = styleIndex('ribbon'), BRICK = styleIndex('brick'), STONE = styleIndex('stone'), GRID = styleIndex('grid');
+const { pairs, transom, sill, jamb, tones, belt, plant, group, heap, thin, sinks, stair, core, minor, slender, flight, hold, cord } = RHYTHM, CURTAIN = styleIndex('curtain'), RIBBON = styleIndex('ribbon'), BRICK = styleIndex('brick'), STONE = styleIndex('stone'), GRID = styleIndex('grid'), DECO = styleIndex('deco'), HOMES = styleIndex('homes');
 
 const part = (value: number): number => value - Math.floor(value);
 
@@ -36,13 +40,20 @@ float towerHeap(float across, float storey, float seed){ return mix(${span(heap.
 const vec3 TOWERTONES[${tones.length}] = vec3[${tones.length}](${tones.map(vec).join(', ')});`;
 
 export const TOWER_KIND = `bool tower = beside < 0.5 && !shop && !lobby && style != ${styleIndex('party')}, glazed = tower && (style == ${CURTAIN} || style == ${RIBBON});
-  float pairs = glazed && fract(seed * 47.9) < ${glsl(pairs)} ? 2.0 : 1.0, shifted = pairs > 1.5 && style == ${CURTAIN} ? BAY[style] : 0.0;`;
+  float spacing = fract(seed * 47.9), pairs = glazed ? (spacing < ${glsl(pairs)} ? 2.0 : 1.0) : tower ? (spacing < ${glsl(slender.share)} ? 0.5 : style == ${DECO} && spacing > ${glsl(RHYTHM.broad)} ? 2.0 : 1.0) : 1.0, shifted = pairs > 1.5 && style == ${CURTAIN} ? BAY[style] : 0.0;`;
 
-export const TOWER_PLAN = `float belt = 0.0, plant = 0.0, opened = 1.0, climbs = smoothstep(${span(thin.rise)}, vMirage.y - sunk), thins = tower ? mix(${span(thin.share)}, smoothstep(${span(thin.rise)}, cell.y * size.y)) : 1.0;
+export const TOWER_PLAN = `float belt = 0.0, plant = 0.0, opened = 1.0, kept = 1.0 - blank, climbs = smoothstep(${span(thin.rise)}, vMirage.y - sunk), thins = tower ? mix(${span(thin.share)}, smoothstep(${span(thin.rise)}, cell.y * size.y)) : 1.0;
+  float landing = 0.0, core = 0.0;
+  if (beside < 0.5 && !shop && !lobby && style != ${HOMES}) {
+    float stairs = (style == ${GRID} ? 1.0 : step(fract(seed * 19.9), ${glsl(stair.share)})) * step(mod(faceAt + floor(seed * 7.0), 2.0), 0.5) * step(faceAt, ${glsl(stair.faces)}), shaft = tower ? 1.0 + floor(fract(seed * 83.3) * ${glsl(stair.among)}) : floor(fract(seed * 83.3) * ${glsl(stair.gable)}), apart = abs(column - floor(shaft / pairs)), aisle = floor(column * pairs) - shaft;
+    landing = stairs * step(apart, 0.5);
+    core = tower && !glazed ? stairs * (style == ${GRID} ? step(abs(aisle - ${glsl(core.frame[0])}), ${glsl(core.frame[1])}) : step(fract(seed * 61.7), ${glsl(core.share)}) * step(abs(aisle), fract(seed * 27.7) < 0.5 ? ${glsl(core.wide[0])} : ${glsl(core.wide[1])})) * (1.0 - landing) : 0.0;
+  }
   if (tower) {
-    float lift = OFFICE[style] * mix(${span(sill)}, fract(seed * 71.3)), narrow = glazed ? 0.0 : mix(${span(jamb)}, fract(seed * 81.1)), every = (${glsl(belt.every[0])} + floor(fract(seed * 33.7) * ${glsl(belt.every[1])})) * size.y, beltHigh = mix(${span(belt.high)}, fract(seed * 91.7));
-    low += vec2(narrow, lift) * size;
-    high.x -= narrow * size.x;
+    float lift = OFFICE[style] * mix(${span(sill)}, fract(seed * 71.3)), narrow = glazed ? 0.0 : pairs < 1.0 ? -JAMB[style] * ${glsl(1 - slender.jamb)} : mix(${span(jamb)}, fract(seed * 811.0)), every = (${glsl(belt.every[0])} + floor(fract(seed * 33.7) * ${glsl(belt.every[1])})) * size.y, beltHigh = mix(${span(belt.high)}, fract(seed * 91.7));
+    float little = glazed || fract(seed * 31.9) > ${glsl(minor.share)} ? 0.0 : step(mod(column + floor(seed * 13.0), ${glsl(minor.every[0])} + floor(fract(seed * 35.3) * ${glsl(minor.every[1])})), 0.5);
+    low += vec2(narrow + little * ${glsl(minor.jamb)}, lift + little * ${glsl(minor.sill)}) * size;
+    high.x -= (narrow + little * ${glsl(minor.jamb)}) * size.x;
     opened = 1.0 - lift / max(HEAD[style] - SILL[style], 0.1);
     float beltAt = mod(vFacade.y + floor(seed * 11.0) * size.y + every * 0.5, every) - every * 0.5;
     belt = smoothstep(-soft.y, soft.y, beltAt) * (1.0 - smoothstep(beltHigh - soft.y, beltHigh + soft.y, beltAt)) * (1.0 - smoothstep(${span(belt.melts)}, soft.y / beltHigh));
@@ -51,8 +62,14 @@ export const TOWER_PLAN = `float belt = 0.0, plant = 0.0, opened = 1.0, climbs =
     if ((style == ${BRICK} || style == ${STONE}) && fract(seed * 63.9) < ${glsl(group.share)}) {
       float grouped = ${glsl(group.every[0])} + floor(fract(seed * 27.1) * ${glsl(group.every[1])});
       blank = step(mod(floor(cell.x * 0.5) + floor(seed * 5.0), grouped), 0.5);
-      opened *= 1.0 - 1.0 / grouped;
+      kept = 1.0 - 1.0 / grouped;
+      opened *= kept;
     }
+  }
+  blank = max(blank * (1.0 - landing), core);
+  if (landing > 0.5) {
+    low = vec2(size.x * 0.5 - ${glsl(stair.half)}, ${glsl(stair.slab)});
+    high = vec2(size.x * 0.5 + ${glsl(stair.half)}, size.y - ${glsl(stair.slab)});
   }
   float solid = max(belt, plant);`;
 
@@ -69,5 +86,3 @@ export const TOWER_SINKS = `float sinks = tower ? smoothstep(${span(sinks.away)}
 export const TOWER_FLIGHT = `float flight = abs(pane.y - mix(pane.x, 1.0 - pane.x, step(0.5, fract(cell.y * 0.5)))), flights = 1.0 - smoothstep(${span(flight.melts)}, footprint), landingLamp = mix(${glsl(flight.dim)}, 1.0, step(${glsl(flight.idle)}, facadeHash(vec2(cell.y, seed * 67.0))));`;
 
 export const FLIGHT_SHADE = `landingLamp * mix(1.0, mix(${glsl(flight.dark)}, 1.0, smoothstep(${glsl(flight.wide)}, ${glsl(flight.wide)} * 2.0 + soft.y / wide.y, flight)), flights) * mix(1.0, ${glsl(flight.wall)}, smoothstep(${glsl(flight.half)} - soft.x, ${glsl(flight.half)} + soft.x, abs(pane.x - 0.5) * wide.x))`;
-
-export const WHOLE_LEVEL = `mix(${span(whole.team)}, facadeHash(vec2(team, cell.y) + 57.0))`;

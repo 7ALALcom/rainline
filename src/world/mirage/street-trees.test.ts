@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LAMPS } from './finish.ts';
 import { FLORA } from './flora.ts';
-import { lampBeside, STREET_TREES, treeStations } from './street-trees.ts';
+import { LAMP_LIGHT, lampBeside, STREET_TREES, treeStations } from './street-trees.ts';
 
 test('every street tree is lit by the lamp that stands nearest to it', () => {
   const { from, to, every } = STREET_TREES.promenade, promenade = Array.from({ length: Math.ceil((to - from) / every) }, (_, i) => from + i * every);
@@ -20,10 +20,12 @@ test('at night a crown gets little light from the sky and warm light from the st
   assert.ok(lamp.gain > 1);
 });
 
-test('under a street lamp the leaves are a dim grey-green and never white, however pale the leaf in the picture', () => {
+test('under a street lamp the leaves are a warm olive green and never white, however pale the leaf in the picture', () => {
   const { lamp, leaf, pale } = STREET_TREES, { tint } = FLORA.species.olive, [red = 0, green = 0, blue = 0] = lamp.colour.map((part, i) => part * (leaf[i] ?? 0) * (tint[i] ?? 0));
-  assert.ok(lamp.most < 0.15);
-  assert.ok(green > red && blue > green * 0.25 && blue < green * 0.6);
+  assert.ok(lamp.most > 0.2 && lamp.most < 0.4, 'the lit side of a crown is as bright as the pavement below it');
+  assert.ok(green > red * 0.85 && red > green * 0.8 && blue > green * 0.25 && blue < green * 0.6, 'neither lime nor brown');
+  const lit = [red, green, blue], luma = red * 0.2126 + green * 0.7152 + blue * 0.0722, calmed = lit.map((part) => part + (luma - part) * lamp.calm);
+  assert.ok((Math.max(...calmed) - Math.min(...calmed)) / Math.max(...calmed) < 0.45, 'warm lamps leave little colour in a leaf');
   const seen = (luma: number): number => luma / (1 + luma / pale);
   assert.ok(seen(0.6) / seen(0.1) < 2.6 && seen(0.6) < pale);
 });
@@ -45,4 +47,11 @@ test('a street tree has dark hollows and light tufts, and at night no crown is o
   assert.ok(depth.open[0] < depth.open[1] && depth.shade[0] < 0.2 && depth.shade[1] > 1);
   assert.ok(lump.waves.every((wave) => Math.PI / wave > 0.9), 'a patch is wider than a leaf');
   assert.ok(lump.shade[0] > 0.5 && lump.shade[1] / lump.shade[0] < 2.2 && leafCalm < 0.7);
+});
+
+test('the crown keeps a lit side and a dark one, and the leaves pass less light than they throw back', () => {
+  const { lamp } = STREET_TREES, facing = (turned: number, away: number): number => ((Math.cos(turned) * 0.5 + 0.5) ** 2) / (1 + (away / lamp.reach) ** 2);
+  assert.ok(facing(0, 6) > facing(Math.PI / 2, 8) * 4 && facing(Math.PI * 0.8, 10) < facing(0, 6) * 0.02);
+  assert.ok(lamp.through.every((part) => part < 0.7) && lamp.through[1] > lamp.through[2] * 1.8, 'light through a leaf is yellow green');
+  assert.deepEqual(LAMP_LIGHT.match(/(?:[(,]|[-+*/<>?:])\s*-?\d+(?![\d.eE])\b/g), null);
 });

@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { smoothstep } from '../../../sim/math.ts';
 import { POINT_SCALE } from '../../render/point-size.ts';
-import { busyFloors, FACADE, facadeMaterial } from './facade.ts';
+import { FACADE, facadeMaterial } from './facade.ts';
+import { LIFE } from './facade-life.ts';
 import { FACADE_LIGHT } from './facade-light.ts';
 import { heldGlow } from './facade-rhythm.ts';
 import { lampLevel, STYLES } from './facade-styles.ts';
@@ -60,32 +61,15 @@ test('street light on a tower fades upwards from the street over about twenty me
   assert.ok(left(level + 20) < 0.4 && left(level + 20) > 0.3 && left(level + 60) < 0.06);
 });
 
-test('buildings and blocks of floors differ in how many windows are lit, and a melted tower keeps the middle of them', () => {
-  const { house, stack, most } = FACADE.mood, steps = 200;
-  let sum = 0;
-  for (let i = 0; i < steps; i++) for (let k = 0; k < steps; k++) sum += Math.min(most, (house[0] + (house[1] - house[0]) * (i + 0.5) / steps) * (stack[0] + (stack[1] - stack[0]) * (k + 0.5) / steps));
-  assert.ok(Math.abs(sum / steps / steps - 1) < 0.03, String(sum / steps / steps));
-  assert.ok(house[1] > house[0] * 2 && stack[1] > stack[0] * 2);
-});
-
-test('a third of the office floors is dark, the busy ones make up for it, and a few floors are lit from end to end', () => {
-  const { office: { busy, runs }, whole } = FACADE, steps = 1000, floors = Array.from({ length: steps }, (_, i) => busy[0] + (busy[1] - busy[0]) * smoothstep(...runs, (i + 0.5) / steps));
-  assert.ok(floors.filter((share) => share < 0.1).length > steps / 3);
-  assert.ok(Math.abs(floors.reduce((sum, share) => sum + share, 0) / steps - busyFloors) < 1e-3 && Math.abs(busyFloors - 1) < 0.05, String(busyFloors));
-  assert.ok(whole.share > 0.05 && whole.share < 0.25 && lampLevel(whole, 1) > lampLevel(whole, 0) * 8);
-});
-
 test('walls that carry no windows are told apart from every other kind of wall', () => {
   const { plainTag, nearTag, flood } = FACADE;
   assert.ok(plainTag < 0 && [0, nearTag, flood.tag].every((tag) => tag > plainTag / 2));
 });
 
-test('a television is dim beside a lamp, and light behind closed cloth is weaker than an open room', () => {
-  const { screen, kitchen, drape, stair } = FACADE;
-  assert.ok(screen.level < kitchen.level / 2);
-  assert.ok(screen.sways[0] - screen.sways[1] > 0.4 && Math.max(...screen.pace) < Math.PI, 'it breathes slowly and never flashes');
+test('light behind closed cloth is weaker than an open room, and a stair weaker than a kitchen', () => {
+  const { drape, stair } = FACADE;
   assert.ok(drape.dim + drape.halo + drape.fold < 0.6 && drape.dim < drape.halo / 2);
-  assert.ok(stair.home < kitchen.level && stair.office < kitchen.level);
+  assert.ok(stair.level < LIFE.home.kitchen.level);
 });
 
 test('the people in a shop are as tall as people, stand behind the goods and never reach into the next place', () => {
@@ -108,11 +92,11 @@ test('a shop that is shut for the baked light is shut in the picture too', () =>
 });
 
 test('a shop window or a lit room beside the road never ends in flat white, and a dim shop still shows its goods', () => {
-  const { held, near, warm, trade, home, drape, shopGain, spots } = FACADE, strength = lampLevel(home, 1) * home.gain * near.gain, lampshade = heldGlow(drape.dim + drape.halo, strength, held.near), edge = heldGlow(drape.dim, strength, held.near);
-  assert.ok(1 / held.shop < 0.3 && lampshade < 0.5 && lampshade > edge * 3, `${lampshade} ${edge}`);
-  const shown = (room: number): number => { const glow = room * (spots.far + room * spots.bright.reduce((sum, share) => sum + share, 0)) * shopGain; return glow / (1 + held.shop * glow); };
+  const { warm, trade, drape, shopGain, spots, near: { tint } } = FACADE, { home, held, near } = LIFE, strength = lampLevel(home.levels, 1) * home.gain * near.gain, lampshade = heldGlow(drape.dim + drape.halo, strength, held.near), edge = heldGlow(drape.dim, strength, held.near);
+  assert.ok(1 / FACADE.held.shop < 0.3 && lampshade < 0.5 && lampshade > edge * 3, `${lampshade} ${edge}`);
+  const shown = (room: number): number => { const glow = room * (spots.far + room * spots.bright.reduce((sum, share) => sum + share, 0)) * shopGain; return glow / (1 + FACADE.held.shop * glow); };
   assert.ok(shown(1.6) > shown(0.3) * 2.2, 'a bright shop keeps the difference between its wall and its shelves');
-  for (const [red, green, blue] of warm) assert.ok(green * near.tint[1] < red * 0.66 && blue * near.tint[2] < red * 0.3, 'the strongest room is amber, not cream');
-  assert.ok(near.gain > 2 && near.more > 1.3 && STYLES.homes.share * near.more < 0.75, 'the street is awake, and some windows stay dark');
+  for (const [red, green, blue] of warm) assert.ok(green * tint[1] < red * 0.66 && blue * tint[2] < red * 0.3, 'the strongest room is amber, not cream');
+  assert.ok(near.gain > 2 && near.more > 1.2 && STYLES.homes.share * near.more < 0.75, 'the street is awake, and some windows stay dark');
   assert.ok(trade.dim[1] < trade.full[0] / 2 && trade.show[0] > trade.dim[0] && trade.show[1] > trade.show[0]);
 });

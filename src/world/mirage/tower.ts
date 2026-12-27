@@ -13,6 +13,7 @@ export interface CityPlan {
   readonly metal: Part[];
   readonly round: Part[];
   readonly beacons: Triple[];
+  readonly raised: Raised[];
 }
 
 export interface Site {
@@ -25,6 +26,17 @@ export interface Site {
   readonly storeys: number;
   readonly buried: number;
   readonly close: boolean;
+}
+
+export type Marks = Readonly<Record<'walls' | 'trim' | 'stone' | 'metal' | 'round', number>>;
+
+export interface Raised {
+  readonly kind: TowerKind;
+  readonly site: Site;
+  readonly top: number;
+  readonly tip: number;
+  readonly from: Marks;
+  readonly until: Marks;
 }
 
 export const TOWER = {
@@ -232,7 +244,11 @@ function block(plan: CityPlan, site: Site, random: Random): number {
   return low + 3;
 }
 
+const marksOf = ({ walls, trim, stone, metal, round }: CityPlan): Marks => ({ walls: walls.count, trim: trim.count, stone: stone.length, metal: metal.length, round: round.length });
+
 export function raiseTower(plan: CityPlan, site: Site, kind: TowerKind, random: Random): void {
-  const top = kind === 'glass' || kind === 'slant' ? glass(plan, site, random, kind === 'slant') : kind === 'deco' ? deco(plan, site, random, random() < 0.25) : kind === 'slab' ? slab(plan, site, random) : kind === 'grid' ? grid(plan, site, random) : kind === 'round' ? roundTower(plan, site, random) : block(plan, site, random);
-  if (top > TOWER.beaconFrom && kind !== 'slant' && kind !== 'round') mast(plan, standAt(site.x, site.z, site.yaw), top - 0.4, random);
+  const from = marksOf(plan), top = kind === 'glass' || kind === 'slant' ? glass(plan, site, random, kind === 'slant') : kind === 'deco' ? deco(plan, site, random, random() < 0.25) : kind === 'slab' ? slab(plan, site, random) : kind === 'grid' ? grid(plan, site, random) : kind === 'round' ? roundTower(plan, site, random) : block(plan, site, random);
+  const masted = top > TOWER.beaconFrom && kind !== 'slant' && kind !== 'round';
+  if (masted) mast(plan, standAt(site.x, site.z, site.yaw), top - 0.4, random);
+  plan.raised.push({ kind, site, top, tip: masted ? plan.beacons.at(-1)?.[1] ?? top : Infinity, from, until: marksOf(plan) });
 }

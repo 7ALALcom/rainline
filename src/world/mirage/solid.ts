@@ -20,6 +20,7 @@ export interface Block extends Skin {
 const TIE = 0.001;
 const WHITE: Triple = [1, 1, 1];
 const PLAIN: Quad = [0, 0, 0, 0];
+const ORIGIN = [0, 0] as const;
 
 export const cellsAcross = (metres: number, cell: number): number => Math.max(1, Math.round(metres / cell - TIE));
 
@@ -38,14 +39,14 @@ export class Solid {
     const [a, b, c] = corners;
     if (!a || !b || !c) return;
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, length = Math.hypot(nx, ny, nz) || 1;
-    for (let k = 1; k < corners.length - 1; k++) for (const i of [0, k, k + 1]) {
-      const corner = corners[i] ?? a, uv = uvs[i] ?? [0, 0];
-      this.positions.push(...corner);
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, length = Math.hypot(nx, ny, nz) || 1, tag = skin.tag ?? PLAIN, colour = skin.colour ?? WHITE;
+    for (let k = 1; k < corners.length - 1; k++) for (let turn = 0; turn < 3; turn++) {
+      const i = turn === 0 ? 0 : k + turn - 1, corner = corners[i] ?? a, uv = uvs[i] ?? ORIGIN;
+      this.positions.push(corner[0], corner[1], corner[2]);
       this.normals.push(nx / length, ny / length, nz / length);
-      this.uvs.push(...uv);
-      this.tags.push(...(skin.tag ?? PLAIN));
-      this.colours.push(...(skin.colour ?? WHITE));
+      this.uvs.push(uv[0], uv[1]);
+      this.tags.push(tag[0], tag[1], tag[2], tag[3]);
+      this.colours.push(colour[0], colour[1], colour[2]);
     }
   }
 

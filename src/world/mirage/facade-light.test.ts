@@ -76,3 +76,18 @@ test('the evening glass runs from warm above the roofs to blue overhead', () => 
   assert.ok(rise[0] < rise[1] && top[0] < top[1] && rise[1] < top[1] && away < 1 && toward > 1);
   assert.ok(cloud.share[0] < cloud.share[1] && cloud.lit[0] > cloud.lit[2] && cloud.clear[0] < cloud.clear[2], 'clouds catch the sun, the clear sky between them is blue');
 });
+
+test('street light climbs a tower and fades, the side that looks to the middle of the city takes more of it, and the top sinks into a thin warm haze', () => {
+  const { tower: { sides, turns, rise }, street, veil } = FACADE_LIGHT, washed = (high: number): number => Math.exp(-Math.max(high - street.level, 0) / street.fade), veiled = (high: number, away: number): number => veil.most * smoothstep(veil.rise[0], veil.rise[1], high) * (1 - Math.exp(-Math.max(away - veil.clear, 0) / veil.metres));
+  assert.ok(washed(10) > 0.7 && washed(30) > 0.2 && washed(80) < 0.05);
+  assert.ok(sides[1] / sides[0] > 2 && sides[1] / sides[0] < 4 && turns[0] < 0 && turns[1] < 1 && rise[0] < rise[1]);
+  for (const [red, green, blue] of [street.colour, veil.colour]) assert.ok(red > green && green > blue);
+  assert.ok(veiled(4, 900) === 0 && veiled(90, 100) < 0.08 && veiled(90, 400) > 0.2 && veiled(200, 3000) < 0.5, 'near walls stay clear and no tower drowns');
+});
+
+test('a floodlit crown is brightest at its ledge, shows its single lamps there and only an even light higher up', () => {
+  const { fall, begins, scallop } = FACADE_LIGHT.flood, light = (across: number, above: number): number => smoothstep(begins[0], begins[1], above) * Math.exp(-above / fall) * (1 - scallop.deep * Math.exp(-above / scallop.fall) * Math.cos(across * Math.PI));
+  assert.ok(light(1, 1) > light(0, 1) * 2 && light(1, 14) < light(0, 14) * 1.05);
+  assert.ok(light(1, 1.5) > light(1, 9) * 2 && light(1, 9) > light(1, 20) * 2);
+  for (const across of [0, 0.5, 1]) assert.ok(light(across, 0) === 0 && light(across, 2) > 0);
+});

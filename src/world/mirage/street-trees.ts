@@ -19,7 +19,7 @@ export const STREET_TREES = {
   promenade: { from: 662, to: 926, every: 15.5, lateral: 16.2, scale: [1.3, 1.9] },
   hanging: { from: 664, to: 926, every: 11, chance: 0.6, lateral: 14.05, scale: [0.9, 1.35] },
   levels: [{ name: 'near', from: 0, until: 42, step: 2 }, { name: 'mid', from: 42, until: 110, step: 4 }, { name: 'far', from: 110, until: 330, step: 8 }],
-  lamp: { reach: 7.5, colour: [0.97, 0.95, 0.9], gain: 2.4, through: 0.5, shade: [0.15, 0.85], most: 0.12 },
+  lamp: { reach: 7.5, colour: [1, 0.8, 0.55], gain: 7.2, through: [0.46, 0.46, 0.25], shade: [0.15, 0.85], most: 0.3, calm: 0.42 },
   middle: { olive: 2.9, bougain: 0.4, cypress: 2.6 },
   dark: { sky: 0.22, passing: 0.4, falls: [0.35, 1] },
   bark: [0.62, 0.58, 0.52],
@@ -39,13 +39,13 @@ export const STREET_TREES = {
 const { lamp: streetLamp, middle: crownMiddle, dark } = STREET_TREES, VERTEX = 'attribute vec4 color;\nattribute vec3 aLamp;\nvarying vec2 vTone;\nvarying vec3 vLamp;\nuniform float uCrownMiddle;';
 const SHAPE = UNEVEN_GLSL.body(`fract(dot(instanceMatrix[3].xz, ${glslVector(STREET_TREES.lot)}))`), { depth: crownDepth, lump: crownLump } = STREET_TREES;
 
-const LAMP_VERTEX = `vTone = color.ra;
+export const LAMP_VERTEX = `vTone = color.ra;
 vec3 lampWay = aLamp - (instanceMatrix * vec4(position, 1.0)).xyz, crownOut = mat3(instanceMatrix) * (position - vec3(0.0, uCrownMiddle, 0.0));
 float lampAway = max(length(lampWay), 0.001), lampFaced = dot(crownOut, lampWay) / max(length(crownOut) * lampAway, 0.001) * 0.5 + 0.5;
 vLamp = (viewMatrix * vec4(lampWay / lampAway, 0.0)).xyz * (lampFaced * lampFaced / (1.0 + lampAway * lampAway / ${glslNumber(streetLamp.reach ** 2)}));`;
 
-const LAMP_LIGHT = `float lampLean = dot(normal, vLamp);
-vec3 lampSent = diffuseColor.rgb * ${glslVector(streetLamp.colour.map((part) => +(part * streetLamp.gain).toFixed(3)))} * (max(lampLean, 0.0) + ${glslNumber(streetLamp.through)} * max(-lampLean, 0.0)) * (${glslNumber(streetLamp.shade[0])} + ${glslNumber(streetLamp.shade[1])} * vTone.x);
+export const LAMP_LIGHT = `float lampLean = dot(normal, vLamp);
+vec3 lampSent = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), ${glslNumber(streetLamp.calm)}) * ${glslVector(streetLamp.colour.map((part) => +(part * streetLamp.gain).toFixed(3)))} * (max(lampLean, 0.0) + ${glslVector(streetLamp.through)} * max(-lampLean, 0.0)) * (${glslNumber(streetLamp.shade[0])} + ${glslNumber(streetLamp.shade[1])} * vTone.x);
 float lampPeak = max(lampSent.r, max(lampSent.g, lampSent.b));
 totalEmissiveRadiance += lampSent * (${glslNumber(streetLamp.most)} * (1.0 - exp(-lampPeak / ${glslNumber(streetLamp.most)})) / max(lampPeak, 0.0001));`;
 
@@ -65,7 +65,7 @@ reflectedLight.directDiffuse *= mix(1.0, ${glslNumber(dark.passing)}, treeNight)
 
 type StreetSpecies = keyof typeof crownMiddle;
 
-function leafMaterial(species: StreetSpecies, sheet: string, assets: FloraAssets, shared: MirageUniforms): THREE.MeshStandardMaterial | null {
+export function leafMaterial(species: StreetSpecies, sheet: string, assets: FloraAssets, shared: MirageUniforms): THREE.MeshStandardMaterial | null {
   const maps = assets.sheets.get(`${species}-${sheet}`), { tint } = FLORA.species[species], leafy = sheet === 'leaf', ivy = leafy && species === 'bougain';
   if (!maps) return null;
   return finish(new THREE.MeshStandardMaterial({ ...maps, roughness: leafy ? 0.7 : 0.95, side: THREE.DoubleSide, ...(leafy ? { alphaTest: FLORA.alpha, alphaToCoverage: true } : {}) }), shared, `street-${species}-${sheet}`, {

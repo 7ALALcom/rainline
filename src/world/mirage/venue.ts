@@ -73,7 +73,9 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
   const coast = yield* assembleCoast(track, shared, { ...mirageAssets(), dress: villageDress(track, mirageAssets().dress) });
   yield;
   const harbour = buildHarbour(track, shared);
-  const city = buildNight(track, shared, stage.reflection), bridge = buildBridge(track, shared), monorail = buildMonorail(track, shared);
+  const city = buildNight(track, shared, stage.reflection);
+  yield;
+  const bridge = buildBridge(track, shared), monorail = buildMonorail(track, shared);
   const water = buildWater(track, stage.waterReflection, shared, mirageAssets().land.shore);
   const ahead = new THREE.Vector3(), size = new THREE.Vector2(), pixels = (): number => stage.renderer.getDrawingBufferSize(size).y, glimmer = buildGlimmer(track, mirageAssets().land.geometry, pixels);
   yield;

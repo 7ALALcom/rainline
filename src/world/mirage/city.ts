@@ -29,7 +29,7 @@ function kindOf(random: Random, centre: number, storeys: number): TowerKind {
 }
 
 export function planCity(track: Track): NightCity {
-  const random = seededRandom(4021), plan: CityPlan = { walls: new Solid(), trim: new Solid(), stone: [], metal: [], round: [], beacons: [] };
+  const random = seededRandom(4021), plan: CityPlan = { walls: new Solid(), trim: new Solid(), stone: [], metal: [], round: [], beacons: [], raised: [] };
   const { back, downtown } = CITY_PLAN, beside = (station: number, lateral: number): { x: number; z: number; yaw: number } => {
     const sample = sampleAt(track, Math.round(station));
     return { x: sample.x + sample.nx * lateral, z: sample.z + sample.nz * lateral, yaw: Math.atan2(-sample.nx, -sample.nz) };
