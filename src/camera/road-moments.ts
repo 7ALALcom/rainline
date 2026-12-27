@@ -3,10 +3,11 @@ import type { CarState } from '../../sim/car.ts';
 import { COURSE_FEEL, crossed, JOINTS } from '../course-feel.ts';
 import { SKY } from '../../sim/mirage/sky-way.ts';
 import { tunnelShelter } from '../../sim/mirage/world.ts';
-import type { Route } from '../road-route.ts';
+import { tripOf, type Route } from '../road-route.ts';
 import { stepSpring, type SpringState } from '../ui-spring.ts';
 import { createAirTime, type AirTime, type Flight } from './air-time.ts';
 import { craftPace } from './craft-view.ts';
+import { tripJolt } from './voyage-view.ts';
 
 export const MOMENTS = {
   airFloatRate: 11.5,
@@ -74,7 +75,7 @@ export function slamWeight(rise: number): number {
 export function createRoadMoments(): RoadMoments {
   const [liftRate, liftPhase] = MOMENTS.buffetLiftWave;
   const air = createAirTime(), hit: SpringState = { x: 0, v: 0 }, joint: SpringState = { x: 0, v: 0 };
-  let pace = 1, blow = 0, lean = 0, sway = 0, lift = 0, station = Number.NaN, along = Number.NaN, splash = Number.NaN, slammed = 0;
+  let pace = 1, blow = 0, lean = 0, sway = 0, lift = 0, station = Number.NaN, along = Number.NaN, trip = Number.NaN, splash = Number.NaN, slammed = 0;
   const strike = (from: number, to: number, speed: number): void => {
     for (const axle of [COURSE_FEEL.axle, -COURSE_FEEL.axle]) if (crossed(JOINTS, from + axle, to + axle)) joint.v -= MOMENTS.jointSpeed * clamp(speed / MOMENTS.jointFull, 0, 1);
   };
@@ -95,7 +96,7 @@ export function createRoadMoments(): RoadMoments {
     reset() {
       air.reset();
       hit.x = hit.v = joint.x = joint.v = blow = lean = sway = lift = slammed = 0;
-      station = along = splash = Number.NaN;
+      station = along = trip = splash = Number.NaN;
       pace = 1;
     },
     step(car, ride, height, grade, seconds, dt, route = null) {
@@ -108,9 +109,12 @@ export function createRoadMoments(): RoadMoments {
       const passed = blow * (1 - Math.exp(-dt / MOMENTS.hitSeconds));
       blow -= passed;
       hit.v -= passed;
-      pace = !onRoad ? craftPace(route.along, car.speed) : ride && air.flying ? slowTime(place, car.speed, air.share) : 1;
+      const far = route ? tripOf(route) : null;
+      if (far !== null) hit.v -= tripJolt(trip, far);
+      trip = far ?? Number.NaN;
+      pace = !onRoad ? craftPace(route.along, car.speed, far !== null) : ride && air.flying ? slowTime(place, car.speed, air.share) : 1;
       if (onRoad && ride?.grounded && Number.isFinite(station)) strike(station, place, car.speed);
-      if (!onRoad && along < SKY.wheels && route.along >= SKY.wheels) joint.v -= MOMENTS.wheelsDown;
+      if (!onRoad && far === null && along < SKY.wheels && route.along >= SKY.wheels) joint.v -= MOMENTS.wheelsDown;
       station = onRoad ? place : Number.NaN;
       along = onRoad ? Number.NaN : route.along;
       stepSpring(hit, 0, MOMENTS.hit, dt);

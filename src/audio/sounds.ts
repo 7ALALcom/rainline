@@ -5,6 +5,7 @@ export const LOOP_SOUNDS = [
   'wind-loop', 'road-wet-loop', 'gravel-loop', 'scrape-loop', 'nitro-loop', 'police-siren-loop',
   'craft-jet-loop', 'craft-air-loop', 'craft-boat-loop', 'craft-water-loop', 'craft-spray-loop', 'craft-servo-loop', 'craft-rise-loop', 'craft-pour-loop',
   'far-helicopter-loop', 'far-rival-ostro-loop', 'far-rival-ponente-loop', 'far-rival-libeccio-loop',
+  'voyage-deep-loop', 'voyage-screw-loop', 'voyage-drill-loop', 'voyage-cave-loop', 'voyage-lava-loop', 'voyage-core-loop', 'voyage-rocket-loop', 'voyage-orbit-loop', 'voyage-fire-loop',
 ] as const;
 
 export const SHOT_SOUNDS = [
@@ -21,6 +22,8 @@ export const SHOT_SOUNDS = [
   'far-count-start', 'far-count-10', 'far-count-9', 'far-count-8', 'far-count-7', 'far-count-6', 'far-count-5', 'far-count-4', 'far-count-3', 'far-count-2', 'far-count-1', 'far-count-lift',
   'far-launch', 'far-rise', 'far-sink', 'far-draw-falls', 'far-draw-lands', 'far-road-breaks',
   'craft-latch', 'craft-hull', 'craft-splash', 'craft-slam', 'craft-lock',
+  'voyage-plunge', 'voyage-ping', 'voyage-whale-1', 'voyage-whale-2', 'voyage-unfold', 'voyage-spin', 'voyage-bite', 'voyage-break', 'voyage-crystal', 'voyage-lava-splash', 'voyage-heart',
+  'voyage-erupt', 'voyage-ignite', 'voyage-dawn', 'voyage-station', 'voyage-boom', 'voyage-home',
 ] as const;
 
 
@@ -28,7 +31,10 @@ export type LoopSound = (typeof LOOP_SOUNDS)[number];
 export type ShotSound = (typeof SHOT_SOUNDS)[number];
 export type SoundName = LoopSound | ShotSound;
 
+export const TRIP_MARK = 'voyage-';
 export const ALL_SOUNDS: readonly SoundName[] = [...LOOP_SOUNDS, ...SHOT_SOUNDS];
+export const START_SOUNDS: readonly SoundName[] = ALL_SOUNDS.filter((name) => !name.startsWith(TRIP_MARK));
+export const TRIP_SOUNDS: readonly SoundName[] = ALL_SOUNDS.filter((name) => name.startsWith(TRIP_MARK));
 
 export const FALLBACK_SOUNDS: Partial<Record<SoundName, string>> = {
   'engine-loop': 'audio/fallback/engine.ogg',

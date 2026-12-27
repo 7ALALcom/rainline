@@ -6,7 +6,7 @@ import type { Corridor } from '../world/car-contact.ts';
 import { carHull, hullOfPieces, pieceOf, type CarHull, type HullPiece } from '../world/car-hull.ts';
 import { clearParts, CRAFT_EXTENT, craftKindAt, craftParts, craftRoom, createCraft, FLOAT, floatWidth, FLY, foredeckShare, freshParts, glide, powerOf, reachAt, seaRide, SPECK, stepBoat, stepPlane, wingWidth, type Craft, type CraftParts, type CraftPlace } from './craft.ts';
 import { RACE_LINE, type RaceLine } from './race-line.ts';
-import { flightHeight, GORE, SKY, type WayName, type Ways } from './sky-way.ts';
+import { flightHeight, GORE, SKY, type ForkWay, type Ways } from './sky-way.ts';
 
 export const RIVAL_WAY = {
   lines: 200,
@@ -91,7 +91,7 @@ export interface Lane {
 }
 
 export interface Placed {
-  readonly way: WayName;
+  readonly way: ForkWay;
   readonly metres: number;
   readonly lateral: number;
 }
@@ -101,7 +101,7 @@ export interface Footing {
   readonly metres: number;
 }
 
-export const footingOf = ({ way, along, distance }: { readonly way: WayName; readonly along: number; readonly distance: number }, road: Track, ways: Ways | null | undefined): Footing => (ways && way === 'sky' ? { track: ways.sky.track, metres: along } : { track: road, metres: distance });
+export const footingOf = ({ way, along, distance }: { readonly way: ForkWay; readonly along: number; readonly distance: number }, road: Track, ways: Ways | null | undefined): Footing => (ways && way === 'sky' ? { track: ways.sky.track, metres: along } : { track: road, metres: distance });
 
 export interface Sighting {
   readonly gap: number;
@@ -137,7 +137,7 @@ export function skyLimit(ways: Ways, along: number): number {
   return at - ways.aside(over) + half + RIVAL_WAY.bodyHalf + RIVAL_WAY.noseRoom;
 }
 
-export type Heading = WayName | 'player';
+export type Heading = ForkWay | 'player';
 
 export const headsFor = (fork: Heading, ahead: number): Heading => (ahead > RIVAL_WAY.shows ? 'bridge' : fork);
 
@@ -364,7 +364,7 @@ export function squeezed({ lateral: here }: { readonly lateral: number }, along:
 }
 
 export interface Timetable {
-  toJoin(way: WayName, metres: number, form: number): number;
+  toJoin(way: ForkWay, metres: number, form: number): number;
 }
 
 interface Hours {
@@ -399,7 +399,7 @@ function flownSpeeds(ways: Ways): Float64Array {
 
 export function createTimetable(ways: Ways, line: RaceLine): Timetable {
   const speeds = flownSpeeds(ways), { sky } = ways, parts = sky.toMain(SKY.parts), closes = sky.toMain(SKY.closes);
-  const tables: Readonly<Record<WayName, Hours>> = {
+  const tables: Readonly<Record<ForkWay, Hours>> = {
     sky: hoursOf(SKY.parts, SKY.closes, (along) => ({ seconds: 1 / Math.max(1, speeds[Math.round(along - SKY.parts)] ?? RACE_LINE.top), aloft: craftKindAt(along) !== 'car' })),
     bridge: hoursOf(parts, closes, (station) => ({ seconds: 1 / line.speedAt(station), aloft: false })),
   };

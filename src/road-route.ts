@@ -3,7 +3,9 @@ import type { CarState } from '../sim/car.ts';
 import { mod } from '../sim/math.ts';
 import type { CourseDrive } from '../sim/mirage/course-drive.ts';
 import type { Craft } from '../sim/mirage/craft.ts';
-import { atSea, inFlight, SEA_LEVEL, SKY, type WayName } from '../sim/mirage/sky-way.ts';
+import { atSea, inFlight, SEA_LEVEL, SKY, type ForkWay, type WayName } from '../sim/mirage/sky-way.ts';
+import { VOYAGE } from '../sim/mirage/voyage.ts';
+import { voyageAlong } from '../sim/mirage/voyage-path.ts';
 import { locate, sampleAt } from '../sim/track.ts';
 import { debrisFloor } from './fx/debris-floor.ts';
 
@@ -28,7 +30,15 @@ export interface Fronts {
 
 const ALONE: Fronts = { lead: 0, split: 0 };
 
-export const wayAsked = (search: string): WayName => (new URLSearchParams(search).get('route') === 'sky' ? 'sky' : 'bridge');
+export function wayAsked(search: string): WayName {
+  const asked = new URLSearchParams(search).get('route');
+  return asked === 'voyage' || asked === 'sky' ? asked : 'bridge';
+}
+
+export const forkAsked = (search: string): ForkWay => (wayAsked(search) === 'bridge' ? 'bridge' : 'sky');
+export const voyageAsked = (search: string): boolean => VOYAGE.open || new URLSearchParams(search).has('voyage') || wayAsked(search) === 'voyage';
+
+export const tripOf = ({ way, along }: Pick<Route, 'way' | 'along'>): number | null => (way === 'voyage' ? voyageAlong(along) : null);
 
 const overWater = ({ way }: CourseDrive, along: number): boolean => way.name === 'sky' && (inFlight(along) || atSea(along));
 
@@ -39,7 +49,7 @@ export function routeOf(drive: CourseDrive, car: CarState, x: number, z: number,
 }
 
 export function confineToRoad(position: THREE.Vector3, drive: CourseDrive, car: CarState): number {
-  if (overWater(drive, car.progress)) return 0;
+  if (drive.voyage || overWater(drive, car.progress)) return 0;
   const { circuit } = drive, location = locate(circuit, position.x, position.z, car.trackIndex), over = Math.abs(location.lateral) - (circuit.wallOffset - ROAD_ROUTE.cameraRoom);
   if (over <= 0) return 0;
   const sample = sampleAt(circuit, location.index), side = Math.sign(location.lateral);
@@ -49,6 +59,7 @@ export function confineToRoad(position: THREE.Vector3, drive: CourseDrive, car: 
 }
 
 export function floorUnder(x: number, z: number, drive: CourseDrive, car: CarState): number {
+  if (drive.voyage) return Number.NEGATIVE_INFINITY;
   if (drive.ride.sunk > 0) return SEA_LEVEL;
   const floor = debrisFloor(drive.circuit, car.trackIndex)(x, z), slipping = drive.way.name === 'sky' && car.progress >= SKY.wheels && car.progress < SKY.wheels + ROAD_ROUTE.slipMetres;
   return overWater(drive, car.progress) || slipping ? Math.max(floor, SEA_LEVEL) : floor;

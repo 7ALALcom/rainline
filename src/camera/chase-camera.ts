@@ -6,11 +6,12 @@ import { clamp, damp, dampAngle, lerp, smoothstep, wrapAngle } from '../../sim/m
 import { CRAFT_EXTENT, type Craft } from '../../sim/mirage/craft.ts';
 import { SKY } from '../../sim/mirage/sky-way.ts';
 import { frameAlong, type Track, type TrackFrame } from '../../sim/track.ts';
-import type { Route } from '../road-route.ts';
+import { tripOf, type Route } from '../road-route.ts';
 import { createBoostPunch, PUNCH } from './boost-punch.ts';
 import { CABIN, CabinView, headUp } from './cabin-view.ts';
 import type { AirTime, Flight } from './air-time.ts';
 import { aboveFloor, craftTurn, createCraftView, sceneShare } from './craft-view.ts';
+import { voyageAir } from './voyage-view.ts';
 import { FinishShot } from './finish-shot.ts';
 import { createFreeLook, freeLookYaw, resetFreeLook, stepFreeLook, turnFreeLook } from './free-look.ts';
 import { OpeningShot } from './opening-shot.ts';
@@ -458,7 +459,7 @@ export class ChaseCamera {
     this.fov = damp(this.fov, wantedFov, CHASE.fovDampRate, dt);
     stepFreeLook(this.look, this.lookingBack, car.speed, dt);
     const lookShare = this.lookingBack ? 0 : 1 - smoothstep(CHASE.freeLookNeutralYaw, CHASE.turnLookReleaseYaw, Math.abs(this.look.yaw));
-    const flight = this.route?.way === 'sky' ? sceneShare(this.route.along, CHASE.touchFar.flight) : 0;
+    const trip = this.route ? tripOf(this.route) : null, flight = trip !== null ? voyageAir(trip) : this.route?.way === 'sky' ? sceneShare(this.route.along, CHASE.touchFar.flight) : 0;
     const touch = this.thumbs && this.view === 'far' ? 1 - flight : 0;
     const narrow = touch * (1 - smoothstep(...CHASE.touchFar.aspect, aspect));
     const slideLook = 1 - lerp(narrow, touch, CHASE.touchFar.center);

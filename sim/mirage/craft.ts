@@ -1,8 +1,9 @@
 import type { CarInput } from '../car.ts';
 import { clamp, damp, lerp, smoothstep } from '../math.ts';
 import { channelHalf, flightHeight, SEA_LEVEL, SKY } from './sky-way.ts';
+import { freshKit, type VoyageKit } from './voyage.ts';
 
-export type CraftKind = 'car' | 'plane' | 'boat';
+export type CraftKind = 'car' | 'plane' | 'boat' | 'sub' | 'drill' | 'ship';
 
 export interface CraftParts {
   wheels: number;
@@ -138,6 +139,7 @@ export interface Craft {
   afloat: number;
   splash: number;
   readonly parts: CraftParts;
+  readonly kit: VoyageKit;
 }
 
 export interface CraftPlace {
@@ -148,7 +150,7 @@ export interface CraftPlace {
 }
 
 export const freshParts = (): CraftParts => ({ wheels: 0, tail: 0, wings: 0, jet: 0, hull: 0, deck: 0 });
-export const createCraft = (): Craft => ({ kind: 'car', lead: 0, y: 0, climb: 0, pitch: 0, roll: 0, spin: 0, thrust: 0, afloat: 0, splash: 0, parts: freshParts() });
+export const createCraft = (): Craft => ({ kind: 'car', lead: 0, y: 0, climb: 0, pitch: 0, roll: 0, spin: 0, thrust: 0, afloat: 0, splash: 0, parts: freshParts(), kit: freshKit() });
 export const isAloft = (craft: Pick<Craft, 'kind'> | null | undefined): boolean => craft != null && craft.kind !== 'car';
 export const craftKindAt = (along: number): CraftKind => (along < SKY.leaps || along >= SKY.wheels ? 'car' : along < SKY.splashes ? 'plane' : 'boat');
 

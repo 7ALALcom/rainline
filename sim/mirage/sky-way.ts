@@ -41,13 +41,15 @@ export const CHANNEL = { air: 26, sea: 24, opens: 46, funnel: 84, foot: DECK_HAL
 export const FLIGHT_PATH = [[SKY.leaps, SKY_RAMP.height], [1455, 17], [1520, 26.4], [1600, 27.5], [1655, 25], [1700, 16.5], [1745, 4.2], [SKY.splashes, SEA_LEVEL + 0.3]] as const;
 const RAIL_STEP = 3, MERGE_FADE = 24, SPLASH_EASE = 0.35, OVERLAP = 40, JOINT = 26;
 
-export type WayName = 'bridge' | 'sky';
+export type ForkWay = 'bridge' | 'sky';
+export type WayName = ForkWay | 'voyage';
 
 export interface Way {
   readonly name: WayName;
   readonly track: Track;
   toMain(along: number): number;
   fromMain(station: number): number;
+  raced?(along: number): number;
 }
 
 export interface Gore {

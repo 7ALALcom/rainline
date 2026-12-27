@@ -11,7 +11,7 @@
   visibility: hidden;
 }
 .top-left .readout, .top-right .readout { transform: translateY(-10px); }
-.hud:is([data-mode='racing'], [data-mode='countdown']) :is(.lap, .speedo, .damage, .course-map, .score.on, .perf.on, .radio.on) { opacity: 1; transform: none; visibility: visible; }
+.hud:is([data-mode='racing'], [data-mode='countdown']) :is(.lap, .speedo, .damage, .course-map, .score.on, .trip.on, .perf.on, .radio.on) { opacity: 1; transform: none; visibility: visible; }
 
 .readout { display: grid; gap: 3px; }
 .readout-value { font: var(--large); line-height: 0.92; transform-origin: right center; }
@@ -22,12 +22,21 @@
 .place.on { max-width: 7em; margin-right: 14px; opacity: 1; }
 .place-now { font: 800 calc(var(--dial) * 0.36)/0.8 var(--face); }
 .place-field { font: var(--large); color: var(--dim); }
+.trip { margin-top: 14px; }
+.trip .swap { justify-items: start; }
 .score { justify-items: end; text-align: right; }
 .score .best { justify-items: end; }
 .perf { display: flex; gap: 10px; margin-top: 4px; color: var(--dim); }
 
-.course-map { width: var(--map); }
-.course-map svg { display: block; width: 100%; overflow: visible; }
+.course-map { position: relative; width: var(--map); }
+.course-map svg { display: block; width: 100%; overflow: visible; transition: opacity var(--fade), transform var(--move); }
+.course-map .trip-globe { position: absolute; left: 0; bottom: 0; opacity: 0; transform: scale(0.6); }
+.course-map.away > svg { opacity: 0; transform: scale(0.6); }
+.course-map.away > .trip-globe { opacity: 1; transform: none; }
+.trip-globe .earth { fill: rgba(6, 8, 10, 0.42); stroke: var(--ink); stroke-width: 3; }
+.trip-globe .mantle { fill: none; stroke: var(--dim); stroke-width: 1.2; }
+.trip-globe .core { fill: var(--accent); opacity: 0.55; }
+.trip-globe .whole { stroke-width: 1.5; opacity: 0.72; }
 .course-map path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
 .course-map .under { stroke: rgba(6, 8, 10, 0.42); stroke-width: 8; }
 .course-map .whole { stroke: var(--ink); stroke-width: 3; }
@@ -62,12 +71,15 @@
 
 .speedo > :is(.speed, .unit, .gear, .craft-icon, .nitro-icon) { position: absolute; left: 50%; translate: -50% 0; }
 .speed { top: calc(33 * var(--part)); font: 800 calc(46 * var(--part))/0.76 var(--face); }
+.speed { transition: transform var(--move); }
+.speed[data-wide='wide'] { transform: scale(0.78); }
+.speed[data-wide='widest'] { transform: scale(0.64); }
 .unit { top: calc(70 * var(--part)); }
 .unit > span, .gear > span { justify-self: center; }
 .gear { top: calc(14 * var(--part)); font: var(--large); transition: color var(--quick), opacity var(--fade), transform var(--move); }
 .craft-icon { top: calc(11 * var(--part)); width: calc(19 * var(--part)); height: calc(19 * var(--part)); opacity: 0; transform: translateY(calc(9 * var(--part))) scale(0.6); transition: opacity var(--fade), transform var(--move); }
-.speedo[data-craft='plane'] .craft-icon.plane, .speedo[data-craft='boat'] .craft-icon.boat { opacity: 1; transform: none; }
-.speedo:is([data-craft='plane'], [data-craft='boat']) .gear { opacity: 0; transform: translateY(calc(-9 * var(--part))) scale(0.6); }
+.speedo[data-craft='plane'] .craft-icon.plane, .speedo[data-craft='boat'] .craft-icon.boat, .speedo[data-craft='sub'] .craft-icon.sub, .speedo[data-craft='drill'] .craft-icon.drill, .speedo[data-craft='ship'] .craft-icon.ship { opacity: 1; transform: none; }
+.speedo:is([data-craft='plane'], [data-craft='boat'], [data-craft='sub'], [data-craft='drill'], [data-craft='ship']) .gear { opacity: 0; transform: translateY(calc(-9 * var(--part))) scale(0.6); }
 .redline .gear { color: var(--red); }
 .nitro-icon { bottom: calc(9 * var(--part)); color: var(--accent); transition: opacity var(--fade), transform var(--move); }
 .speedo:is([data-nitro='refill'], [data-nitro='cooling']) .nitro-icon { opacity: 0.4; }

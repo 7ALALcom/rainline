@@ -1,6 +1,7 @@
 import { clamp, lerp, smoothstep } from '../../sim/math.ts';
 import { freshParts, PART_NAMES, type CraftKind, type CraftParts } from '../../sim/mirage/craft.ts';
 import { SKY } from '../../sim/mirage/sky-way.ts';
+import type { VoyageKit } from '../../sim/mirage/voyage.ts';
 import { slamWeight } from '../camera/road-moments.ts';
 import { DRAWBRIDGE } from '../world/mirage/draw-plan.ts';
 import { HEAVE, settledAt } from '../world/mirage/heave.ts';
@@ -22,7 +23,7 @@ export const CRAFT_SOUND = {
   boat: { gain: 0.57, idle: 0.42, pushed: 0.7, going: 0.45, comes: [SKY.splashes + 3, SKY.splashes + 58], goes: [SKY.wheels - 6, SKY.wheels + 44], top: 63, rate: [0.74, 1.16], thrust: 0.1, hop: 0.16 },
   water: { gain: 0.31, power: 0.9, clear: 0.45, rate: [0.8, 1.12] },
   spray: { gain: 0.3, power: 1.8, clear: 0.6, rate: [0.86, 1.1] },
-  servo: { gain: 0.33, rate: [0.8, 1.26], share: { wheels: 0.6, tail: 0.75, wings: 1, jet: 0.6, hull: 0.9, deck: 0.72 } },
+  servo: { gain: 0.33, rate: [0.8, 1.26], share: { wheels: 0.6, tail: 0.75, wings: 1, jet: 0.6, hull: 0.9, deck: 0.72 }, kit: { screws: 0.8, head: 1.3, grips: 1, rockets: 1.1, heat: 0 } },
   rise: { gain: 1.5, reach: 95, fades: [12, 24], rate: [0.9, 1.06] },
   pour: { gain: 0.62, late: 10, fades: [22, 74] },
   waves: { fork: { ...HEAVE.waves.deck, last: 1322 }, slip: { ...HEAVE.waves.slip, last: 2265 } },
@@ -55,6 +56,7 @@ export const createCraftMix = (): CraftMix => ({
   },
 });
 
+const KIT_NAMES = ['screws', 'head', 'grips', 'rockets', 'heat'] as const satisfies readonly (keyof VoyageKit)[];
 const WAVE_NAMES = ['fork', 'slip'] as const;
 type WaveName = (typeof WAVE_NAMES)[number];
 export const waveDone = (name: WaveName): number => settledAt(CRAFT_SOUND.waves[name], CRAFT_SOUND.waves[name].last);
@@ -94,6 +96,13 @@ export function partsMoving(parts: CraftParts): number {
   return most;
 }
 
+export function kitMoving(kit: VoyageKit): number {
+  const { kit: share } = CRAFT_SOUND.servo;
+  let most = 0;
+  for (const part of KIT_NAMES) most = Math.max(most, 4 * kit[part] * (1 - kit[part]) * share[part]);
+  return most;
+}
+
 function set(into: CraftVoice, volume: number, rate: number): void {
   into.volume = volume;
   into.rate = rate;
@@ -102,7 +111,7 @@ function set(into: CraftVoice, volume: number, rate: number): void {
 export function mixCraft(course: CourseSound | undefined, speed: number, into: CraftMix, led = ledBy(course)): CraftMix {
   const { voices } = into, { jet, air, boat, water, spray, servo, rise, pour, slowPitch, fastest } = CRAFT_SOUND, craft = course?.craft, station = course?.station ?? 0, slow = 1 - slowPitch * (1 - (course?.pace ?? 1));
   const lead = clamp(craft?.lead ?? 0, 0, 1), thrust = clamp(craft?.thrust ?? 0, 0, 1), afloat = clamp(craft?.afloat ?? 0, 0, 1), fast = clamp(speed / air.top, 0, fastest), going = clamp(speed / boat.top, 0, fastest);
-  const drowned = smoothstep(...jet.drowns, station), sailing = craft ? smoothstep(...boat.comes, station) * (1 - smoothstep(...boat.goes, station)) : 0;
+  const away = typeof course?.trip === 'number', drowned = away ? 0 : smoothstep(...jet.drowns, station), sailing = !craft ? 0 : away ? 1 : smoothstep(...boat.comes, station) * (1 - smoothstep(...boat.goes, station));
   into.own = 1 - lead;
   set(voices['craft-jet-loop'], jet.gain * thrust ** jet.power * (craft?.parts.jet ?? 0), lerp(...jet.rate, thrust) * slow);
   const diving = 1 + air.dive * clamp(-(craft?.climb ?? 0) / air.diveClimb, 0, 1) * (1 - drowned);
@@ -110,10 +119,10 @@ export function mixCraft(course: CourseSound | undefined, speed: number, into: C
   set(voices['craft-boat-loop'], boat.gain * sailing * lerp(boat.idle, 1, clamp(thrust * boat.pushed + going * boat.going, 0, 1)), (lerp(...boat.rate, Math.min(1, going)) + boat.thrust * thrust + boat.hop * (1 - afloat) * sailing) * slow);
   set(voices['craft-water-loop'], water.gain * sailing * going ** water.power * lerp(water.clear, 1, afloat), lerp(...water.rate, Math.min(1, going)) * slow);
   set(voices['craft-spray-loop'], spray.gain * sailing * going ** spray.power * lerp(spray.clear, 1, afloat), lerp(...spray.rate, Math.min(1, going)) * slow);
-  const turning = craft ? partsMoving(craft.parts) : 0;
+  const turning = craft ? Math.max(partsMoving(craft.parts), away ? kitMoving(craft.kit) : 0) : 0;
   set(voices['craft-servo-loop'], servo.gain * turning, lerp(...servo.rate, turning) * slow);
   let rising = 0, pouring = 0;
-  if (course) for (const name of WAVE_NAMES) {
+  if (course && !away) for (const name of WAVE_NAMES) {
     rising = Math.max(rising, moving(name, station, led, 0, rise.fades));
     pouring = Math.max(pouring, moving(name, station, led, pour.late, pour.fades));
   }

@@ -8,6 +8,7 @@ import type { FarVoice } from '../audio/far-voices.ts';
 import type { Route } from '../road-route.ts';
 import type { RoadSurface } from './road-material.ts';
 import type { BeamUniforms } from './road-pool.ts';
+import type { VoyageWorld } from './voyage/voyage-world.ts';
 
 export type VenueId = 'world' | 'coast' | 'city' | 'beaver' | 'mirage';
 
@@ -48,6 +49,7 @@ export interface VenueView {
   readonly speed?: number;
   readonly route?: Route | undefined;
   readonly brakeLevel?: number;
+  readonly craft?: THREE.Matrix4;
 }
 
 export interface Venue {
@@ -66,6 +68,7 @@ export interface Venue {
   readonly terrain: Terrain;
   readonly voices?: readonly FarVoice[];
   readonly jolt?: number;
+  readonly voyage?: VoyageWorld;
   update(view: VenueView): number;
   dispose?(): void;
 }

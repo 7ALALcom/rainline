@@ -1,5 +1,7 @@
 import { lowerStation, onFold } from '../../sim/mirage/fold-ride.ts';
 import { createCraftCalls, forkSide, headedFor } from '../../sim/mirage/craft-calls.ts';
+import { MARK } from '../../sim/mirage/voyage.ts';
+import { voyageAlong } from '../../sim/mirage/voyage-path.ts';
 import type { TrackLayout } from '../../sim/track.ts';
 import type { ChaseView } from '../camera/chase-camera.ts';
 import { springEasing, springSeconds, UI_SPRINGS } from '../ui-spring.ts';
@@ -25,8 +27,9 @@ import { createRivalGap } from './rival-gap.ts';
 import { createRadioToast } from './radio-toast.ts';
 import { createSettingsPanel } from './settings-panel.ts';
 import { createSpeedCluster, type ClusterView } from './speed-cluster.ts';
-import type { Route } from '../road-route.ts';
+import { voyageAsked, type Route } from '../road-route.ts';
 import type { TrackOption } from './track-picker.ts';
+import { createTripReadout } from './trip-readout.ts';
 import { createWayHints } from './way-hints.ts';
 
 export type { ToastTone } from './callouts.ts';
@@ -149,9 +152,9 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   lobby.paints.fill(tracks.paints ?? [], tracks.currentPaint);
   const pause = createPauseMenu(), results = createResultsPanel();
   const settings = createSettingsPanel({ storage: localStorageOrNull(), tiers: QUALITY_TIERS.map((tier) => tier.name), touch, moves: { kicks: tracks.kicks, flies: flies(tracks.current) } });
-  const cluster = createSpeedCluster(), map = createCourseMap(), lap = createLapReadout(), score = createScoreReadout(scoreLabel(tracks.kicks));
+  const cluster = createSpeedCluster(), map = createCourseMap(), lap = createLapReadout(), trip = createTripReadout(), score = createScoreReadout(scoreLabel(tracks.kicks));
   const jump = createJumpGuide(), gap = createRivalGap();
-  const hints = createWayHints(touch), callouts = createCallouts(touch, hints.element), craftCalls = createCraftCalls(), radio = createRadioToast(), frameRate = createFrameRate(settings.frameRate);
+  const hints = createWayHints(touch, voyageAsked(window.location.search)), callouts = createCallouts(touch, hints.element), craftCalls = createCraftCalls(), radio = createRadioToast(), frameRate = createFrameRate(settings.frameRate);
   const order = createCallOrder(({ text, tone }) => callouts.toast(text, tone)), toast = (text: string, tone: ToastTone): void => order.offer('race', { text, tone });
   const swipe = make('div', 'venue-swipe');
   let veilTimer = 0;
@@ -160,7 +163,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const accountMenu = createAccountMenu(toast);
   root.append(
     make('div', 'shade'), make('div', 'veil'), make('div', 'corner-shade'), swipe, root.querySelector<HTMLElement>('.boot-loader') ?? make('div', 'boot-loader', 'Loading'),
-    corner('top-left', lap.element, frameRate.element), corner('top-right', score.element), corner('bottom-left', radio.element, gap.element, map.element), corner('bottom-right', jump.element, cluster.damage, cluster.element),
+    corner('top-left', lap.element, trip.element, frameRate.element), corner('top-right', score.element), corner('bottom-left', radio.element, gap.element, map.element), corner('bottom-right', jump.element, cluster.damage, cluster.element),
     callouts.element, callouts.countdownElement, callouts.announceElement, lobby.element, pause.element, results.element, settings.element, make('div', 'curtain'), ...accountMenu ? [accountMenu.element] : [],
   );
 
@@ -292,7 +295,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       map.update(view.courseShare ?? 0, dt, view.lap > 0, view.rivals, view.route);
       score.roll(view, dt);
       elapsed += dt;
-      const call = view.route && craftCalls.step(view.route);
+      const call = view.route && craftCalls.step(view.route, dt);
       if (call && mode === 'racing') order.offer('craft', call);
       order.step(dt);
       textDue -= dt;
@@ -300,13 +303,15 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       textDue = HUD.textSeconds;
       jump.update(view.route && headedFor(view.route) === 'left' ? null : view.jumpStation, view.speedKmh, UNITS.current, elapsed);
       elapsed = 0;
-      gap.write(view.rivals, view.place?.now ?? 1, view.distance, UNITS.current);
+      const tripAt = mode === 'racing' && view.route?.way === 'voyage' ? voyageAlong(view.route.along) : null;
+      gap.write(tripAt !== null && tripAt > MARK.sinks ? [] : view.rivals, view.place?.now ?? 1, view.distance, UNITS.current);
       cluster.write(view);
       lap.write(view);
+      trip.write(tripAt, UNITS.current);
       score.write(view);
       callouts.write(view, mode === 'racing');
       const place = mode === 'racing' && branches ? view.route : undefined;
-      hints.write(place && !onFold(place.along) ? forkSide({ ...place, along: lowerStation(place.along) }, view.lap) : null, place !== undefined && craftCalls.tips(place));
+      hints.write(place && place.way !== 'voyage' && !onFold(place.along) ? forkSide({ ...place, along: lowerStation(place.along) }, view.lap) : null, place !== undefined && craftCalls.tips(place));
     },
     countdown: callouts.countdown,
     announce: callouts.announce,

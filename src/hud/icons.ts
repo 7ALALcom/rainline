@@ -1,6 +1,6 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export type HudIconName = 'nitro' | 'chassis' | 'radio' | 'skip' | 'swap' | 'pin' | 'garage' | 'siren' | 'pause' | 'reset' | 'camera' | 'settings' | 'back' | 'left' | 'right' | 'speaker' | 'plane' | 'boat';
+export type HudIconName = 'nitro' | 'chassis' | 'radio' | 'skip' | 'swap' | 'pin' | 'garage' | 'siren' | 'pause' | 'reset' | 'camera' | 'settings' | 'back' | 'left' | 'right' | 'speaker' | 'plane' | 'boat' | 'sub' | 'drill' | 'ship';
 
 interface SvgShape {
   readonly tag: 'path' | 'circle' | 'rect' | 'line';
@@ -67,6 +67,16 @@ export const SHAPES: Record<HudIconName, readonly SvgShape[]> = {
   boat: [
     { tag: 'path', attrs: { d: 'M1.8 12.2h20.4c-1.3 2.9-3.2 4.7-5.6 5.6H5.4c-2-1.2-3.2-3.1-3.6-5.6zM8 10.4l2-4h4.6l3.6 4z', fill: 'currentColor', stroke: 'none' } },
     { tag: 'path', attrs: { d: 'M2.4 21c1.6 0 1.6-.9 3.2-.9s1.6.9 3.2.9 1.6-.9 3.2-.9 1.6.9 3.2.9 1.6-.9 3.2-.9 1.6.9 3.2.9', 'stroke-width': '1.7' } },
+  ],
+  sub: [
+    { tag: 'path', attrs: { d: 'M3.4 14c0-2.4 3.5-4.2 8.3-4.2h4c3.2 0 5.7 1.9 5.7 4.2s-2.5 4.2-5.7 4.2h-4c-4.8 0-8.3-1.8-8.3-4.2zM10.2 8.8V5.2h4.3l1 3.6z', fill: 'currentColor', stroke: 'none' } },
+    { tag: 'path', attrs: { d: 'M1.8 10.6v6.8', 'stroke-width': '1.9' } },
+  ],
+  drill: [
+    { tag: 'path', attrs: { d: 'M3.6 2.6h16.8v3.2H3.6zM5.2 7.4h13.6l-1.5 3.4H6.7zM7.4 12.4h9.2l-1.5 3.3H8.9zM9.6 17.3h4.8L12 22.6z', fill: 'currentColor', stroke: 'none' } },
+  ],
+  ship: [
+    { tag: 'path', attrs: { d: 'M12 1.4c2.9 2.4 4.2 5.5 4.2 9v4.8H7.8v-4.8c0-3.5 1.3-6.6 4.2-9zM6.6 10.8v5.4l-3.4 2.6v-3.6zM17.4 10.8v5.4l3.4 2.6v-3.6zM9.9 16.8h4.2L12 23z', fill: 'currentColor', stroke: 'none' } },
   ],
   pin: [
     { tag: 'path', attrs: { d: 'M12 21s-6-5.6-6-10.5a6 6 0 1 1 12 0C18 15.4 12 21 12 21z' } },

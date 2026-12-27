@@ -5,7 +5,7 @@ import { createWayHints, WAY_WORDS } from './way-hints.ts';
 
 test('the fork hint names both ways, marks the side the car is on and keeps it while it fades', () => {
   withFakeDom(() => {
-    const hints = createWayHints(false), fork = fake(hints.element).byClass('fork')[0];
+    const hints = createWayHints(false, false), fork = fake(hints.element).byClass('fork')[0];
     assert.equal(fork?.classes.has('on'), false);
     hints.write('left', false);
     assert.equal(fork?.classes.has('on'), true);
@@ -19,9 +19,17 @@ test('the fork hint names both ways, marks the side the car is on and keeps it w
   });
 });
 
+test('the left way is named after the trip round the world when that is open', () => {
+  withFakeDom(() => {
+    const sides = (world: boolean): string[] => fake(createWayHints(false, world).element).byClass('fork-side').map((side) => side.textContent);
+    assert.deepEqual(sides(true), [WAY_WORDS.world, WAY_WORDS.right]);
+    assert.deepEqual(sides(false), [WAY_WORDS.left, WAY_WORDS.right]);
+  });
+});
+
 test('the route prompt can fade and return in the same position on the other side of the sign', () => {
   withFakeDom(() => {
-    const hints = createWayHints(false), fork = fake(hints.element).byClass('fork')[0];
+    const hints = createWayHints(false, false), fork = fake(hints.element).byClass('fork')[0];
     assert.ok(fork);
     hints.write('left', false);
     assert.ok(fork.classes.has('on'));
@@ -35,7 +43,7 @@ test('the route prompt can fade and return in the same position on the other sid
 test('the tip names the control the player has', () => {
   withFakeDom(() => {
     for (const touch of [false, true]) {
-      const hints = createWayHints(touch), tip = fake(hints.element).byClass('tip')[0];
+      const hints = createWayHints(touch, false), tip = fake(hints.element).byClass('tip')[0];
       hints.write(null, true);
       assert.equal(tip?.classes.has('on'), true);
       assert.match(tip?.textContent ?? '', touch ? /Drift/ : /Space/);

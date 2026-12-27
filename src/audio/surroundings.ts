@@ -30,6 +30,7 @@ export interface CourseSound {
   readonly pace: number;
   readonly craft?: Craft | null;
   readonly ahead?: number;
+  readonly trip?: number | null;
 }
 
 export interface SurroundMix {

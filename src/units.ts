@@ -14,6 +14,9 @@ const RATIO = {
   nearMetreStep: 10,
   nearFeet: 1000,
   nearFootStep: 50,
+  levelNear: 3000,
+  levelStep: 10,
+  levelFine: 10,
 } as const;
 
 export interface SpeedDial {
@@ -50,6 +53,12 @@ export function distanceText(units: Units, metres: number): string {
 export function courseText(units: Units, metres: number): string {
   const km = metres / RATIO.metresPerKm;
   return units === 'mph' ? `${(km / RATIO.kmPerMile).toFixed(1)} mi` : `${km.toFixed(1)} km`;
+}
+
+export function levelText(units: Units, metres: number): string {
+  const { metresPerFoot, metresPerKm, kmPerMile, levelNear, levelStep, levelFine } = RATIO, imperial = units === 'mph', near = metres / (imperial ? metresPerFoot : 1), far = metres / metresPerKm / (imperial ? kmPerMile : 1);
+  if (near < levelNear) return `${Math.round(near / levelStep) * levelStep} ${imperial ? 'ft' : 'm'}`;
+  return `${far < levelFine ? far.toFixed(1) : Math.round(far).toLocaleString('en-US')} ${imperial ? 'mi' : 'km'}`;
 }
 
 export interface UnitsSetting {

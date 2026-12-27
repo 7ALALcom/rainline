@@ -4,6 +4,7 @@ import { buildTrack } from '../track.ts';
 import { MIRAGE_COAST } from './course.ts';
 import { CRAFT_CALLS, createCraftCalls, forkSide, headedFor, passed, type CallPlace } from './craft-calls.ts';
 import { createWays, GORE, overFork, SKY } from './sky-way.ts';
+import { VOYAGE } from './voyage.ts';
 
 const at = (along: number, more: Partial<CallPlace> = {}): CallPlace => ({ way: 'sky', along, lateral: 0, craft: { kind: 'plane', spin: 0 }, ...more });
 
@@ -67,4 +68,40 @@ test('the driver is headed for the bridge from the right lane on, and past the s
   assert.deepEqual([0, lane + 0.1, lane - 0.1].map((lateral) => headedFor({ way: 'bridge', along: opens - 100, lateral })), ['left', 'left', 'right']);
   assert.equal(headedFor({ way: 'bridge', along: SKY.parts + 1, lateral: 0 }), 'right');
   assert.equal(headedFor({ way: 'sky', along: SKY.parts + 1, lateral: lane - 0.1 }), 'left');
+});
+
+test('the trip round the world calls each of its worlds once and in order', () => {
+  for (const step of [0.7, 2.4, 9]) {
+    const caller = createCraftCalls(), said: string[] = [];
+    for (let along = VOYAGE.dives; along <= VOYAGE.dives + VOYAGE.metres; along += step) {
+      const call = caller.step(at(along, { way: 'voyage', craft: { kind: 'drill', spin: 0 } }));
+      if (call) said.push(call.text);
+    }
+    assert.deepEqual(said, CRAFT_CALLS.trip.map(({ call }) => call.text));
+  }
+  assert.equal(headedFor(at(VOYAGE.dives + 500, { way: 'voyage' })), 'left');
+  assert.equal(forkSide(at(VOYAGE.dives + 500, { way: 'voyage' }), 1), null);
+});
+
+test('the roll is offered once in orbit and counts for the ship and the submarine too', () => {
+  const caller = createCraftCalls(), orbit = (metres: number, spin = 0) => at(VOYAGE.dives + metres, { way: 'voyage', craft: { kind: 'ship', spin } });
+  caller.step(orbit(3100));
+  assert.equal(caller.tips(orbit(3100)), false);
+  assert.equal(caller.tips(orbit(3200)), true);
+  caller.step(orbit(3110, 0.8));
+  assert.equal(caller.step(orbit(3112))?.text, 'Barrel roll');
+  assert.equal(caller.tips(orbit(3200)), false);
+  assert.equal(caller.step(at(VOYAGE.dives + 3114, { way: 'voyage', craft: { kind: 'drill', spin: 0 } })), null);
+});
+
+test('the last call tells how long the trip took, but only when it was driven from the start', () => {
+  const lastWord = (from: number): string | undefined => {
+    const caller = createCraftCalls(), dt = 1 / 60;
+    let said: string | undefined;
+    if (from === 0) caller.step(at(VOYAGE.dives - 1), dt);
+    for (let metres = from; metres <= VOYAGE.metres; metres += 80 * dt) said = caller.step(at(VOYAGE.dives + metres, { way: 'voyage', craft: { kind: 'plane', spin: 0 } }), dt)?.text ?? said;
+    return said;
+  };
+  assert.equal(lastWord(0), 'Round the world in 65 seconds');
+  assert.equal(lastWord(3000), 'Round the world');
 });

@@ -2,10 +2,13 @@ import { clamp, lerp } from '../../sim/math.ts';
 import { MIRAGE_COAST } from '../../sim/mirage/course.ts';
 import { createWays, SKY_LINE, type WayName } from '../../sim/mirage/sky-way.ts';
 import { buildTrack, frameAlong, type Track, type TrackLayout } from '../../sim/track.ts';
+import { voyageAlong } from '../../sim/mirage/voyage-path.ts';
+import { VOYAGE, voyageShare } from '../../sim/mirage/voyage.ts';
 import { stepSpring, UI_SPRINGS, type SpringState } from '../ui-spring.ts';
 import { rivalLabel } from '../world/rival-fleet.ts';
 import { make } from './dom.ts';
 import { shape } from './svg.ts';
+import { createTripGlobe } from './trip-globe.ts';
 
 export const COURSE_MAP = {
   size: 150,
@@ -169,6 +172,8 @@ interface RivalMark extends Traveller {
   shifted: number;
 }
 
+const onBranch = (way: WayName | undefined, along: number): number => (way === 'voyage' ? lerp(VOYAGE.dives, VOYAGE.lands, voyageShare(voyageAlong(along))) : along);
+
 const createTraveller = (share: number): Traveller => ({ main: { x: share, v: 0 }, side: { x: 0, v: 0 }, aside: false });
 
 function createRivalMark(seat: number, share: number): RivalMark {
@@ -185,7 +190,8 @@ export function createCourseMap(): CourseMap {
   const gate = shape('g', { class: 'gate' }), stems = shape('g', {}), field = shape('g', { class: 'map-field' }), mark = shape('circle', { class: 'mark', r: COURSE_MAP.markRadius });
   gate.append(shape('rect', { x: -1, y: -2, width: 2, height: 4 }), shape('path', { d: 'M-1 -2h1v1h-1ZM0 -1h1v1H0ZM-1 0h1v1h-1ZM0 1h1v1H0Z' }));
   sheet.append(under, branchUnder, whole, bridge, branch, past, branchPast, done, branchDone, stems, gate, field, mark);
-  element.append(sheet);
+  const globe = createTripGlobe();
+  element.append(sheet, globe.element);
   element.hidden = true;
   const player = createTraveller(0), pastLap: SpringState = { x: 0, v: 0 }, dots = new Map<number, RivalMark>(), occupied: MapPoint[] = [];
   let fitted: FittedCourse | null = null, split: CourseBranch | null = null, metres = 1, drawn = -1, driven = -1, sailed = -1, faded = 0, taken = false, dashes = '';
@@ -202,15 +208,15 @@ export function createCourseMap(): CourseMap {
     const { points, branch: line } = fitted;
     return traveller.aside ? pointOnLine(line, branchShare(traveller) + shift / Math.max(1, line.length - 1)) : pointOnCourse(points, traveller.main.x + shift / points.length);
   };
-  const travel = (traveller: Traveller, share: number, way: WayName | undefined, along: number | undefined, dt: number): void => {
-    const { main, side } = traveller;
+  const travel = (traveller: Traveller, share: number, way: WayName | undefined, place: number | undefined, dt: number): void => {
+    const { main, side } = traveller, along = place === undefined ? undefined : onBranch(way, place);
     if (Math.abs(share - main.x) > COURSE_MAP.wrapFrom) {
       main.x = share;
       main.v = 0;
     }
     stepSpring(main, share, UI_SPRINGS.snappy, dt);
     if (!split) return;
-    const aside = way === 'sky' && along !== undefined;
+    const aside = way !== undefined && way !== 'bridge' && along !== undefined;
     if (aside && !traveller.aside) {
       side.x = along + (main.x - share) * metres;
       side.v = main.v * metres;
@@ -304,6 +310,9 @@ export function createCourseMap(): CourseMap {
       if (!fitted) return;
       if (drawn < 0) player.main.x = share;
       else if (Math.abs(share - player.main.x) > COURSE_MAP.wrapFrom && started && driven > COURSE_MAP.wrapFrom) leaveLap();
+      const away = where?.way === 'voyage';
+      element.classList.toggle('away', away);
+      if (away) globe.update(voyageAlong(where.along));
       travel(player, share, where?.way, where?.along, dt);
       stepSpring(pastLap, 0, UI_SPRINGS.smooth, dt);
       if (player.aside) setTaken(true);

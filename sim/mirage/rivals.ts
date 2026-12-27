@@ -17,7 +17,7 @@ import {
   type Heading, type Lane, type Obstacle, type Placed, type Shake, type Timetable,
 } from './rival-way.ts';
 import { blankFrame, corridorAt, headingAt, nearTurn, spotOf } from './road-place.ts';
-import { SKY, type WayName, type Ways } from './sky-way.ts';
+import { SKY, type ForkWay, type Ways } from './sky-way.ts';
 
 export const RIVALS = {
   grid: [
@@ -144,9 +144,9 @@ export interface Rival {
   loose: Loose | null;
   bank: number;
   sunk: boolean;
-  way: WayName;
+  way: ForkWay;
   along: number;
-  bound: WayName | null;
+  bound: ForkWay | null;
   heads: Heading | null;
   shift: number | null;
   ease: number;
@@ -169,7 +169,7 @@ export interface Rider {
   readonly distance: number;
   readonly lateral: number;
   readonly speed: number;
-  readonly way?: WayName | undefined;
+  readonly way?: ForkWay | undefined;
 }
 
 interface Leader extends Placed {
@@ -279,7 +279,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     body.corridor = flown ? channelCorridor(frame, metres, rival.craft.parts.wings, rival.lateral) : roadCorridor(rival, 0);
   }
 
-  function enter(rival: Rival, distance: number, riderWay: WayName | undefined): void {
+  function enter(rival: Rival, distance: number, riderWay: ForkWay | undefined): void {
     const ways = waysOf(), station = mod(distance, track.length), { fork } = seatOf(rival);
     rival.way = 'bridge';
     rival.bound = rival.heads = null;
@@ -293,7 +293,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     put(rival, along);
   }
 
-  function reset(riderDistance: number, riderSpeed: number, riderWay?: WayName): void {
+  function reset(riderDistance: number, riderSpeed: number, riderWay?: ForkWay): void {
     aimDue = 0;
     form = RIVALS.form.start;
     goal = Number.POSITIVE_INFINITY;
@@ -525,7 +525,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     restCraft(rival.craft, rival.along, 0);
   }
 
-  function turnInto(rival: Rival, next: WayName, ways: Ways): void {
+  function turnInto(rival: Rival, next: ForkWay, ways: Ways): void {
     if (rival.way === next) return;
     const { body } = rival, before = steadyYaw(rival) + rival.spin, near = next === 'sky' ? ways.sky.fromMain(mod(rival.distance, track.length)) : rival.distance;
     frameAlong(trackOf(rival), metresOf(rival), frame);

@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { HUMP } from '../../sim/mirage/hump.ts';
+import { VOYAGE } from '../../sim/mirage/voyage.ts';
 import { ROAD_TRAFFIC } from '../../sim/mirage/road-traffic.ts';
 import { openScene } from '../hud/boot-flow.ts';
 import { createWarmUp } from '../render/warm-up.ts';
-import { addToGrid, firstRun, firstTraffic, ROAD_RACE, showRivalParticles, sprayOn } from './road-race.ts';
+import { addToGrid, firstRun, firstTraffic, ROAD_RACE, sailsOn, seenLateral, showRivalParticles, sprayOn } from './road-race.ts';
 
 test('the menu opens with the choice of run only where rivals race, and never while filming', () => {
   assert.deepEqual([firstRun(ROAD_RACE.venue, false), firstRun(ROAD_RACE.venue, true), firstRun('city', false)], ['race', null, null]);
@@ -83,4 +84,13 @@ test('empty rival smoke and sparks stay out of the opening and appear on their f
   sparks.geometry.instanceCount = 1;
   showRivalParticles({ overlays });
   assert.deepEqual(overlays.map(({ visible }) => visible), [false, true]);
+});
+
+test('the rivals pay no heed to a car inside the earth and make room before it lands', () => {
+  const at = (v: number): number => seenLateral(VOYAGE.dives + v, 1.5);
+  assert.deepEqual([seenLateral(null, 1.5), at(900), at(VOYAGE.metres - ROAD_RACE.homecoming - 1), at(VOYAGE.metres - ROAD_RACE.homecoming + 1)], [1.5, ROAD_RACE.awayLateral, ROAD_RACE.awayLateral, 1.5]);
+});
+
+test('the boat trails a wake until it is under water, and the plane its flame once it is home', () => {
+  assert.deepEqual([null, VOYAGE.dives + 10, VOYAGE.dives + 200, VOYAGE.dives + 2000, VOYAGE.dives + 4800].map(sailsOn), [true, true, false, false, true]);
 });

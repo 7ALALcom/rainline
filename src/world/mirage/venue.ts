@@ -29,6 +29,9 @@ import { createMirageSky } from './sky.ts';
 import { buildTunnel } from './tunnel.ts';
 import { villageDress } from './village-dress.ts';
 import { buildWater } from './water.ts';
+import { voyageAlong } from '../../../sim/mirage/voyage-path.ts';
+import { VOYAGE_REALMS } from '../voyage/realms.ts';
+import { createVoyageWorld } from '../voyage/voyage-world.ts';
 
 export const MIRAGE = {
   rainColour: [0.62, 0.65, 0.7],
@@ -80,9 +83,10 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
   const ahead = new THREE.Vector3(), size = new THREE.Vector2(), pixels = (): number => stage.renderer.getDrawingBufferSize(size).y, glimmer = buildGlimmer(track, mirageAssets().land.geometry, pixels);
   yield;
   const landmarks = buildLandmarks({ track, shared, stage, rush: ground.road.rush }), car = new THREE.Vector3();
-  const group = new THREE.Group(), distant = new THREE.Group(), settleBridge = settles(bridge.group, group, distant, DISTANT.bridge);
-  group.add(ground.group, tunnel.group, coast.group, city.group, monorail.group, bridge.group, lamps.group, harbour.group, landmarks.group, water.mesh, glimmer.points, distant);
-  const light = loadLight(group, shared), probes = loadProbes(shared), foldLight = loadFoldLight(shared);
+  const group = new THREE.Group(), home = new THREE.Group(), voyage = createVoyageWorld(stage, VOYAGE_REALMS), distant = new THREE.Group(), settleBridge = settles(bridge.group, home, distant, DISTANT.bridge);
+  home.add(ground.group, tunnel.group, coast.group, city.group, monorail.group, bridge.group, lamps.group, harbour.group, landmarks.group, water.mesh, glimmer.points, distant);
+  group.add(home, voyage.group);
+  const light = loadLight(home, shared), probes = loadProbes(shared), foldLight = loadFoldLight(shared);
   const last = new THREE.Vector3(NaN, 0, NaN), bend = new THREE.Matrix4(), heading = new THREE.Vector3();
   let night = 0;
 
@@ -91,7 +95,8 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
     road: ground.road, beamReceiver: shared,
     overlays: [water.mesh, glimmer.points, ...ground.overlays, ...ground.glowing, ...tunnel.glowing, ...coast.unshaded, harbour.group, ...city.glowing, monorail.group, ...bridge.glowing, distant, ...landmarks.overlays],
     voices: [...landmarks.voices, ...RIVAL_VOICES.all],
-    get jolt() { return landmarks.jolt; },
+    get jolt() { return voyage.away ? voyage.shake : Math.max(voyage.shake, landmarks.jolt); },
+    voyage,
     rainColour: MIRAGE.rainColour,
     get rainAmount() { return MIRAGE.rainAmount * night; },
     rainDensity: MIRAGE.rainDensity,
@@ -104,10 +109,18 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
       night = moment.night;
       shared.uTime.value = performance.now() / 1000;
       shared.uTall.value = view.viewportHeight;
+      const { route, craft } = view, trip = route?.way === 'voyage' && route.craft && craft ? { v: voyageAlong(route.along), dt: view.dt ?? 0, speed: view.speed ?? 0, craft, parts: route.craft.parts, kit: route.craft.kit } : null;
+      const realm = voyage.update(trip);
+      home.visible = !voyage.away;
+      sky.setRealm(realm);
+      if (voyage.away) {
+        stage.reflection.enabled = false;
+        return 0;
+      }
       light.update(shared.uTime.value);
       probes.update(shared.uTime.value);
       foldLight.update(shared.uTime.value, station, night);
-      sky.setMoment(moment);
+      sky.setMoment(moment, view.route?.height);
       water.update(moment.night, moment.dusk, sky.glintWay);
       stage.reflection.enabled = night > 0;
       stage.reflection.height = deckHeight(station);
@@ -137,6 +150,7 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
       return moment.shelter;
     },
     dispose() {
+      voyage.dispose();
       sky.dispose();
       foldLight.dispose();
       shared.tProbe.value.dispose();

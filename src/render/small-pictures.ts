@@ -1,6 +1,6 @@
 export const SMALL = {
   folder: 'small/',
-  pictures: /^(mirage\/(?!(?:first|sky)\/).+\.webp|cabin\/.+\.webp|textures\/(field_soil|hill_grass|grass|sidewalk)_(diff|nor_gl)\.(jpg|webp))$/,
+  pictures: /^((?:mirage\/(?!(?:first|sky)\/)|voyage\/).+\.webp|cabin\/.+\.webp|textures\/(field_soil|hill_grass|grass|sidewalk)_(diff|nor_gl)\.(jpg|webp))$/,
   models: /^models\/(helicopter|traffic\/[^/]+)\.glb$/,
   pixelRatio: 2,
   shadowMapSize: 2048,

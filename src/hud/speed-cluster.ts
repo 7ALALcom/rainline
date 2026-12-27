@@ -1,6 +1,9 @@
 import { CAR } from '../../sim/car.ts';
 import { clamp, lerp } from '../../sim/math.ts';
 import { FLOAT, type Craft } from '../../sim/mirage/craft.ts';
+import type { WayName } from '../../sim/mirage/sky-way.ts';
+import { tripSpeed } from '../../sim/mirage/voyage-log.ts';
+import { voyageAlong } from '../../sim/mirage/voyage-path.ts';
 import { stepSpring, UI_SPRINGS, type SpringState } from '../ui-spring.ts';
 import { speedIn, speedUnit, UNITS } from '../units.ts';
 import { make } from './dom.ts';
@@ -22,6 +25,10 @@ export const CLUSTER = {
   carriedFrom: 0.5,
   plane: { idle: 0.28, thrust: 0.68 },
   boat: { idle: 0.2, speed: 0.5, thrust: 0.26 },
+  drill: { idle: 0.62, thrust: 0.3 },
+  wideFrom: 1000,
+  widestFrom: 10000,
+  steps: [[1000, 10], [10000, 100]],
 } as const;
 
 export type NitroState = 'firing' | 'cooling' | 'refill' | 'ready';
@@ -35,7 +42,7 @@ export interface ClusterView {
   readonly boosting: boolean;
   readonly boostCooldown?: number;
   readonly damage: number;
-  readonly route?: { readonly craft: Craft | null } | undefined;
+  readonly route?: { readonly craft: Craft | null; readonly way?: WayName; readonly along?: number } | undefined;
 }
 
 export interface SpeedCluster {
@@ -51,8 +58,9 @@ export function nitroStateOf(boost: number, boosting: boolean, cooldown: number)
   return boost < CAR.boostMinToFire ? 'refill' : 'ready';
 }
 
-export function craftRevs(craft: Pick<Craft, 'thrust' | 'afloat'>, speedKmh: number): number {
-  const { plane, boat } = CLUSTER;
+export function craftRevs(craft: Pick<Craft, 'thrust' | 'afloat'> & { readonly kind?: Craft['kind'] }, speedKmh: number): number {
+  const { plane, boat, drill } = CLUSTER;
+  if (craft.kind === 'drill') return drill.idle + drill.thrust * craft.thrust;
   return lerp(plane.idle + plane.thrust * craft.thrust, boat.idle + boat.speed * clamp(speedKmh / 3.6 / FLOAT.boost, 0, 1) + boat.thrust * craft.thrust, clamp(craft.afloat, 0, 1));
 }
 
@@ -65,6 +73,17 @@ export const craftShown = ({ route }: Pick<ClusterView, 'route'>): Craft['kind']
   const craft = route?.craft;
   return craft && craft.lead >= CLUSTER.carriedFrom ? craft.kind : 'car';
 };
+
+export function shownSpeed({ speedKmh, route }: Pick<ClusterView, 'speedKmh' | 'route'>): number {
+  return route?.way === 'voyage' && route.along !== undefined ? tripSpeed(speedKmh, voyageAlong(route.along)) : speedKmh;
+}
+
+export function speedText(speed: number): string {
+  const step = CLUSTER.steps.reduce<number>((now, [from, by]) => (speed >= from ? by : now), 1);
+  return (Math.round(speed / step) * step).toLocaleString('en-US');
+}
+
+export const speedWidth = (speed: number): 'normal' | 'wide' | 'widest' => (speed >= CLUSTER.widestFrom ? 'widest' : speed >= CLUSTER.wideFrom ? 'wide' : 'normal');
 
 export function segmentFill(rpm: number, index: number, segments: number): number {
   return Number.isFinite(rpm) ? clamp(clamp(rpm, 0, 1) * segments - index, 0, 1) : 0;
@@ -102,15 +121,16 @@ export function createSpeedCluster(): SpeedCluster {
   dial.append(shape('circle', { class: 'face', r: CLUSTER.face }), ...[...tach, nitro].flatMap((arc) => [arc.rail, arc.fill]));
 
   const speed = make('span', 'speed', '0'), unit = createSwapText('unit', speedUnit(UNITS.current)), gear = createSwapText('gear', '1');
-  element.append(dial, speed, unit.element, gear.element, createHudIcon('plane', 'hud-icon craft-icon plane'), createHudIcon('boat', 'hud-icon craft-icon boat'), createHudIcon('nitro', 'hud-icon nitro-icon'));
+  element.append(dial, speed, unit.element, gear.element, createHudIcon('plane', 'hud-icon craft-icon plane'), createHudIcon('boat', 'hud-icon craft-icon boat'), createHudIcon('sub', 'hud-icon craft-icon sub'), createHudIcon('drill', 'hud-icon craft-icon drill'), createHudIcon('ship', 'hud-icon craft-icon ship'), createHudIcon('nitro', 'hud-icon nitro-icon'));
   const damage = createSwapText('damage drive-block');
   const revs: SpringState = { x: 0, v: 0 }, charge: SpringState = { x: 0, v: 0 };
-  let speedText = '0', lastKmh = 0;
+  let written = '0', lastKmh = 0;
 
   const writeSpeed = (): void => {
-    const next = String(Math.round(speedIn(UNITS.current, lastKmh)));
-    if (next === speedText) return;
-    speedText = next;
+    const now = speedIn(UNITS.current, lastKmh), next = speedText(now), wide = speedWidth(now);
+    if (speed.dataset['wide'] !== wide) speed.dataset['wide'] = wide;
+    if (next === written) return;
+    written = next;
     speed.textContent = next;
   };
   UNITS.onChange((units) => {
@@ -128,7 +148,7 @@ export function createSpeedCluster(): SpeedCluster {
       nitro.set(clamp(charge.x, 0, 1));
     },
     write(view) {
-      lastKmh = view.speedKmh;
+      lastKmh = shownSpeed(view);
       writeSpeed();
       const shown = craftShown(view);
       if (shown === 'car') gear.set(view.reversing ? 'R' : String(view.gear + 1));

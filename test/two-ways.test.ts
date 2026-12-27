@@ -4,21 +4,21 @@ import { createCar, IDLE_INPUT, moveAlongTrack } from '../sim/car.ts';
 import { MIRAGE_COAST } from '../sim/mirage/course.ts';
 import { createCourseDrive } from '../sim/mirage/course-drive.ts';
 import { createJumpMeter, fillsBoost } from '../sim/mirage/jump-meter.ts';
-import { SKY, type WayName } from '../sim/mirage/sky-way.ts';
+import { SKY, type ForkWay } from '../sim/mirage/sky-way.ts';
 import { buildTrack } from '../sim/track.ts';
 import { createLapDriver } from '../src/lap-driver.ts';
 
 const STEP = 1 / 120, START = { station: 1110, speed: 38, boost: 0.6 }, STRAIGHT = { sky: SKY.parts + 8, bridge: 1330, steer: 0.6 }, EVEN = 1, track = buildTrack(MIRAGE_COAST);
 
-async function raceTo(finish: number, wish: WayName, pace: number, nitro: boolean): Promise<number> {
+async function raceTo(finish: number, wish: ForkWay, pace: number, nitro: boolean): Promise<number> {
   const course = await createCourseDrive(track, true), car = createCar(track), drive = createLapDriver(() => course.circuit, pace, () => IDLE_INPUT, () => [], false, wish, course.ways?.sky.track), meter = createJumpMeter();
   moveAlongTrack(car, track, START.station);
   course.enter(car, 'bridge');
   Object.assign(car, { vx: Math.sin(car.yaw) * START.speed, vz: Math.cos(car.yaw) * START.speed, boost: START.boost });
   course.reset(car);
-  let seconds = 0, taken: WayName = 'bridge';
+  let seconds = 0, taken: ForkWay = 'bridge';
   for (let time = 0; time < 60 && course.stationOf(car) < finish; time += STEP) {
-    const input = drive(car, STEP), straight = course.stationOf(car) > STRAIGHT[course.way.name] && Math.abs(car.steer) < STRAIGHT.steer;
+    const input = drive(car, STEP), straight = course.stationOf(car) > STRAIGHT[course.way.name === 'sky' ? 'sky' : 'bridge'] && Math.abs(car.steer) < STRAIGHT.steer;
     course.step(car, { ...input, boost: nitro && straight && input.brake === 0 }, track, STEP, 0);
     if (fillsBoost(meter(course.ride.flight !== null, course.ride.rescued, car.distance))) car.boost = 1;
     if (course.stationOf(car) > SKY.parts) seconds += STEP;

@@ -12,7 +12,7 @@ import {
 } from './rival-way.ts';
 import { createRivals, RIVALS, type Rivals } from './rivals.ts';
 import { ROAD_CONTACT } from './road-contacts.ts';
-import { createWays, GORE, SKY, type WayName } from './sky-way.ts';
+import { createWays, GORE, SKY, type ForkWay } from './sky-way.ts';
 import { LEAD, SKY_WAVES } from './world.ts';
 
 const track = buildTrack(MIRAGE_COAST), ways = createWays(track), STEP = 1 / 120, MODELS = ['ostro', 'libeccio', 'ponente'], LONGEST = 170, SEATS = [0, 1, 2] as const;
@@ -21,12 +21,12 @@ const main = (along: number): number => ways.sky.toMain(along);
 
 interface Trip {
   readonly pace: number;
-  readonly way: WayName;
+  readonly way: ForkWay;
   readonly laps: number;
 }
 
-function cruise({ pace, way, laps }: Trip, seen: (rider: { readonly distance: number; readonly station: number; readonly way: WayName }, field: Rivals) => void): Rivals {
-  const field = fresh(), rider: { distance: number; lateral: number; speed: number; way: WayName } = { distance: -14, lateral: 0, speed: 0, way: 'bridge' };
+function cruise({ pace, way, laps }: Trip, seen: (rider: { readonly distance: number; readonly station: number; readonly way: ForkWay }, field: Rivals) => void): Rivals {
+  const field = fresh(), rider: { distance: number; lateral: number; speed: number; way: ForkWay } = { distance: -14, lateral: 0, speed: 0, way: 'bridge' };
   field.reset(rider.distance, 0);
   while (rider.distance < laps * track.length) {
     rider.speed = Math.min(pace, rider.speed + 9 * STEP);

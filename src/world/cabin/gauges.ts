@@ -44,7 +44,7 @@ export interface GaugeState {
   readonly kind?: Craft['kind'];
 }
 
-export const gearGlyph = (gear: number, kind: Craft['kind']): number => (kind === 'car' ? gear + 1 : GLYPHS.digits + GLYPHS.signs.indexOf(kind));
+export const gearGlyph = (gear: number, kind: Craft['kind']): number => (kind === 'car' ? gear + 1 : GLYPHS.digits + GLYPHS.signs.indexOf(kind === 'boat' || kind === 'sub' ? 'boat' : 'plane'));
 
 export function speedDigits(speed: number): readonly [number, number, number, number] {
   const whole = clamp(Math.round(speed), 0, 999), text = String(whole);

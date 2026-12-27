@@ -69,7 +69,7 @@ export function createRoadCalls() {
       told = placeNow();
     },
     step({ distance, lateral, speed, sunk, traffic, rivals, contacts, way, aloft }: CallView, dt: number): CallResult {
-      const rules = ROAD_CALLS, road = way === 'sky' ? null : traffic;
+      const rules = ROAD_CALLS, road = way === 'sky' || way === 'voyage' ? null : traffic;
       let call: RoadCall | null = null, points = 0;
       held = Math.max(0, held - dt);
       if (held === 0) weight = 0;

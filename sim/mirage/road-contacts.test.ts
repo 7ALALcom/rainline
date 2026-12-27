@@ -367,7 +367,7 @@ test('a keyboard driver flies and boats in the company of the rivals, never insi
   const drive = await createCourseDrive(track, true), car = createCar(track), field = createRivals(track, track.relief, ['ostro', 'libeccio', 'ponente'], () => drive.ways), pilots = new Map<Track, (car: CarState, dt: number) => CarInput>(), speed = 52, lane = 2.5;
   const contacts = new RoadContacts(() => ({
     track, circuit: drive.circuit, traffic: null, rivals: field, bodyY: drive.ride.bodyY, craft: drive.ride.craft, way: drive.way.name,
-    advance: ({ distance, lateral, speed: pace }, dt) => field.step({ distance, lateral, speed: pace, way: drive.way.name }, null, dt),
+    advance: ({ distance, lateral, speed: pace }, dt) => field.step({ distance, lateral, speed: pace, way: drive.way.name === 'bridge' ? 'bridge' : 'sky' }, null, dt),
   }));
   moveAlongTrack(car, track, 1000);
   drive.enter(car, 'bridge');

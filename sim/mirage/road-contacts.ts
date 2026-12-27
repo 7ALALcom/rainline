@@ -108,6 +108,7 @@ export class RoadContacts extends Fixtures {
     this.lift = null;
     if (!field) return false;
     field.advance?.(car, dt);
+    if (field.way === 'voyage') return false;
     const { track, traffic, rivals } = field, relief = track.relief ?? COURSE_RELIEF;
     if (this.bodies?.track !== track) this.bodies = { track, relief, traffic: createTrafficBodies(track, relief) };
     const { me } = this, sailing = field.craft && field.craft.kind !== 'car' ? field.craft : null;

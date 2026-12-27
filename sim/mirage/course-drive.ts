@@ -3,12 +3,16 @@ import { finishCarStep } from '../coastline/drive.ts';
 import type { Fixtures } from '../coastline/fixtures.ts';
 import { STRADA, type Garage } from '../coastline/garage.ts';
 import { createCircuitDrive } from '../coastline/race.ts';
-import { damp, lerp, mod, wrapAngle } from '../math.ts';
+import { clamp, damp, lerp, mod, wrapAngle } from '../math.ts';
 import { frameAlong, locate, sampleAt, type Track } from '../track.ts';
 import { clearParts, craftKindAt, craftParts, createCraft, FLOAT, FLY, glide, seaRide, SPECK, stepBoat, stepPlane, type CraftPlace } from './craft.ts';
 import { settleHump } from './hump.ts';
 import { foldPatch } from './fold-ride.ts';
 import { flightHeight, GORE, overFork, SKY, createWays, type Way, type WayName, type Ways } from './sky-way.ts';
+import { voyageAlong } from './voyage-path.ts';
+import { stepVoyage, voyageLead, voyageYaw, type VoyageLead } from './voyage-ride.ts';
+import { createVoyageWay, voyageFits, type VoyageWay } from './voyage-way.ts';
+import { clearKit, MARK, VOYAGE, voyageKind, voyagePace, voyageParts } from './voyage.ts';
 
 export const HAND_OVER = { leastSpeed: 34, yawRate: 5, leadRate: 7, steerRate: 11, crabRate: 3.5, tangled: 0.3, slack: 3 } as const;
 
@@ -20,13 +24,15 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
   const ways: Ways | null = branches ? createWays(road) : null, home = ways?.bridge ?? straightOn(road);
   const inner = await createCircuitDrive(home.track, garage, branches ? foldPatch : undefined), { ride } = inner, craft = createCraft();
   const place: CraftPlace = { along: 0, lateral: 0, speed: 0, drift: 0 }, frame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
-  let way: Way = home, afloat = false, askew = 0, swum = 0;
+  const nose: VoyageLead = { turn: 0, rise: 0 };
+  let way: Way = home, afloat = false, askew = 0, swum = 0, trip: VoyageWay | null = null, finish: number | null = null, open: boolean = VOYAGE.open, landed = Number.NaN;
 
+  const voyage = (): VoyageWay => (trip ??= createVoyageWay(road, (ways ?? { sky: home }).sky));
   const stationOf = (car: CarState): number => way.toMain(car.progress);
 
   function settle(car: CarState): void {
-    const station = stationOf(car);
-    car.distance = station + road.length * Math.round((car.distance - station) / road.length);
+    const metres = way.raced?.(car.progress) ?? stationOf(car);
+    car.distance = metres + road.length * Math.round((car.distance - metres) / road.length);
   }
 
   function turnInto(car: CarState, next: Way): void {
@@ -41,6 +47,18 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
   function takeFork(car: CarState): void {
     if (!ways) return;
     const { sky, bridge } = ways;
+    if (way === trip) {
+      if (car.progress < VOYAGE.dives + VOYAGE.metres) return;
+      turnInto(car, sky);
+      landed = car.progress;
+      return;
+    }
+    if (way === sky && open && craft.kind === 'boat' && car.progress >= VOYAGE.dives && car.progress < VOYAGE.dives + MARK.sinks && voyageFits(voyage(), car.distance, finish)) {
+      turnInto(car, voyage());
+      place.along = car.progress;
+      place.lateral = car.lateral;
+      return;
+    }
     if (way === sky) {
       if (car.progress < SKY.parts - GORE.early - HAND_OVER.slack || car.progress >= SKY.merges || (overFork(car.progress) && car.lateral + ways.aside(car.progress) < ways.gore(car.progress).at)) turnInto(car, bridge);
       return;
@@ -50,7 +68,8 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
   }
 
   const sailing = (): number => (craft.kind === 'boat' ? 1 : 0);
-  const heading = (steer: number): number => Math.atan2(frame.tx, frame.tz) + Math.atan2(place.drift, Math.max(place.speed, 1)) * lerp(FLY.crab, FLOAT.crab, swum) + steer * FLOAT.lead * swum;
+  const heading = (steer: number): number => (way === trip ? Math.atan2(frame.tx, frame.tz) + voyageYaw(place, nose) : seaHeading(steer));
+  const seaHeading = (steer: number): number => Math.atan2(frame.tx, frame.tz) + Math.atan2(place.drift, Math.max(place.speed, 1)) * lerp(FLY.crab, FLOAT.crab, swum) + steer * FLOAT.lead * swum;
 
   function board(car: CarState): void {
     const { tx, tz, nx, nz } = sampleAt(way.track, car.trackIndex);
@@ -58,7 +77,7 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
     place.lateral = car.lateral;
     place.speed = Math.max(HAND_OVER.leastSpeed, car.vx * tx + car.vz * tz);
     place.drift = car.vx * nx + car.vz * nz;
-    craft.kind = craftKindAt(place.along);
+    craft.kind = way === trip ? voyageKind(voyageAlong(place.along)) : craftKindAt(place.along);
     craft.y = ride.bodyY;
     craft.climb = ride.climb;
     craft.pitch = -Math.atan2(ride.climb, place.speed);
@@ -87,11 +106,14 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
 
   function sail(car: CarState, input: CarInput, dt: number, fixtures?: Fixtures): void {
     const { track } = way, { curvature } = sampleAt(track, Math.round(place.along / track.spacing)), boosting = boosts(car, input);
-    craft.kind = craftKindAt(place.along);
-    craftParts(place.along, craft.parts);
     car.steer = damp(car.steer, input.steer, HAND_OVER.steerRate, dt);
     const driven = { ...input, steer: car.steer };
-    if (craft.kind === 'plane') stepPlane(craft, place, curvature, driven, boosting, dt);
+    if (way !== trip) {
+      craft.kind = craftKindAt(place.along);
+      craftParts(place.along, craft.parts);
+    }
+    if (trip && way === trip) Object.assign(nose, stepVoyage(craft, place, voyageAlong(place.along), trip.path, driven, boosting, dt));
+    else if (craft.kind === 'plane') stepPlane(craft, place, curvature, driven, boosting, dt);
     else {
       const floor = slipHeight(place.along);
       stepBoat(craft, place, curvature, floor, driven, boosting, dt);
@@ -127,7 +149,7 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
 
   function step(car: CarState, input: CarInput, _circuit: Track, dt: number, wetness: number, fixtures?: Fixtures): void {
     takeFork(car);
-    const onSky = way === ways?.sky, aloft = onSky && craftKindAt(car.progress) !== 'car';
+    const away = way === trip && trip !== null, onSky = away || way === ways?.sky, aloft = away || (onSky && craftKindAt(car.progress) !== 'car');
     if (aloft && !afloat) board(car);
     if (!aloft && afloat) land(car);
     if (aloft) sail(car, input, dt, fixtures);
@@ -139,7 +161,10 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
       craft.thrust = damp(craft.thrust, 0, HAND_OVER.leadRate, dt);
       craft.afloat = damp(craft.afloat, 0, HAND_OVER.leadRate, dt);
       craft.splash = damp(craft.splash, 0, FLOAT.splashFade, dt);
-      if (onSky) craftParts(car.progress, craft.parts);
+      clearKit(craft.kit);
+      if (!onSky) landed = Number.NaN;
+      if (onSky && car.progress >= landed) voyageParts(VOYAGE.metres + car.progress - landed, craft.parts, craft.kit);
+      else if (onSky) craftParts(car.progress, craft.parts);
       else clearParts(craft.parts);
     }
     ride.craft = onSky ? craft : null;
@@ -150,9 +175,24 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
     settleHump(car.distance);
     inner.reset(car, way.track);
     afloat = false;
-    Object.assign(craft, createCraft(), { parts: craft.parts });
+    Object.assign(craft, createCraft(), { parts: craft.parts, kit: craft.kit });
     clearParts(craft.parts);
+    clearKit(craft.kit);
+    landed = Number.NaN;
     ride.craft = null;
+    if (trip && way === trip) {
+      const v = voyageAlong(car.progress);
+      ride.craft = craft;
+      ride.climb = 0;
+      ride.grounded = false;
+      voyageParts(v, craft.parts, craft.kit);
+      Object.assign(nose, voyageLead(trip.path, v, nose));
+      board(car);
+      place.speed = Math.max(place.speed, voyagePace(v));
+      ride.bodyY = craft.y = trip.path.floor(v);
+      craft.lead = 1;
+      return;
+    }
     if (way !== ways?.sky) return;
     ride.craft = craft;
     craftParts(car.progress, craft.parts);
@@ -167,16 +207,21 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
     craft.lead = 1;
   }
 
-  function enter(car: CarState, name: WayName): void {
-    const next = name === 'sky' && ways ? ways.sky : home, station = car.progress, { distance, vx, vz } = car;
+  function enter(car: CarState, name: WayName, inTrip: number = car.progress): void {
+    const next = name === 'voyage' && ways ? voyage() : name === 'sky' && ways ? ways.sky : home, station = car.progress, { distance, vx, vz } = car;
     way = next;
     if (next === home) return;
-    moveAlongTrack(car, next.track, next.fromMain(station));
-    Object.assign(car, { distance, vx, vz });
+    const along = next === trip ? VOYAGE.dives + clamp(inTrip, 0, VOYAGE.metres - 1) : next.fromMain(station), raced = next.raced?.(along);
+    moveAlongTrack(car, next.track, along);
+    Object.assign(car, { distance: raced ?? distance, vx, vz });
   }
 
   return {
     ways, home, ride, step, reset, enter, stationOf, dispose: inner.dispose,
+    get trip(): VoyageWay | null { return trip; },
+    get voyage(): VoyageWay | null { return way === trip ? trip : null; },
+    plan(metres: number | null, opens: boolean = VOYAGE.open): void { finish = metres; open = opens; },
+    prime: (): VoyageWay | null => (ways ? voyage() : null),
     sampleRide: (index: number, x: number, z: number, yaw: number) => inner.sampleRide(index, x, z, yaw, way.track),
     get way(): Way { return way; },
     get circuit(): Track { return way.track; },

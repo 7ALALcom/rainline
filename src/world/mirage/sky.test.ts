@@ -8,7 +8,7 @@ import { BLAZE } from './finish.ts';
 import { LAUNCH_SITE } from './launch-site.ts';
 import { NIGHT_HILLS } from './night-hills.ts';
 import { DAY_SKY } from './day-sky.ts';
-import { bayDark, DAY, DUSK, fogDensityAt, fogTurnAt, handOver, loadSkyPhotos, MIRAGE_SKY, NIGHT, NIGHT_SKY, skiesAt, SKY_GLSL, SKY_SHOT, skyMaterial, cliffShade } from './sky.ts';
+import { bayDark, DAY, DUSK, fogDensityAt, fogTurnAt, handOver, hazeAloft, loadSkyPhotos, MIRAGE_SKY, NIGHT, NIGHT_SKY, skiesAt, SKY_GLSL, SKY_SHOT, skyMaterial, cliffShade } from './sky.ts';
 import { nightAt } from './turning.ts';
 
 test('sky photos ready before the scene supply the first capture without another capture', async () => {
@@ -77,6 +77,12 @@ test('the hills never drown in haze while the night gives way to the day', () =>
   for (let night = 0; night <= 1; night += 0.02) assert.ok(light(night) < light(0) * 1.25, `${night.toFixed(2)}: ${(light(night) / light(0)).toFixed(2)}`);
   for (const [night, dusk, act] of [[0, 0, DAY], [0, 1, DUSK], [1, 0, NIGHT], [1, 1, NIGHT]] as const) assert.ok(Math.abs(fogDensityAt(night, dusk) - act.fogDensity) < 1e-12, `${night} ${dusk}`);
   for (let night = 0; night < 1; night += 0.01) assert.ok(fogDensityAt(night + 0.01, 0) >= fogDensityAt(night, 0));
+});
+
+test('the haze thins as the plane climbs over the coast and never changes on the road', () => {
+  for (const height of [-9, 0, 18, 50]) assert.equal(hazeAloft(height), 1, `${height} m`);
+  for (let height = 0; height < 400; height += 5) assert.ok(hazeAloft(height + 5) <= hazeAloft(height), `${height} m`);
+  assert.ok(Math.abs(hazeAloft(300) - MIRAGE_SKY.aloft.haze) < 1e-9);
 });
 
 test('at dawn the haze on the far hills brightens with the sky behind their ridge, never ahead of it', () => {

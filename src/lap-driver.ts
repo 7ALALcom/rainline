@@ -2,7 +2,7 @@ import type { CarInput, CarState } from '../sim/car.ts';
 import { clamp, mod } from '../sim/math.ts';
 import { STATION } from '../sim/mirage/course.ts';
 import { onCrossing, streetCurvature } from '../sim/mirage/fold-ride.ts';
-import { SKY, SKY_LINE, type WayName } from '../sim/mirage/sky-way.ts';
+import { SKY, SKY_LINE, type ForkWay } from '../sim/mirage/sky-way.ts';
 import { locate, sampleAt, type Track } from '../sim/track.ts';
 
 export const LAP = {
@@ -165,7 +165,7 @@ function seatOn(track: Track, car: CarState): CarState {
   return { ...car, trackIndex: index, lateral, progress };
 }
 
-export function createLapDriver(circuit: () => Track, pace: number, hands: () => CarInput, others: () => readonly Other[], hunts = false, wish: WayName = 'bridge', sky: Track | null = null): (car: CarState, dt: number) => CarInput {
+export function createLapDriver(circuit: () => Track, pace: number, hands: () => CarInput, others: () => readonly Other[], hunts = false, wish: ForkWay = 'bridge', sky: Track | null = null): (car: CarState, dt: number) => CarInput {
   const plans = plansOf(pace);
   let road: Track | null = null;
   let lane: number = WEAVE.home, line = Number.NaN, drift = 0, ticks = 0, boosting = false, threat: Threat | null = null;

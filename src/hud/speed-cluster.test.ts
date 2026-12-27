@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CAR } from '../../sim/car.ts';
 import { createCraft, FLOAT } from '../../sim/mirage/craft.ts';
+import { VOYAGE_LOG } from '../../sim/mirage/voyage-log.ts';
+import { VOYAGE } from '../../sim/mirage/voyage.ts';
 import { fake, withFakeDom } from '../../test/fake-dom.ts';
 import { UNITS } from '../units.ts';
-import { craftRevs, craftShown, createSpeedCluster, damageText, dash, nitroStateOf, segmentFill, shownRevs, type ClusterView } from './speed-cluster.ts';
+import { craftRevs, craftShown, createSpeedCluster, damageText, dash, nitroStateOf, segmentFill, shownRevs, shownSpeed, speedText, speedWidth, type ClusterView } from './speed-cluster.ts';
 
 const VIEW: ClusterView = { speedKmh: 160.9344, gear: 2, reversing: false, rpm: 0.5, boost: 1, boosting: false, damage: 0 };
 
@@ -77,6 +79,22 @@ test('a sign for the plane and the boat stands in for the gear, and nothing burn
     craft.kind = 'boat';
     cluster.write(view);
     assert.equal(element.dataset['craft'], 'boat');
-    assert.equal(element.byClass('craft-icon').length, 2);
+    for (const kind of ['sub', 'drill', 'ship'] as const) {
+      craft.kind = kind;
+      cluster.write(view);
+      assert.equal(element.dataset['craft'], kind);
+      assert.equal(element.classes.has('redline'), false);
+    }
+    assert.equal(element.byClass('craft-icon').length, 5);
   });
+});
+
+test('in orbit the number runs up to orbital speed and still fits the dial', () => {
+  const craft = { ...createCraft(), kind: 'ship' as const, lead: 1 }, at = (v: number): number => shownSpeed({ speedKmh: 475, route: { craft, way: 'voyage', along: VOYAGE.dives + v } });
+  assert.equal(at(300), 475);
+  assert.equal(at(3400), 475 * VOYAGE_LOG.orbit.most);
+  assert.equal(shownSpeed({ speedKmh: 200, route: { craft, way: 'sky', along: 3400 } }), 200);
+  assert.deepEqual([99.6, 994, 1234, 17712].map(speedText), ['100', '994', '1,230', '17,700']);
+  assert.deepEqual([120, 1200, 17700].map(speedWidth), ['normal', 'wide', 'widest']);
+  assert.equal(craftShown({ route: { craft } }), 'ship');
 });

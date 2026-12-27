@@ -13,6 +13,7 @@ import { LOOKS, lookAt } from './looks.ts';
 import { NIGHT_HILLS_GLSL, townCloud, townSky } from './night-hills.ts';
 import { sunsetSkyGlsl } from './sunset-sky.ts';
 import { nightAt, TURN_GLSL } from './turning.ts';
+import type { RealmLight } from '../voyage/realm.ts';
 
 interface ActLight {
   readonly sun: readonly [number, number, number];
@@ -51,6 +52,7 @@ export const MIRAGE_SKY = {
   skyStep: 1 / 48,
   moonBlend: [0.3, 0.7],
   shelteredFogShare: 0.82,
+  aloft: { from: 70, to: 270, haze: 0.42 },
   dayTint: [1.0, 0.98, 1.0],
   duskTint: [1.22, 1.12, 1.1],
   probeDay: [0.814, 0.819, 0.86],
@@ -86,6 +88,7 @@ const DAY_TINT = new THREE.Color().setRGB(...MIRAGE_SKY.dayTint), PROBE_DAY = ne
 export const bayDark = (station: number): number => smoothstep(...MIRAGE_SKY.bay.from, station) * (1 - smoothstep(...MIRAGE_SKY.bay.until, station));
 export const cliffShade = (station: number): number => smoothstep(...MIRAGE_SKY.cliff.from, station) * (1 - smoothstep(...MIRAGE_SKY.cliff.until, station));
 
+export const hazeAloft = (height: number): number => lerp(1, MIRAGE_SKY.aloft.haze, smoothstep(MIRAGE_SKY.aloft.from, MIRAGE_SKY.aloft.to, height));
 export const fogDensityAt = (night: number, dusk: number): number => lerp(lerp(DAY.fogDensity, DUSK.fogDensity, dusk), NIGHT.fogDensity, night ** MIRAGE_SKY.fogThickens);
 
 export const fogTurnAt = (night: number, dusk: number): number => lerp(Math.max(night, 1 - (1 - nightAt(night, MIRAGE_SKY.ridge)) ** 2), smoothstep(...MIRAGE_SKY.fogTurn, night), dusk);
@@ -209,8 +212,9 @@ export interface MirageSky extends Sky {
   readonly lampDay: number;
   readonly sunWay: THREE.Vector3;
   readonly glintWay: THREE.Vector3;
-  setMoment(moment: WorldMoment): void;
+  setMoment(moment: WorldMoment, height?: number): void;
   setView(x: number, z: number): void;
+  setRealm(realm: RealmLight | null): void;
 }
 
 export function loadSkyPhotos(load = loadVisibleSkyPhoto) {
@@ -298,17 +302,37 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
   let moment: WorldMoment = { station: 0, night: 0, dusk: 0, shelter: 0 };
   let exposure = DAY.exposure;
   let look: GradeLook = LOOKS.sunrise;
+  let realm: RealmLight | null = null, haze = 1;
   const filled = new THREE.Color();
 
   const blend = (pick: (act: ActLight) => number): number => lerp(lerp(pick(DAY), pick(DUSK), moment.dusk), pick(NIGHT), moment.night);
 
   let sunlight = DAY.sunIntensity;
   const shadeSun = (): void => {
+    if (realm) return;
     const { x, y } = shared.uCloud.value;
     sun.light.intensity = sunlight * lerp(1, x, y);
   };
 
+  function applyRealm(light: RealmLight): void {
+    exposure = light.exposure;
+    look = light.look;
+    sun.light.color.copy(light.sunColour);
+    sun.light.intensity = light.sunIntensity;
+    sun.direction.copy(light.sun).normalize();
+    glintWay.copy(sun.direction);
+    fog.color.copy(light.fog);
+    fog.density = light.fogDensity;
+    background.copy(light.background);
+    if (!active) return;
+    const from = light.from ?? environments.day;
+    mixed.show(from, light.to ?? from, light.to ? snapShare(light.share, MIRAGE_SKY.skyStep) : 0);
+    scene.environment = mixed.texture;
+    scene.environmentIntensity = light.environment;
+  }
+
   function apply(): void {
+    if (realm) return applyRealm(realm);
     const { night, dusk, shelter } = moment, cliff = cliffShade(moment.station), warmth = lowSunWarmth(moment.station);
     look = lookAt(moment);
     shared.uTurn.value = night;
@@ -337,7 +361,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     if (night > MIRAGE_SKY.nightTurn) glintWay.copy(nightWay);
     fog.color.copy(dayFog).lerp(duskFog, warmth).lerp(nightFog, fogTurnAt(night, dusk)).lerp(shelteredFog, shelter * MIRAGE_SKY.shelteredFogShare);
     shared.uSunWay.value.copy(sun.direction);
-    fog.density = fogDensityAt(night, warmth);
+    fog.density = fogDensityAt(night, warmth) * haze;
     if (!active) return;
     const { from, to, share } = skiesAt(night, dusk);
     mixed.show(environments[from], environments[to], share);
@@ -347,7 +371,7 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
 
   const setActive = (next: boolean): void => {
     active = next;
-    dome.visible = next;
+    dome.visible = next && !realm;
     sun.light.visible = next;
     if (!next) return;
     scene.background = background;
@@ -362,11 +386,11 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
     get exposure() { return exposure; },
     get look() { return look; },
     get daylight() { return 0; },
-    get bloomCeiling() { return lerp(MIRAGE_SKY.bloomCeiling.day, MIRAGE_SKY.bloomCeiling.night, moment.night); },
+    get bloomCeiling() { return realm ? realm.bloomCeiling : lerp(MIRAGE_SKY.bloomCeiling.day, MIRAGE_SKY.bloomCeiling.night, moment.night); },
     glintCeiling: MIRAGE_SKY.glintCeiling,
     sunWay: sun.direction,
     glintWay,
-    get lampDay() { return (1 - moment.night) * (1 - moment.shelter); },
+    get lampDay() { return realm ? realm.lampDay : (1 - moment.night) * (1 - moment.shelter); },
     follow(x, z, y) {
       shared.uCloud.value.x = cloudSunAt(x, y ?? 0, z, shared.uDayWay.value);
       shadeSun();
@@ -381,9 +405,16 @@ export function createMirageSky(scene: THREE.Scene, renderer: THREE.WebGLRendere
       moment = { ...moment, shelter };
       apply();
     },
-    setMoment(next) {
+    setMoment(next, height = 0) {
       moment = next;
+      haze = hazeAloft(height);
       apply();
+    },
+    setRealm(next) {
+      if (realm && !next) background.set(0);
+      realm = next;
+      dome.visible = active && !next;
+      if (next) applyRealm(next);
     },
     setActive,
     dispose() {
