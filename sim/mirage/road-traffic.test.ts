@@ -6,11 +6,12 @@ import { createVehicle, type Vehicle } from '../traffic.ts';
 import { COURSE_METRES, MIRAGE_COAST } from './course.ts';
 import { FOLD } from './fold.ts';
 import { foldPoint } from './fold-ride.ts';
-import { createRoadTraffic, isClosed, ROAD_TRAFFIC, skipClosed } from './road-traffic.ts';
+import { laneCentreAt } from './lanes.ts';
+import { createRoadTraffic, isClosed, onCoast, pullOverRoom, ROAD_TRAFFIC, skipClosed } from './road-traffic.ts';
 import { SKY } from './sky-way.ts';
 import { SWELL } from './swell.ts';
 
-const track = buildTrack(MIRAGE_COAST), STEP = 1 / 60;
+const track = buildTrack(MIRAGE_COAST), STEP = 1 / 60, { closed, pullOver, coast } = ROAD_TRAFFIC, closedTo = closed.bend[1];
 
 function seeded(seed: number): () => number {
   let state = seed;
@@ -20,11 +21,14 @@ function seeded(seed: number): () => number {
   };
 }
 
-test('the closed stretch covers the broken deck, the landing, the way out of the sea and the banked bend', () => {
+test('the closed stretches cover the broken deck, the landing and the banked bend, and leave the coast between them open', () => {
   for (const station of [1300, 1408, 1462, 1530, 1560, 1770, SKY.merges, SWELL.from, SWELL.to]) assert.ok(isClosed(station + COURSE_METRES * 2), `${station}`);
-  for (const station of [0, 700, 1180, 2594]) assert.ok(!isClosed(station), `${station}`);
+  for (const station of [0, 700, 1180, 1900, 2200, 2594]) assert.ok(!isClosed(station), `${station}`);
+  for (const station of [1900, 2200]) assert.ok(onCoast(station) && !onCoast(station - 700));
   assert.equal(skipClosed(600, 9), 600);
-  assert.equal(skipClosed(1500, 9), ROAD_TRAFFIC.closedTo + ROAD_TRAFFIC.pullOverMetres + 9);
+  assert.equal(skipClosed(1500, 9), closed.bridge[1] + coast.clear + 9);
+  assert.equal(skipClosed(1500, 9, -1), closed.bridge[1] + pullOver.coast + 9);
+  for (const direction of [1, -1]) assert.ok(Math.abs(skipClosed(2300, 9, direction) - closedTo - pullOver.street - 9) < 1e-6);
 });
 
 test('two laps always hold something to pass, keep the bridge empty and never pop a car in close by', () => {
@@ -40,13 +44,10 @@ test('two laps always hold something to pass, keep the bridge empty and never po
         const moved = Math.abs(vehicle.distance - (before.get(vehicle) ?? 0));
         if (moved > 5) assert.ok(Math.abs(vehicle.distance - distance) > ROAD_TRAFFIC.chaserSpawn - 5, `appeared ${vehicle.distance - distance} away`);
         assert.ok(!isClosed(vehicle.distance), `${vehicle.distance}`);
-        const station = mod(vehicle.distance, COURSE_METRES);
-        if (station < ROAD_TRAFFIC.closedFrom - ROAD_TRAFFIC.pullOverMetres || station > ROAD_TRAFFIC.closedTo + ROAD_TRAFFIC.pullOverMetres) {
-          assert.ok(Math.abs(Math.abs(vehicle.lateral) - ROAD_TRAFFIC.lane) < 0.01, `${vehicle.lateral}`);
-        }
+        if (pullOverRoom(vehicle.distance, vehicle.direction) === null) assert.ok(Math.abs(Math.abs(vehicle.lateral) - laneCentreAt(mod(vehicle.distance, COURSE_METRES))) < (onCoast(vehicle.distance) ? 0.3 : 0.01), `${vehicle.lateral} at ${vehicle.distance}`);
       }
       const at = mod(distance, COURSE_METRES);
-      if (at < 900 || at > ROAD_TRAFFIC.closedTo) {
+      if (at < 900 || at > closedTo) {
         const nearest = Math.min(...ahead.filter((vehicle) => vehicle.direction > 0).map((vehicle) => vehicle.distance - distance));
         longest = Math.max(longest, nearest);
         oncoming = Math.max(oncoming, ahead.filter((vehicle) => vehicle.direction < 0).length);
@@ -59,10 +60,41 @@ test('two laps always hold something to pass, keep the bridge empty and never po
 
 test('no oncoming car queues on the grid while the player is on the closed stretch', () => {
   const road = createRoadTraffic(track, seeded(7)), traffic = road.fill(1100);
-  for (let distance = 1100; distance < ROAD_TRAFFIC.closedTo; distance += 60 * STEP) {
+  for (let distance = 1100; distance < closedTo; distance += 60 * STEP) {
     road.step(traffic, distance, -1, STEP);
-    for (const vehicle of traffic.vehicles) if (!vehicle.hidden && vehicle.direction < 0) assert.ok(vehicle.distance < ROAD_TRAFFIC.closedTo - 1, `${vehicle.distance} from ${distance}`);
+    for (const vehicle of traffic.vehicles) if (!vehicle.hidden && vehicle.direction < 0) assert.ok(vehicle.distance < closedTo - 1, `${vehicle.distance} from ${distance}`);
   }
+});
+
+test('the coast road has cars to pass and cars coming, at any racing speed, and none stands in a lane', () => {
+  for (const speed of [38, 52, 66]) for (const seed of [2, 5, 9, 14]) {
+    const road = createRoadTraffic(track, seeded(seed)), traffic = road.fill(1100), onward = new Set<Vehicle>(), oncoming = new Set<Vehicle>();
+    for (let distance = 1100; distance < closed.bend[0]; distance += speed * STEP) {
+      road.step(traffic, distance, 0, STEP);
+      for (const vehicle of traffic.vehicles) {
+        if (vehicle.hidden || !onCoast(vehicle.distance)) continue;
+        if (Math.abs(vehicle.distance - distance) < 6) (vehicle.direction > 0 ? onward : oncoming).add(vehicle);
+        if (vehicle.pace < 1 && vehicle.distance > distance) assert.ok(Math.abs(vehicle.lateral) > ROAD_TRAFFIC.shoulder - 1, `${vehicle.lateral} at ${vehicle.distance}, ${speed} m/s, seed ${seed}`);
+      }
+    }
+    assert.ok(onward.size >= 1 && oncoming.size >= 1, `${onward.size} to pass, ${oncoming.size} coming at ${speed} m/s, seed ${seed}`);
+  }
+});
+
+test('the lane up from the sea joins a road that is free on its side', () => {
+  const road = createRoadTraffic(track, seeded(4)), traffic = road.fill(1100);
+  for (let distance = 1100; distance < closed.bend[0]; distance += 45 * STEP) {
+    road.step(traffic, distance, 30, STEP);
+    for (const vehicle of traffic.vehicles) if (!vehicle.hidden && onCoast(vehicle.distance) && vehicle.distance > SKY.closes - 30) assert.ok(vehicle.lateral > 0, `${vehicle.lateral} at ${vehicle.distance}`);
+  }
+});
+
+test('a wrecked car is not taken away while it is still on the open coast road', () => {
+  const road = createRoadTraffic(track, () => 0.4), traffic = road.fill(1700), wreck = createVehicle('car', 1900, 0, 0);
+  wreck.flying = true;
+  traffic.vehicles.splice(0, traffic.vehicles.length, wreck);
+  road.step(traffic, 1850, 0, STEP);
+  assert.ok(!wreck.hidden && Math.abs(wreck.distance - 1900) < 3, `${wreck.distance}`);
 });
 
 test('traffic covers the same physical metres per second on the climb, ceiling and lower road', () => {

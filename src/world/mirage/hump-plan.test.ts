@@ -79,9 +79,10 @@ test('concrete and steel stay under the tarmac and inside the walls', () => {
   }
 });
 
-test('matt bitumen strips frame every joint, far wider than its gap and lying flat on the road', () => {
+test('matt bitumen strips frame every joint, wider than its gap and lying flat on the road', () => {
   const { seal, gap, metres } = HUMP_DECK, geometry = partNamed('hump-pillars'), position = geometry.getAttribute('position'), colour = geometry.getAttribute('color');
-  assert.ok(seal.wide > gap * 6 && seal.wide * 2 < metres * 0.1 && Math.min(...seal.tone) > 0.2 && Math.max(...seal.tone) < 0.3, 'close to the tarmac, neither a black crack nor a white line');
+  assert.ok(seal.wide > gap * 4 && seal.wide * 2 < metres * 0.04 && Math.min(...seal.tone) > 0.06 && Math.max(...seal.tone) < 0.15, 'dark and thin, neither a black crack nor a pale line');
+  assert.ok(seal.tone[0] < seal.tone[1] && seal.tone[1] < seal.tone[2], 'cooler than grey, so that the low sun does not turn the joints orange');
   const strips = Array.from({ length: position.count }, (_, k) => k).filter((k) => Math.abs(colour.getX(k) - seal.tone[0]) < 1e-6), framed = new Set<number>();
   for (const k of strips) {
     const { progress } = locate(track, position.getX(k), position.getZ(k), null), lift = position.getY(k) - courseHeight(progress, 0, 0) - humpFull(progress);

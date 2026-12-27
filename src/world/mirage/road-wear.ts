@@ -1,5 +1,6 @@
 import { clamp, mod, smoothstep } from '../../../sim/math.ts';
 import { COURSE_METRES, JUMP, STATION } from '../../../sim/mirage/course.ts';
+import { LANE_PLAN } from '../../../sim/mirage/lanes.ts';
 import { planRaceLine } from '../../../sim/mirage/race-line.ts';
 import { GORE, SKY } from '../../../sim/mirage/sky-way.ts';
 import { sampleAt, type Track } from '../../../sim/track.ts';
@@ -7,6 +8,7 @@ import { ROAD, SOFT_GRAIN } from '../road-material.ts';
 import { flatFill } from './day-fill.ts';
 import { BAKE, BLAZE } from './finish.ts';
 import { glslNumber as n, glslVector as v } from './glsl.ts';
+import { besideShare, laneWidth, middleShare } from './lane-shares.ts';
 import { looseBeside, SHOULDER } from './shoulder.ts';
 
 export const ROAD_LINE = { reach: [-12, 48], step: 6, corner: [0.0012, 0.0075], easy: 0.16, landing: { from: -4, full: 6, until: 26, gone: 72 }, blend: 12 } as const;
@@ -94,7 +96,7 @@ export function planRoadLine(track: Track): (station: number) => RoadLine {
   };
 }
 
-const { sun, deckUntil, lane, strip, broad, grain, far, sway, traffic, wheel, oil, rubber, marks, patch, joint, crack, cross, tar, verge, dust, damp, rough, shine, dusk, day, morning, film, night: dark, hue, slow, fire, drains, goal } = ROAD_WEAR;
+const { sun, deckUntil, strip, broad, grain, far, sway, traffic, wheel, oil, rubber, marks, patch, joint, crack, cross, tar, verge, dust, damp, rough, shine, dusk, day, morning, film, night: dark, hue, slow, fire, drains, goal } = ROAD_WEAR;
 export const GOAL_SQUARE = goal.half * 2 / goal.across;
 const goalHalf = [goal.half, goal.rows * GOAL_SQUARE / 2] as const;
 const laidOver = (size: readonly [number, number], least: number): string => `(textureLod(map, wearAt / ${v(size)}, log2(max(max(wearSoft.x * ${n(SOFT_GRAIN.texels / size[0])}, wearSoft.y * ${n(SOFT_GRAIN.texels / size[1])}), ${n(Number((least * SOFT_GRAIN.texels / size[0]).toFixed(2)))}))).g / ${n(grain.middle)} - 1.0)`;
@@ -138,7 +140,7 @@ export const PLATE_SHINE = 'reflectedLight.directSpecular *= mirageShine.x;\nrad
 
 export const ROAD_WEAR_BODY = `vec2 wearAt = vMapUv * ${n(ROAD.tileMetres)} + vec2(0.0, wearFrom), wearSoft = max(fwidth(wearAt), vec2(0.004));
 float wearFar = smoothstep(${n(far.from)}, ${n(far.gone)}, wearSoft.y);
-float wearDeck = step(wearAt.y, ${n(deckUntil)}), laneWho = floor(wearAt.x / ${n(lane)} + 0.5), laneAt = wearAt.x - laneWho * ${n(lane)};
+float wearDeck = step(wearAt.y, ${n(deckUntil)}), laneNarrow = ${middleShare('wearAt.y')}, laneSpan = ${laneWidth('laneNarrow')}, laneRuns = wearAt.x + laneNarrow * laneSpan * 0.5, laneWho = floor(laneRuns / laneSpan + 0.5), laneAt = laneRuns - laneWho * laneSpan;
 float broad = (texture2D(roughnessMap, wearAt.x * ${v(broad.across)} + wearAt.y * ${v(broad.along)} + 0.13, ${n(broad.blur)}).r - ${n(broad.middle)}) * ${n(broad.gain)};
 const float stripWide = ${n(strip.wide)};
 float stripAt = (wearAt.x - ${n(strip.shift)}) / stripWide, stripWho = floor(stripAt), jointWho = floor(stripAt + 0.5);
@@ -161,7 +163,7 @@ float skids = max(wearSkid(vRaceLine, wearAt.y / ${n(marks.runs[0])}, 71.0, max(
 skids *= clamp(${n(marks.torn[0])} + broad * ${n(marks.torn[1])}, 0.0, 1.0);
 tone *= (1.0 - worn * ${n(wheel.dark)} * mix(${n(sun.worn)}, 1.0, uTurn) - used * ${n(traffic.dark)}) * (1.0 - oiled * ${n(oil.dark)}) * (1.0 - rubbered * ${n(rubber.dark)}) * (1.0 - skids * ${n(marks.dark)});
 rough -= worn * ${n(wheel.smooth)} + used * ${n(traffic.smooth)} + oiled * ${n(oil.smooth)} + rubbered * ${n(rubber.smooth)};
-float vergeAway = abs(wearAt.x) - ${n(verge.from)}, onVerge = smoothstep(${n(-verge.soft)}, ${n(verge.soft)}, vergeAway);
+float vergeAway = abs(wearAt.x) - ${n(verge.from)} + ${besideShare('wearAt.x', 'wearAt.y')} * ${n(LANE_PLAN.wide.edge - LANE_PLAN.narrow.edge)}, onVerge = smoothstep(${n(-verge.soft)}, ${n(verge.soft)}, vergeAway);
 tone *= mix(1.0, ${n(verge.tone)}, onVerge);
 rough += onVerge * ${n(verge.rough)};
 float jointAway = (stripAt - jointWho) * stripWide + (${run(joint.run, 'jointWho * 8.3 + 51.0')} - 0.5) * ${n(joint.sway)} + (${run(sun.seam.run, 'jointWho * 8.3 + 59.0')} - 0.5) * ${n(sun.seam.sway)} * (1.0 - uTurn), jointSealed = smoothstep(${joint.from.map(n).join(', ')}, ${run(joint.runs, 'jointWho * 8.3 + 53.0')});

@@ -29,12 +29,14 @@ export const MOTION = {
   foldTurn: 2.7,
   foldPitch: 1.6,
   foldSpread: 0.5,
-  peelLift: 0.85,
-  peelTurn: 2.4,
+  peelLift: 1.7,
+  peelTurn: 3.1,
+  peelTurns: [0.75, 0.6],
   peelSink: 1.9,
+  peelLate: 6,
   peelDrift: 0.9,
-  peelPitch: 1.1,
-  peelSpread: 0.4,
+  peelPitch: 2.2,
+  peelSpread: 0.75,
   peelInward: 0.3,
   liftMetres: 24,
   liftShrinkFrom: 0.72,
@@ -89,9 +91,9 @@ export function poseTile(motion: TileMotion, phase: number, tile: Pick<Tile, 'si
     into.scale = Math.max(MOTION.gone, 1 - away * phase);
   } else if (motion === 'peel') {
     const away = phase * phase;
-    into.up = Math.sin(phase * Math.PI) * MOTION.peelLift * (tile.thrown ?? 1) * (MOTION.peelSpread + tile.seed) - away * phase * MOTION.peelSink;
+    into.up = Math.sin(phase * Math.PI) * MOTION.peelLift * (tile.thrown ?? 1) * (MOTION.peelSpread + tile.seed) - phase ** MOTION.peelLate * MOTION.peelSink;
     into.across = away * tile.side * MOTION.peelDrift;
-    into.roll = -phase * MOTION.peelTurn * (tile.seed > MOTION.peelInward ? tile.side : -tile.side);
+    into.roll = -phase * MOTION.peelTurn * (MOTION.peelTurns[0] + MOTION.peelTurns[1] * tile.seed) * (tile.seed > MOTION.peelInward ? tile.side : -tile.side);
     into.pitch = (tile.seed - 0.5) * phase * MOTION.peelPitch;
     into.scale = Math.max(MOTION.gone, 1 - away * phase);
   } else if (motion === 'lift') {

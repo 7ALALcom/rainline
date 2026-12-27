@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { lerp, mod } from '../../../sim/math.ts';
 import { COURSE_METRES, courseHeight, MIRAGE_COAST, STATION, WIDTH } from '../../../sim/mirage/course.ts';
+import { edgeLineAt } from '../../../sim/mirage/lanes.ts';
+import { LOOSE_GROUND, looseShare } from '../../../sim/mirage/loose-ground.ts';
 import { planRaceLine } from '../../../sim/mirage/race-line.ts';
 import { SWELL } from '../../../sim/mirage/swell.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { GROUND } from './ground.ts';
 import { VERGE } from './ground-plan.ts';
 import { ROAD_WEAR_BODY } from './road-wear.ts';
-import { groundBeside, looseBeside, looseShare, SHOULDER, shoulderEdge, shoulderStrips } from './shoulder.ts';
+import { groundBeside, looseBeside, SHOULDER, shoulderEdge, shoulderStrips } from './shoulder.ts';
 import { waysOf } from './way-deck.ts';
 
 const track = buildTrack(MIRAGE_COAST), line = planRaceLine(track), lineAt = (station: number): number => line.offsetAt(mod(station, track.length));
@@ -27,7 +29,7 @@ test('Asphalt is left beside the painted line, and wherever the racing line runs
     const edgeAt = shoulderEdge(span, lineAt);
     for (let station = span.from; station <= span.until; station++) {
       const edge = edgeAt(station);
-      assert.ok(edge > GROUND.lineLateral + GROUND.lineWidth + 0.15, `${station}: ${edge}`);
+      assert.ok(edge > edgeLineAt(station, span.side) + GROUND.lineWidth / 2 + 0.3, `${station}: ${edge}`);
       assert.ok(edge >= span.side * lineAt(station) + SHOULDER.clear - 1e-9 && edge <= VERGE.from + SHOULDER.grain + 1e-9, `${station}: ${edge}`);
     }
   }
@@ -66,6 +68,14 @@ test('The strips lie on the road, crests included, and face up', () => {
     }
   }
   assert.equal(row * wide, place.count);
+});
+
+test('The wheels raise dust where the drawn ground lies, give or take the wander of its edge', () => {
+  assert.ok(Math.abs(LOOSE_GROUND.verge - VERGE.from - SHOULDER.grain) < 1e-9);
+  for (const span of SHOULDER.spans) {
+    const edgeAt = shoulderEdge(span, lineAt), wander = SHOULDER.wanders.reduce((sum, [, metres]) => sum + metres / 2, 0);
+    for (let station = span.from + SHOULDER.grows; station < span.until - SHOULDER.grows; station += 3) assert.ok(edgeAt(station) > span.edge - wander, `${station}`);
+  }
 });
 
 test('On the sea side the ground follows the verge that is already there', () => {

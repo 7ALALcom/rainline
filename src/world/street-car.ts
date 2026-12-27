@@ -14,7 +14,7 @@ export const STREET_CAR = {
   shade: { low: 0.45, from: 0.08, to: 1.2 },
   flake: { size: 0.0012, tilt: 0.34, pixels: 1.6, fade: 0.8 },
   dirt: { colour: [0.15, 0.139, 0.121], sill: [0.12, 0.56], sillMost: 0.62, arch: [0.52, 0.32], archMost: 0.58, tail: [1.6, 2.25], tailHigh: [0.34, 0.9], tailMost: 0.48, film: 0.02, most: 0.7, roughness: 0.86, filth: [0.5, 0.7], even: 0.28, cloudy: 0.85, runs: 0.28 },
-  plate: { ground: [0.8, 0.8, 0.77], ink: [0.012, 0.012, 0.014], raised: 0.5 },
+  plate: { ground: [0.4, 0.4, 0.385], ink: [0.012, 0.012, 0.014], raised: 0.5 },
   tread: { ribs: 0.036, rib: 0.0032, blocks: 58, block: 0.12, depth: 0.55, side: 0.084, ring: 0.0016, dust: 0.11 },
   glow: { tailDay: 0.08, tailNight: 1.7, brake: 4.2, day: 0.14, dayNight: 1.7, turn: 2.6 },
   lamp: { lens: [0.06, 0.4], near: [0.012, 0.04], bowl: 0.06, shut: 0.3, guide: 0.3, clear: 0.1, radius: 0.013, apart: 0.069, core: [0.95, 0.99], colour: [1, 0.93, 0.82], day: 0.12, dusk: 3.2 },

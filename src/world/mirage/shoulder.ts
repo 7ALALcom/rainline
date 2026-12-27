@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { lerp, mod, smoothstep } from '../../../sim/math.ts';
-import { COURSE_METRES } from '../../../sim/mirage/course.ts';
+import { lerp, mod } from '../../../sim/math.ts';
+import { edgeLineAt } from '../../../sim/mirage/lanes.ts';
+import { LOOSE_GROUND, looseShare, type LooseSpan } from '../../../sim/mirage/loose-ground.ts';
 import { planRaceLine } from '../../../sim/mirage/race-line.ts';
 import type { Track } from '../../../sim/track.ts';
 import { glslNumber as n } from './glsl.ts';
@@ -9,25 +10,14 @@ import { layeredNoise, SEAWARD, VERGE, vergeHeight } from './ground-plan.ts';
 import { extrude, type ProfilePoint } from './place.ts';
 import { crestLift } from './roadside-plan.ts';
 
-export interface LooseSpan {
-  readonly side: 1 | -1;
-  readonly from: number;
-  readonly until: number;
-  readonly edge: number;
-}
-
 export const SHOULDER = {
   name: 'loose-shoulder',
-  spans: [
-    { side: 1, from: 1884, until: 2282, edge: 7.55 },
-    { side: -1, from: 1884, until: 2106, edge: 7.45 },
-    { side: 1, from: COURSE_METRES + 196, until: COURSE_METRES + 362, edge: 8.1 },
-    { side: -1, from: COURSE_METRES + 196, until: COURSE_METRES + 362, edge: 7.45 },
-  ] as readonly LooseSpan[],
+  spans: LOOSE_GROUND.spans,
   step: 1.2,
-  grows: 34,
+  grows: LOOSE_GROUND.grows,
   wanders: [[0.058, 1.5], [0.21, 0.5]],
   clear: 2.3,
+  margin: 0.42,
   under: 0.7,
   shares: [0, 0.2, 0.4, 0.6, 0.8, 1],
   covers: [11.2, 11.9],
@@ -38,14 +28,11 @@ export const SHOULDER = {
 
 const whole = VERGE.from + SHOULDER.grain;
 
-export const looseShare = ({ from, until }: Pick<LooseSpan, 'from' | 'until'>, station: number): number =>
-  smoothstep(from, from + SHOULDER.grows, station) * (1 - smoothstep(until - SHOULDER.grows, until, station));
-
 export function shoulderEdge(span: LooseSpan, lineAt: (station: number) => number): (station: number) => number {
-  const { wanders, clear } = SHOULDER;
+  const { wanders, clear, margin } = SHOULDER;
   return (station) => {
     const wander = wanders.reduce((sum, [rate, metres], i) => sum + (layeredNoise(station * rate, span.side * 7.3 + i * 3.1, 2) - 0.5) * metres, 0);
-    const edge = Math.max(span.edge + wander, span.side * lineAt(station) + clear);
+    const edge = Math.max(span.edge + wander, span.side * lineAt(station) + clear, edgeLineAt(station, span.side) + margin);
     return lerp(whole, Math.min(edge, whole), looseShare(span, station));
   };
 }

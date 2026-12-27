@@ -15,8 +15,9 @@ export const SEARCH = {
   spread: 0.068,
   tint: [0.94, 0.97, 1],
   shaft: {
-    pieces: 24, strength: 0.33, soft: 0.62, halo: 1.8, falls: 3.6, heart: { tight: 15, share: 0.45, dies: 6 }, dies: 1.9, ends: [0.4, 0.98], clear: [3, 16], order: 4,
-    mist: { metres: [0.42, 0.62], drift: [0.55, 0.17], finer: 2.7, weight: 0.42, soft: [0.15, 0.85], range: [0.68, 1.3] },
+    pieces: 24, strength: 0.21, soft: 0.95, halo: 2.3, falls: 3.1, heart: { tight: 9, share: 0.3, dies: 4 }, dies: 1.4, ends: [0.3, 0.98], clear: [3, 16], order: 4,
+    mist: { metres: [0.42, 0.62], drift: [0.55, 0.17], finer: 2.7, weight: 0.42, soft: [0.15, 0.85], range: [0.42, 1.35] },
+    rain: { metres: [4.3, 0.46], lean: 0.2, pace: 7.5, soft: [0.45, 0.95], gain: 0.75 },
   },
   pool: { rows: 30, columns: 14, long: 32, half: 8.6, lift: 0.03, edge: [0.62, 1.04], from: 58, most: 1.3, add: 0.2, gain: 1.1, order: 1 },
 } as const;
@@ -68,7 +69,8 @@ void main(){
   light *= (1.0 - smoothstep(${floats(SHAFT.ends)}, vShare)) * smoothstep(${floats(SHAFT.clear)}, length(vPlace - cameraPosition));
   vec2 drift = vec2(vPlace.x * 0.8 + vPlace.z * 0.6, vPlace.y) * vec2(${floats(SHAFT.mist.metres)}) + uTime * vec2(${floats(SHAFT.mist.drift)});
   float wisp = mix(beamNoise(drift), beamNoise(drift * ${float(SHAFT.mist.finer)} + 7.3), ${float(SHAFT.mist.weight)});
-  light *= mix(${floats(SHAFT.mist.range)}, smoothstep(${floats(SHAFT.mist.soft)}, wisp));
+  vec2 falling = vec2(dot(vPlace.xz, vec2(0.8, 0.6)) + vPlace.y * ${float(SHAFT.rain.lean)}, vPlace.y + uTime * ${float(SHAFT.rain.pace)} / ${float(SHAFT.rain.metres[1])}) * vec2(${floats(SHAFT.rain.metres)});
+  light *= mix(${floats(SHAFT.mist.range)}, smoothstep(${floats(SHAFT.mist.soft)}, wisp)) * (1.0 + ${float(SHAFT.rain.gain)} * smoothstep(${floats(SHAFT.rain.soft)}, beamNoise(falling)));
   gl_FragColor = vec4(min(vec3(${floats(SEARCH.tint)}) * light, vec3(0.95)), 1.0);
 }`;
 

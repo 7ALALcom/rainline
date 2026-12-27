@@ -151,6 +151,7 @@ export const CAR_LOOK = {
   tailSplashByDay: 0.12,
   tailSplashInRain: 0.2,
   brakeGlowIntensity: 0.69,
+  brakeGlowByDay: 0.03,
   brakeGlowColour: 0xff1408,
   brakeGlowReach: 8,
   tailSplashOffRoadShare: 0.52,
@@ -650,7 +651,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
         if (lightCargo) brakeGlow.position.set(...cargoLight.position);
         else brakeGlow.position.set(0, CAR_LOOK.brakeGlowHeight, -CAR_LOOK.brakeGlowBehind);
       }
-      brakeGlow.intensity = lightCargo ? cargoLight.intensity * cargoShare : CAR_LOOK.brakeGlowIntensity * brakeLevel;
+      brakeGlow.intensity = lightCargo ? cargoLight.intensity * cargoShare : CAR_LOOK.brakeGlowIntensity * lerp(1, CAR_LOOK.brakeGlowByDay, daylightFinish) * brakeLevel;
       tailSplashMaterial.opacity = (CAR_LOOK.tailSplashIdleOpacity + (CAR_LOOK.tailSplashBrakeOpacity - CAR_LOOK.tailSplashIdleOpacity) * brakeLevel)
         * (car.onRoad ? 1 : CAR_LOOK.tailSplashOffRoadShare) * poolLevel * lerp(CAR_LOOK.tailSplashAtNight, CAR_LOOK.tailSplashByDay, daylightFinish) * lerp(1, CAR_LOOK.tailSplashInRain, wet);
 

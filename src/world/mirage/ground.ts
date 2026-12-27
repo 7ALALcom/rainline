@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { foldRise } from '../../../sim/mirage/fold.ts';
 import { lerp, mod, smoothstep } from '../../../sim/math.ts';
 import { COURSE_METRES, courseHeight, roadLift, STATION, WIDTH } from '../../../sim/mirage/course.ts';
+import { edgeLineAt, LANE_PLAN, laneLineAt, twoLanes, type RoadSide } from '../../../sim/mirage/lanes.ts';
 import { PLATE_WAVE } from '../../../sim/mirage/world.ts';
 import type { Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, type PlanarReflection } from '../../render/reflection.ts';
@@ -26,8 +27,8 @@ export const GROUND = {
   tailLift: 0.035,
   step: 2,
   edge: 12.5,
-  lineLateral: 6.6,
-  laneLateral: 2.3,
+  lineLateral: LANE_PLAN.wide.edge,
+  laneLateral: LANE_PLAN.wide.lane,
   lineWidth: 0.17,
   lineBolderByDay: 0.01,
   lineLift: 0.006,
@@ -43,7 +44,7 @@ export const GROUND = {
   plateGap: 0.02,
   plateJitter: 14,
   plateLag: 6,
-  plateThrow: { from: 7, most: 5 },
+  plateThrow: { from: 7, most: 2.4 },
   plateHideAfter: 90,
   plateSeed: 77,
   plateLine: [0.484, 0.464, 0.407],
@@ -90,10 +91,14 @@ export interface Stripe {
   readonly back: number;
   readonly dash: boolean;
   readonly cut?: readonly [boolean, boolean];
+  readonly runs?: (station: number) => number;
 }
 
-export function layStripe(track: Track, { start, end, lateral, step, back, dash: broken, cut = [false, false] }: Stripe, leaving: (station: number, lateral: number) => Leaving): THREE.BufferGeometry {
-  const made = extrude(track, start, end, step, riding([lateral - GROUND.lineWidth / 2, lateral + GROUND.lineWidth / 2], GROUND.lineLift));
+export function layStripe(track: Track, { start, end, lateral, step, back, dash: broken, cut = [false, false], runs = () => lateral }: Stripe, leaving: (station: number, lateral: number) => Leaving): THREE.BufferGeometry {
+  const made = extrude(track, start, end, step, (station): ProfilePoint[] => {
+    const middle = runs(mod(station - back, track.length));
+    return riding([middle - GROUND.lineWidth / 2, middle + GROUND.lineWidth / 2], GROUND.lineLift)(station);
+  });
   markStations(made, 1, back);
   const place = made.getAttribute('uv'), edge = made.getAttribute('position'), rows = place.count / 2, bolder: number[] = [];
   made.setAttribute('aLeaves', new THREE.Float32BufferAttribute(Array.from({ length: place.count }, (_, i) => leaving(place.getY(i) - back, lateral)).flat(), 2));
@@ -176,12 +181,19 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
   group.add(tarmac);
 
   const stripes: THREE.BufferGeometry[] = [], leaving = leavingLines(track);
-  const paint = (start: number, end: number, lateral: number, step: number, back: number): void => {
-    stripes.push(layStripe(track, { start, end, lateral, step, back, dash: Math.abs(lateral) !== GROUND.lineLateral }, leaving));
+  const paint = (start: number, end: number, lateral: number, step: number, back: number, runs?: (station: number) => number, solid = Math.abs(lateral) === GROUND.lineLateral): void => {
+    stripes.push(layStripe(track, { start, end, lateral, step, back, dash: !solid, ...(runs ? { runs } : {}) }, leaving));
   };
-  for (const side of [-1, 1]) {
-    paint(from, to, side * GROUND.lineLateral, GROUND.step, track.length);
-    for (let station = from; station < to; station += GROUND.dash[1]) paint(station, station + GROUND.dash[0], side * GROUND.laneLateral, GROUND.dash[0] / 2, track.length);
+  const [first, last] = [LANE_PLAN.narrows[1], LANE_PLAN.widens.land[0]];
+  for (const side of [-1, 1] satisfies RoadSide[]) {
+    const lane = (station: number): number => side * laneLineAt(station);
+    paint(from, to, side * GROUND.lineLateral, GROUND.step, track.length, (station) => side * edgeLineAt(station, side));
+    paint(first, last, side * GROUND.laneLateral, GROUND.step, track.length, lane, true);
+    for (let station = from; station < to; station += GROUND.dash[1]) {
+      const end = station + GROUND.dash[0];
+      if (twoLanes(station) && twoLanes(end)) continue;
+      paint(station, station < first && end > first ? first : end, side * GROUND.laneLateral, GROUND.dash[0] / 2, track.length, lane);
+    }
     for (const [start, end] of decks) {
       paint(start, end - bridge.short, side * GROUND.lineLateral, GROUND.step, 0);
       for (let station = start + 1; station < end - GROUND.dash[0]; station += GROUND.dash[1]) paint(station, station + GROUND.dash[0], side * GROUND.laneLateral, GROUND.dash[0] / 2, 0);

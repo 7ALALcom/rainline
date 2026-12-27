@@ -28,7 +28,8 @@ export const TYRE_SMOKE = {
   drag: 1.6,
   dry: { life: [0.9, 1.8], carry: [0.94, 1], aside: 1.1, out: 1.5, rise: [0.3, 4.8], lift: [0.5, 1.9], start: [0.22, 0.46], end: [1.2, 2.6], few: 1.8, grow: 3.7, alpha: [0.42, 0.64], wisps: 0.3, stretch: [1.8, 0.35], loosen: 5.5, swirl: 1, gust: 0.35, thins: 0.24, calms: 5 },
   dust: { life: [0.38, 0.85], carry: [0.6, 0.92], aside: 1.6, out: 1.6, rise: [0.4, 3.2], lift: [-3, -0.5], start: [0.14, 0.3], end: [0.65, 1.6], few: 1.6, grow: 5, alpha: [0.65, 0.92], wisps: 0.6, stretch: [2.3, 1], loosen: 3, swirl: 0.4, gust: 0.8, thins: 0.4, calms: 3 },
-  dusty: { more: 0.7, over: [10, 30], tint: [0.64, 0.6, 0.555] },
+  soil: { life: [0.7, 1.7], carry: [0.5, 0.9], aside: 1.7, out: 2.8, rise: [0.6, 3.4], lift: [-1.1, 0.9], start: [0.22, 0.44], end: [1.7, 3.6], few: 1.3, grow: 3.4, alpha: [0.62, 0.95], wisps: 0.35, stretch: [2, 0.9], loosen: 3, swirl: 0.7, gust: 0.9, thins: 0.12, calms: 1.4, stones: 0.8 },
+  dusty: { more: 0.7, over: [10, 30], tint: [0.64, 0.6, 0.555], earth: [1.12, 0.92, 0.68] },
   wet: { life: [0.42, 0.95], carry: [0.62, 0.88], aside: 1.7, out: 0, rise: [1, 5.8], lift: [-6.5, -3], start: [0.13, 0.3], end: [0.7, 1.75], few: 1.4, grow: 4.2, alpha: [0.42, 0.8], wisps: 0.5, stretch: [3.8, 1.5], loosen: 2, swirl: 0.25, gust: 0.9, thins: 0.55, calms: 1.6 },
   mist: { life: [0.5, 1.1], carry: [0.72, 0.92], aside: 1, out: 0.5, rise: [0.2, 1.4], lift: [-0.7, 0.2], start: [0.3, 0.5], end: [1.3, 2.4], few: 1.3, grow: 3.6, alpha: [0.05, 0.14], wisps: 0.4, stretch: [2.6, 1], loosen: 2.2, swirl: 0.5, gust: 0.6, thins: 0.35, calms: 3 },
   soaked: { over: [0.04, 0.4], more: 0.7, vapour: 0.14, stays: 0.1, fewer: [0.4, 0.1], fast: [20, 64] },
@@ -88,6 +89,7 @@ export interface TyrePuff {
   readonly late: number;
   readonly car: number;
   readonly haze?: boolean;
+  readonly soil?: boolean;
 }
 
 export interface TyreSmokeFrame {
@@ -135,7 +137,7 @@ void main(){
     vTail = vOwn = vLump = vec4(0.0); vRay = vKey = vPlayer = vPlayerRay = vOwnRay = vSky = vSunWay = vec3(0.0);
     return;
   }
-  float away = -(viewMatrix * vec4(aPlace.xyz, 1.0)).z, veil = min(1.0 - abs(2.0 * abs(aFrom.w) - 1.0) + aFrom.z * ${number(1 / TYRE_SMOKE.soaked.stays)}, 1.0), shown = aLook.z * mix(clamp((away - veil * aPlace.w * ${number(nearFade.veil)} - ${number(nearFade.puff[0])}) * ${number(1 / (nearFade.puff[1] - nearFade.puff[0]))}, 0.0, 1.0), 1.0, aFrom.z) - ${number(cut.faint)};
+  float away = -(viewMatrix * vec4(aPlace.xyz, 1.0)).z, veil = min(max(1.0 - abs(2.0 * abs(aFrom.w) - 1.0), 0.0) + aFrom.z * ${number(1 / TYRE_SMOKE.soaked.stays)}, 1.0), shown = aLook.z * mix(clamp((away - veil * aPlace.w * ${number(nearFade.veil)} - ${number(nearFade.puff[0])}) * ${number(1 / (nearFade.puff[1] - nearFade.puff[0]))}, 0.0, 1.0), 1.0, aFrom.z) - ${number(cut.faint)};
   if (shown <= 0.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vAt = vPuff = vTail = vOwn = vLump = vec4(0.0); vRay = vKey = vPlayer = vPlayerRay = vOwnRay = vKind = vSky = vSunWay = vec3(0.0);
@@ -237,7 +239,7 @@ void main(){
   vec3 open = mix(mix(${vector(billow.under)}, vec3(1.0), skyward) * mix(${span(billow.sky).slice(5, -1)}, fold), vec3(1.0), drop);
   vec3 light = key * mix(mix(${number(side.shaded)}, ${number(side.sunlit)}, facing), 1.0, uDark) * relief * mix(sixWay(vKey, near.rgb, far), even, mix(${number(soft.even.day)}, ${number(soft.even.dark)}, uDark)) * vPuff.w * (uDark < 1.0 ? mix(sunLeft(vOwn.xyz, vSunWay), 1.0, uDark) : 1.0) + air * mix(mix(${number(side.dim)}, ${number(side.open)}, facing), 1.0, uDark) * open * mix(even, sixWay(vSky, near.rgb, far), ${number(day.sky)} * (1.0 - uDark));
   light += ${vector(tail.colour)} * uGlow * vTail.w * mix(1.0, ${number(spray.tail)}, vKind.x) * (0.3 * even + 0.7 * sixWay(vTail.xyz, near.rgb, far));
-  light *= mix(mix(vec3(1.0), ${vector(dusty.tint)}, max(-vKind.y, 0.0)), vec3(vKind.x > 0.0 ? ${number(drop.glint)} : ${number(crumb.dark)}), drop);
+  light *= mix(mix(vec3(1.0), mix(${vector(dusty.tint)}, ${vector(dusty.earth)}, clamp(-2.0 * vKind.y - 2.0, 0.0, 1.0)), clamp(-vKind.y, 0.0, 1.0)), vec3(vKind.x > 0.0 ? ${number(drop.glint)} : ${number(crumb.dark)}), drop);
   light /= 1.0 + light.r * ${number(billow.held)} * (1.0 - uDark) * (1.0 - drop);
   alpha *= besideCar(vPlayer, vPlayerRay / metres, ${span(spare.player)});
   if (vOwn.w > 0.5) alpha *= besideRival(vOwn.xyz, vOwnRay / metres, ${span(spare.rival)});
@@ -255,9 +257,9 @@ export function pictureAt(face: number, wisps: number): number {
 }
 const blend = (dry: Range, wet: Range, share: number): number => between(Math.random, lerp(dry[0], wet[0], share), lerp(dry[1], wet[1], share));
 
-const KIND = { shadow: 2, drop: 1, smoke: 0, haze: -0.5, dust: -1 } as const;
+const KIND = { shadow: 2, drop: 1, smoke: 0, haze: -0.5, dust: -1, soil: -1.5 } as const;
 type PuffKind = (typeof KIND)[Exclude<keyof typeof KIND, 'shadow'>];
-type DrySheet = typeof TYRE_SMOKE.dry | typeof TYRE_SMOKE.dust | typeof TYRE_SMOKE.mist;
+type DrySheet = typeof TYRE_SMOKE.dry | typeof TYRE_SMOKE.dust | typeof TYRE_SMOKE.soil | typeof TYRE_SMOKE.mist;
 
 interface Living {
   readonly kind: PuffKind;
@@ -406,6 +408,11 @@ export function createTyreSmoke(sheets: PuffSheets = puffSheets()): TyreSmoke {
       const out = outwards(from), gusts = { seconds: seconds + Math.sign(out[0]) * gust.apart, run };
       if (from.haze) {
         add(sheetOf(from, 0, gusts, torn++, out, KIND.haze));
+        return;
+      }
+      if (from.soil) {
+        add(sheetOf(from, 0, gusts, torn++, out, KIND.soil, TYRE_SMOKE.soil));
+        if (Math.random() < TYRE_SMOKE.soil.stones) add(flungOf(from, 0, crumb));
         return;
       }
       const speed = Math.hypot(from.vx, from.vz);

@@ -1,5 +1,6 @@
 import { mod } from '../../../sim/math.ts';
 import { COURSE_METRES } from '../../../sim/mirage/course.ts';
+import { LANE_PLAN } from '../../../sim/mirage/lanes.ts';
 import type { Track } from '../../../sim/track.ts';
 import { between, seededRandom, type Random } from '../random.ts';
 import { PLANT_ROW, type Dress } from './dress.ts';
@@ -19,7 +20,8 @@ export interface EdgeBank {
 }
 
 const LAP = COURSE_METRES, whole = [ROADSIDE.span] as const, walled = [[ROADSIDE.span[0], 2258], [2474, LAP + 116]] as const;
-const laid = (side: 1 | -1): readonly (readonly [number, number])[] => SHOULDER.spans.filter((span) => span.side === side).map(({ from, until }) => [from + SHOULDER.grows, until - SHOULDER.grows]);
+const laid = (side: 1 | -1, within = Infinity): readonly (readonly [number, number])[] => SHOULDER.spans.filter((span) => span.side === side && span.edge < within).map(({ from, until }) => [from + SHOULDER.grows, until - SHOULDER.grows]);
+const narrowed = (side: 1 | -1): readonly (readonly [number, number])[] => laid(side, LANE_PLAN.wide.edge);
 
 export const EDGE_PLANTS = {
   seed: 71,
@@ -40,6 +42,10 @@ export const EDGE_PLANTS = {
     { kinds: ['straw'], spans: laid(1), each: 1.9, lateral: [9.4, 11], scale: [0.7, 1.4], fall: 0 },
     { kinds: ['grass'], spans: laid(-1), each: 0.55, lateral: [-11.6, -9.2], scale: [0.22, 0.52], fall: 0 },
     { kinds: ['straw'], spans: laid(-1), each: 1.9, lateral: [-11.4, -8.9], scale: [0.7, 1.4], fall: 0 },
+    { kinds: ['grass'], spans: narrowed(1), each: 0.85, lateral: [7.3, 9.5], scale: [0.16, 0.42], fall: 0 },
+    { kinds: ['straw'], spans: narrowed(1), each: 3.1, lateral: [7.7, 9.4], scale: [0.5, 1.1], fall: 0 },
+    { kinds: ['grass'], spans: narrowed(-1), each: 0.85, lateral: [-9.2, -7.3], scale: [0.16, 0.42], fall: 0 },
+    { kinds: ['straw'], spans: narrowed(-1), each: 3.1, lateral: [-8.9, -7.7], scale: [0.5, 1.1], fall: 0 },
   ] as readonly EdgeBank[],
 } as const;
 

@@ -30,6 +30,7 @@ export const WILD = {
     hang: { from: 0.15, to: -0.45, metres: [0, 0.6], strand: 0.5, close: 0.75, broad: 1.4 },
     hole: { cell: 0.26, gone: 0.3, soft: 0.12, far: [90, 220] },
     bloom: { cell: 0.34, from: 0.5, to: 0.66, outer: 0.3 },
+    cluster: { cell: 0.17, leafy: [0.4, 0.6], most: 0.9, pixels: [0.45, 1.1] },
     petal: { over: 1.5, sharp: 3 },
     green: [0.6, 0.72, 0.36],
     petals: { deep: [1, 0.15, 0.4], wine: [0.92, 0.13, 0.24], from: 0.35, to: 0.65, dim: 0.42, bright: 0.79 },
@@ -62,7 +63,7 @@ ${WILD_NOISE}`;
 const START = `vec3 wildSpot = instanceMatrix[3].xyz;
 float wildAway = distance(uWatch.xy, wildSpot.xz), wildOwn = wildHash(wildSpot.xz * ${glslNumber(WILD.own[0])}), wildOther = wildHash(wildSpot.zx * ${glslNumber(WILD.own[1])});`;
 
-const skewed = (cell: number): string => `vec2(wildAt.x + wildAt.y * ${glslNumber(WILD.skew[0])}, wildAt.z - wildAt.y * ${glslNumber(WILD.skew[1])}) / ${glslNumber(cell)}`;
+const skewed = (cell: number, at = 'wildAt'): string => `vec2(${at}.x + ${at}.y * ${glslNumber(WILD.skew[0])}, ${at}.z - ${at}.y * ${glslNumber(WILD.skew[1])}) / ${glslNumber(cell)}`;
 
 const sideOf = ({ middle, reach }: { readonly middle: number; readonly reach: number }): string => `vec3 wildOut = mat3(instanceMatrix) * (transformed - vec3(0.0, ${glslNumber(middle)}, 0.0));
 float wildSide = clamp(dot(wildOut, uSunWay) / (length(instanceMatrix[1].xyz) * ${glslNumber(reach)}), -1.0, 1.0) * 0.5 + 0.5;`;
@@ -130,9 +131,12 @@ diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.2126, 0.71
     tall: 0,
     declare: DECLARE,
     body: (part) => part === 'leaf' ? `${FLOWER_BODY}\n${FLOWER_SENT}` : FLOWER_BODY,
-    pars: 'varying vec4 vWild;',
+    pars: `varying vec4 vWild;
+${WILD_NOISE}`,
     cut: cutBy(flowers.hole.soft),
-    tone: `float wildPetal = clamp((diffuseColor.r / max(diffuseColor.g, 0.001) - ${glslNumber(flowers.petal.over)}) * ${glslNumber(flowers.petal.sharp)}, 0.0, 1.0), wildLeaf = 1.0 - ${step([flowers.bloom.from, flowers.bloom.to], 'vWild.y')};
+    tone: `vec2 wildPatch = ${skewed(flowers.cluster.cell, 'vMirage')};
+float wildFine = 1.0 - ${step(flowers.cluster.pixels, 'length(fwidth(wildPatch))')}, wildGap = ${glslNumber(flowers.cluster.most)} * mix(0.5, ${fall(flowers.cluster.leafy, 'wildNoise(wildPatch)')}, wildFine);
+float wildPetal = clamp((diffuseColor.r / max(diffuseColor.g, 0.001) - ${glslNumber(flowers.petal.over)}) * ${glslNumber(flowers.petal.sharp)}, 0.0, 1.0), wildLeaf = max(1.0 - ${step([flowers.bloom.from, flowers.bloom.to], 'vWild.y')}, wildGap);
 diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.r * mix(${glslVector(flowers.petals.wine)}, ${glslVector(flowers.petals.deep)}, ${step([flowers.petals.from, flowers.petals.to], 'fract(vWild.z * 7.0)')}) * ${between([flowers.petals.dim, flowers.petals.bright], 'vWild.z')}, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * ${glslVector(flowers.green)}, wildLeaf), wildPetal);`,
     lit: litBy(flowers.side),
   },

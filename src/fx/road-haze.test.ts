@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MIRAGE_COAST } from '../../sim/mirage/course.ts';
+import { LOOSE_GROUND } from '../../sim/mirage/loose-ground.ts';
 import { SKY } from '../../sim/mirage/sky-way.ts';
 import { drivenTrack } from '../../sim/mirage/swell.ts';
 import { buildTrack, sampleAt, type Track } from '../../sim/track.ts';
@@ -44,6 +45,17 @@ test('the asphalt under a wheel is looked up by metres, on a road of any spacing
   assert.ok(relief && road.spacing > 1.5);
   dustOf(0, 60, DAY, 1, { ...road, relief: { ...relief, paved: (station) => asked.push(station) > 0 } }, 300);
   assert.ok(asked.length > 0 && asked.every((station) => Math.abs(station - 300) < road.spacing), `${asked[0]}`);
+});
+
+test('soil beside the coast road flies off every wheel that runs on it, thicker than the sand on a verge and at a lower speed', () => {
+  const [land] = LOOSE_GROUND.spans;
+  assert.ok(land);
+  const on = (land.from + land.until) / 2, seconds = 2, { soil, speed } = ROAD_HAZE, coast = waysOf(drivenTrack(MIRAGE_COAST)).bridge.track, soiled = dustOf(8, 40, DAY, seconds, coast, on);
+  assert.ok(soiled.length > soil.rate * seconds * 2 && soiled.length <= soil.rate * seconds * ROAD_HAZE.wheels.length + ROAD_HAZE.wheels.length, String(soiled.length));
+  assert.ok(soiled.every(({ thick, haze, soil: earth }) => earth && !haze && thick > ROAD_HAZE.thick && thick <= soil.thick));
+  assert.equal(dustOf(2.4, 40, DAY, seconds, coast, on).length, 0, 'none in the lane');
+  assert.ok(soil.speed[1] <= speed[0] && dustOf(8, speed[0] - 2, DAY, seconds, coast, on).length > 20);
+  for (const still of [{ ...DAY, wet: 0.5 }, { ...DAY, grounded: false }]) assert.equal(dustOf(8, 40, still, seconds, coast, on).length, 0);
 });
 
 test('the clean asphalt beside the way up from the sea throws no dust at its edge either', () => {

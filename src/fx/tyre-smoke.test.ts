@@ -380,7 +380,7 @@ test('the full pictures of a slide are torn from birth on, the thin ones, the du
   const torn = born(0, false);
   assert.ok(ragged > 0.05 && ragged < 0.3 && torn.length > 200 && torn.every(({ share, thin }) => Math.abs(share - (thin ? 0 : ragged)) < 1e-6));
   for (const whole of [born(0, true), born(1, false)]) assert.ok(whole.length > 5 && whole.every(({ share }) => share === 0), `${whole.length} puffs`);
-  assert.ok(nearFade.veil >= 0.5 && smokeOf().object.material.vertexShader.includes(`veil = min(1.0 - abs(2.0 * abs(aFrom.w) - 1.0) + aFrom.z * ${glslNumber(1 / stays)}, 1.0)`));
+  assert.ok(nearFade.veil >= 0.5 && smokeOf().object.material.vertexShader.includes(`veil = min(max(1.0 - abs(2.0 * abs(aFrom.w) - 1.0), 0.0) + aFrom.z * ${glslNumber(1 / stays)}, 1.0)`));
 });
 
 test('a burnout on the spot stays cheap: few small puffs, because none of them falls behind', () => {

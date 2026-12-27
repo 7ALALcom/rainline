@@ -58,6 +58,14 @@ test('some wall flowers are missing, some are small and most are whole', () => {
   assert.ok(sizes.small[1] < sizes.full[0]);
 });
 
+test('flowers stand in clusters of a hand or two with leaves between them, and blend before they are finer than a pixel', () => {
+  const { cell, leafy, most, pixels } = WILD.flowers.cluster, { tone, pars } = WILD_GLSL.flowers;
+  assert.ok(cell > 0.1 && cell < 0.3 && cell < WILD.flowers.bloom.cell);
+  assert.ok(leafy[0] < 0.5 && leafy[1] > 0.5 && most > 0.7 && most <= 1);
+  assert.ok(inSpan(pixels) && pixels[1] < 1.5);
+  assert.ok(pars.includes('float wildNoise(vec2 p)') && tone.indexOf('wildPatch =') < tone.indexOf('wildGap ='));
+});
+
 test('the petals run from wine red to a dusty magenta, never purple, and no two bushes are equally bright', () => {
   const { deep, wine, dim, bright } = WILD.flowers.petals;
   for (const [red, green, blue] of [deep, wine]) assert.ok(blue < red * 0.5 && green > red * 0.1 && green < blue, [red, green, blue].join());

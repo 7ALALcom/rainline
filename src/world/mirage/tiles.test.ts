@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { PLATE_GRID } from './ground.ts';
 import { NIGHT } from './night.ts';
 import { createTileField, MOTION, overshoot, poseTile, together, type Tile, type TileMotion, type TilePose } from './tiles.ts';
 
@@ -29,6 +30,17 @@ test('a slab that is thrown goes as many times higher, and comes down under the 
   assert.equal(top(), top(1));
   assert.ok(top(4) > top() * 4, 'the share it sinks weighs less, the higher it goes');
   for (const thrown of [1, 4]) assert.ok(height(0, thrown) === 0 && height(1, thrown) < -1, String(thrown));
+});
+
+test('a slab that stands on edge is clear of the road, never half sunk into it like a gravestone', () => {
+  const [wide, long] = PLATE_GRID.size, reach = (seed: number, phase: number): { readonly low: number; readonly scale: number } => {
+    const { up, roll, pitch, scale } = poseTile('peel', phase, { side: 1, seed }, { across: 0, up: 0, lift: 0, roll: 0, pitch: 0, scale: 1, width: 1 });
+    return { low: up - scale / 2 * (Math.abs(Math.sin(roll)) * wide + Math.abs(Math.cos(roll) * Math.sin(pitch)) * long), scale };
+  };
+  for (let seed = 0; seed <= 1; seed += 0.125) for (let step = 0; step < 100; step++) {
+    const { low, scale } = reach(seed, step / 100);
+    if (scale > 0.6) assert.ok(low > -0.16 * wide, `${seed} at ${step}: ${low.toFixed(2)}`);
+  }
 });
 
 test('a mast comes straight up out of the ground and a truss straight down, never at a slant', () => {

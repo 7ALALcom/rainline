@@ -5,6 +5,7 @@ import { sampleAt, type Track } from '../track.ts';
 import { createTraffic, stepTraffic, VEHICLE_MODELS, type Launch, type Traffic, type TrafficCourse, type TrafficRandom, type Vehicle, type VehicleKind } from '../traffic.ts';
 import { COURSE_METRES, COURSE_RELIEF } from './course.ts';
 import { foldPatch } from './fold-ride.ts';
+import { laneCentreAt } from './lanes.ts';
 
 export const ROAD_TRAFFIC = {
   count: 17,
@@ -26,9 +27,10 @@ export const ROAD_TRAFFIC = {
   chaserSpawn: 240,
   slowRider: 12,
   outOfPlay: 1400,
-  closedFrom: 1190,
-  closedTo: 2590,
-  pullOverMetres: 150,
+  closed: { bridge: [1190, 1868], bend: [2236, 2590] },
+  pullOver: { street: 150, coast: 80 },
+  coast: { clear: 12, leaves: 2090, idles: 260, idlePace: 5 },
+  wreckGone: 75,
   queueBrake: 4.2,
   queueStop: 2.5,
   riderWidth: 2.3,
@@ -44,16 +46,46 @@ export const ROAD_TRAFFIC = {
 } as const;
 
 const stationOf = (distance: number): number => mod(distance, COURSE_METRES);
+const past = (station: number, mark: number): number => mod(station - mark + COURSE_METRES / 2, COURSE_METRES) - COURSE_METRES / 2;
 
-export function isClosed(distance: number): boolean {
+const { closed: { bridge, bend }, pullOver, coast } = ROAD_TRAFFIC;
+
+const STOPS = {
+  onward: [{ at: bridge[0], metres: pullOver.street }, { at: coast.leaves, metres: pullOver.coast }],
+  back: [{ at: bend[1], metres: pullOver.street }, { at: bridge[1], metres: pullOver.coast }],
+} as const;
+
+const TAKEN = {
+  onward: [[bridge[0] - pullOver.street, bridge[1] + coast.clear], [coast.leaves - pullOver.coast, bend[1] + pullOver.street]],
+  back: [[bridge[0] - pullOver.street, bridge[1] + pullOver.coast], [bend[0], bend[1] + pullOver.street]],
+} as const;
+
+const heading = (direction: number): 'onward' | 'back' => (direction > 0 ? 'onward' : 'back');
+
+const deepIn = (distance: number, metres: number): boolean => {
   const station = stationOf(distance);
-  return station > ROAD_TRAFFIC.closedFrom && station < ROAD_TRAFFIC.closedTo;
+  return [bridge, bend].some(([from, to]) => station > from + metres && station < to);
+};
+
+export const isClosed = (distance: number): boolean => deepIn(distance, 0);
+
+export function onCoast(distance: number): boolean {
+  const station = stationOf(distance);
+  return station >= bridge[1] && station <= bend[0];
 }
 
-export function skipClosed(distance: number, extra: number): number {
-  const station = stationOf(distance), { closedFrom, closedTo, pullOverMetres } = ROAD_TRAFFIC;
-  const from = closedFrom - pullOverMetres, to = closedTo + pullOverMetres;
-  return station > from && station < to ? distance - station + to + extra : distance;
+export function skipClosed(distance: number, extra: number, direction = 1): number {
+  const station = stationOf(distance), taken = TAKEN[heading(direction)].find(([from, to]) => station > from && station < to);
+  return taken ? distance - station + taken[1] + extra : distance;
+}
+
+export function pullOverRoom(distance: number, direction: number): number | null {
+  const station = stationOf(distance);
+  for (const { at, metres } of STOPS[heading(direction)]) {
+    const left = direction > 0 ? past(at, station) : past(station, at);
+    if (left < metres && left > -metres) return left;
+  }
+  return null;
 }
 
 const between = (random: TrafficRandom, [from, to]: readonly [number, number]): number => from + (to - from) * random();
@@ -67,40 +99,42 @@ function dress(kind: VehicleKind, random: TrafficRandom): number {
 const placing = (closest: number, closed: () => boolean): TrafficCourse['place'] => (traffic, vehicle, riderDistance, random, first) => {
   const rules = ROAD_TRAFFIC;
   const others = traffic.vehicles.filter((other) => other !== vehicle && !other.flying && !other.hidden);
+  const spotFor = (sameWay: boolean): number | null => {
+    const direction = sameWay ? 1 : -1, ahead = others.filter((other) => other.direction === direction).map((other) => other.distance);
+    const gap = between(random, sameWay ? rules.sameWayGap : rules.oncomingGap);
+    const chasing = sameWay && !first && traffic.riderSpeed < rules.slowRider;
+    const near = riderDistance + (first ? closest : sameWay ? rules.sameWaySpawn : rules.oncomingSpawn);
+    const frontier = Math.max(near, ...ahead.map((at) => at + gap)), open = skipClosed(frontier, gap * random(), direction);
+    const wanted = chasing ? Math.min(riderDistance - rules.chaserSpawn, ...ahead.map((at) => at - gap)) : open;
+    const spare = closed() || (!sameWay && isClosed(riderDistance) && !onCoast(wanted)) || (chasing ? riderDistance < 0 || wanted < riderDistance - rules.chaserBehind || isClosed(wanted) : wanted > riderDistance + (open === frontier ? rules.farthest : rules.beyondBridge));
+    return spare ? null : wanted;
+  };
   const sameWay = others.filter((other) => other.direction > 0).length < Math.round(rules.sameWayShare * rules.count);
-  const direction = sameWay ? 1 : -1;
-  const ahead = others.filter((other) => other.direction === direction).map((other) => other.distance);
-  const gap = between(random, sameWay ? rules.sameWayGap : rules.oncomingGap);
-  const chasing = sameWay && !first && traffic.riderSpeed < rules.slowRider;
-  const near = riderDistance + (first ? closest : sameWay ? rules.sameWaySpawn : rules.oncomingSpawn);
-  const frontier = Math.max(near, ...ahead.map((at) => at + gap)), open = skipClosed(frontier, gap * random());
-  const wanted = chasing ? Math.min(riderDistance - rules.chaserSpawn, ...ahead.map((at) => at - gap)) : open;
-  const spare = closed() || (!sameWay && isClosed(riderDistance)) || (chasing ? riderDistance < 0 || wanted < riderDistance - rules.chaserBehind || isClosed(wanted) : wanted > riderDistance + (open === frontier ? rules.farthest : rules.beyondBridge));
-  vehicle.hidden = spare;
-  vehicle.distance = spare ? riderDistance - rules.outOfPlay : wanted;
+  const chosen = spotFor(sameWay), facing = sameWay && chosen === null ? spotFor(false) : null, turned = facing !== null && onCoast(facing);
+  const spot = turned ? facing : chosen, direction = sameWay && !turned ? 1 : -1;
+  vehicle.hidden = spot === null;
+  vehicle.distance = spot ?? riderDistance - rules.outOfPlay;
   vehicle.direction = direction;
-  vehicle.lateral = vehicle.targetLane = -direction * rules.lane;
+  vehicle.lateral = vehicle.targetLane = -direction * laneCentreAt(stationOf(vehicle.distance));
   vehicle.palette = dress(vehicle.kind, random);
 };
 
 const leaving = (closed: () => boolean): TrafficCourse['gone'] => (traffic, vehicle, riderDistance) => {
   const rules = ROAD_TRAFFIC, behind = riderDistance - vehicle.distance, dropBehind = closed() ? rules.dropFar : rules.dropBehind;
   if (vehicle.hidden) return true;
-  if (vehicle.flying) return behind > dropBehind || isClosed(vehicle.distance - rules.pullOverMetres / 2);
+  if (vehicle.flying) return behind > dropBehind || deepIn(vehicle.distance, rules.wreckGone);
   const chasing = vehicle.direction > 0 && vehicle.pace > traffic.riderSpeed;
   return behind > (chasing ? Math.max(rules.chaserBehind, dropBehind) : dropBehind) || -behind > rules.forgetBeyond;
 };
 
-const past = (station: number, mark: number): number => mod(station - mark + COURSE_METRES / 2, COURSE_METRES) - COURSE_METRES / 2;
-
 const order: TrafficCourse['order'] = (traffic, vehicle) => {
-  const rules = ROAD_TRAFFIC, { direction } = vehicle, station = stationOf(vehicle.distance);
-  const left = direction > 0 ? rules.closedFrom - station : past(station, rules.closedTo);
-  let lane = -direction * rules.lane, pace = Number.POSITIVE_INFINITY;
-  if (left < rules.pullOverMetres && left > -rules.pullOverMetres) {
+  const rules = ROAD_TRAFFIC, { direction } = vehicle, room = pullOverRoom(vehicle.distance, direction);
+  let lane = -direction * laneCentreAt(stationOf(vehicle.distance)), pace = Number.POSITIVE_INFINITY;
+  if (room !== null) {
     lane = -direction * rules.shoulder;
-    pace = left < rules.queueStop ? 0 : Math.sqrt(2 * rules.queueBrake * (left - rules.queueStop));
+    pace = room < rules.queueStop ? 0 : Math.sqrt(2 * rules.queueBrake * (room - rules.queueStop));
   }
+  if (direction > 0 && onCoast(vehicle.distance) && vehicle.distance - traffic.riderDistance > rules.coast.idles) pace = Math.min(pace, rules.coast.idlePace);
   for (const { distance, lateral, halfWidth, halfLength } of traffic.hazards ?? []) {
     const { sight, room, brake, behind } = rules.hazard, left = (distance - vehicle.distance) * direction - vehicle.body.half.z - halfLength - rules.queueStop;
     if (left > sight || left < -behind || Math.abs(lateral - vehicle.lateral) > halfWidth + vehicle.body.half.x + room) continue;

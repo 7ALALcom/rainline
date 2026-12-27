@@ -321,9 +321,22 @@ test('it flies like a machine with weight', () => {
 });
 
 test('its nose drops when it speeds up and it leans into the bend', () => {
-  const start = (DRIVES.race ?? []).slice(20, 90), bend = (DRIVES.race ?? []).filter(({ station }) => station > 880 && station < 1040);
-  assert.ok(Math.max(...start.map(({ pitch }) => pitch)) > 0.12);
-  assert.ok(bend.length > 100 && bend.every(({ roll }) => roll > 0.22));
+  const start = (DRIVES.race ?? []).slice(20, 90), bend = (DRIVES.race ?? []).filter(({ station }) => station > 1985 && station < 2085);
+  assert.ok(Math.max(...start.map(({ pitch }) => pitch)) > FLIGHT.lean.pitch * 0.6);
+  assert.ok(bend.length > 100 && bend.every(({ roll }) => roll > 0.33));
+});
+
+test('from the road it is seen from the side, so perspective never makes it look like a dive', () => {
+  const frame: TrackFrame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }, steep = (DRIVES.race ?? []).map(({ station, x, y, z, yaw, pitch }) => {
+    const car = frameAlong(track, station, frame), eye = roadLift(station) + 2.4;
+    const seen = (along: number): readonly [number, number] => {
+      const dx = x + Math.sin(yaw) * Math.cos(pitch) * along - car.x, dz = z + Math.cos(yaw) * Math.cos(pitch) * along - car.z;
+      return [Math.atan2(dx, dz), Math.atan2(y - Math.sin(pitch) * along - eye, Math.hypot(dx, dz))];
+    };
+    const [noseWay, noseUp] = seen(5), [tailWay, tailUp] = seen(-7);
+    return Math.atan2(tailUp - noseUp, Math.abs(wrapAngle(tailWay - noseWay)));
+  });
+  assert.ok(steep.length > 1000 && Math.max(...steep) < 0.4, `${Math.max(...steep).toFixed(2)}`);
 });
 
 test('it hovers almost still over a car that stands, and never quite', () => {

@@ -3,6 +3,7 @@ import { railOffset, type Rail, type Relief, type Sides } from '../relief.ts';
 import { surfaceHeight } from '../track-surface.ts';
 import { buildTrack, frameAlong, locate, type Track } from '../track.ts';
 import { COURSE_RELIEF, MIRAGE_COAST, SPAN, VOID, WIDTH } from './course.ts';
+import { looseUnder } from './loose-ground.ts';
 import { SWELL } from './swell.ts';
 
 export const SKY_LINE = {
@@ -239,10 +240,11 @@ export function createWays(main: Track): Ways {
     right: [inMain(railsOver(closes, merges + MERGE_FADE, shore)), ...(road.sides?.right ?? [])],
   };
   const bank = road.bank && ((along: number, lateral: number): number => (along <= leaves || along >= returns ? road.bank?.(toMain(along), lateral) ?? 0 : 0));
-  const relief: Relief = { ...road, rails: [], sides, gentle: [parts, leaps], snug: [parts, merges], jumps: [], rescues: [], height, base, paved: pavedAlong, ...(bank ? { bank } : {}) };
+  const loose = (along: number, lateral: number): number => (along <= leaves || along >= returns ? looseUnder(toMain(along), lateral) : 0);
+  const relief: Relief = { ...road, rails: [], sides, gentle: [parts, leaps], snug: [parts, merges], jumps: [], rescues: [], height, base, paved: pavedAlong, loose, ...(bank ? { bank } : {}) };
   return {
     gore, aside,
-    bridge: { name: 'bridge', track: { ...main, folded: true, relief: { ...road, sides: split, gentle: [parts, GORE.meets], snug: [parts, GORE.meets], height: roadHeight, paved } }, toMain: (along) => along, fromMain: (station) => station },
+    bridge: { name: 'bridge', track: { ...main, folded: true, relief: { ...road, sides: split, gentle: [parts, GORE.meets], snug: [parts, GORE.meets], height: roadHeight, paved, loose: looseUnder } }, toMain: (along) => along, fromMain: (station) => station },
     sky: { name: 'sky', track: { ...line, relief, carried: [leaps, SKY.wheels] }, toMain, fromMain },
   };
 }

@@ -47,10 +47,10 @@ test('the road breaks towards the car as it leaves the tunnel, and lies flat aga
   }
 });
 
-test('only the shoulders are thrown high, never the lanes the cars drive in', () => {
+test('the shoulders are thrown twice as high as the lanes the cars drive in', () => {
   const plates = planPlates(track), across = ({ place: [left, , wide] }: { readonly place: readonly [number, number, number, number] }): number => Math.abs(left + wide / 2), [lane, shoulder] = [plates.filter((plate) => across(plate) < GROUND.lineLateral), plates.filter((plate) => across(plate) > WIDTH.road)];
   assert.ok(lane.length > 200 && lane.every(({ thrown }) => thrown === 1));
-  assert.ok(shoulder.length > 60 && shoulder.every(({ thrown = 1 }) => thrown > 4 && thrown <= GROUND.plateThrow.most));
+  assert.ok(shoulder.length > 60 && shoulder.every(({ thrown = 1 }) => thrown > 1.9 && thrown <= GROUND.plateThrow.most));
 });
 
 test('the loose plates are made of the same asphalt as the road below them, by day, at dusk and at night', () => {
