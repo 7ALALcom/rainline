@@ -38,7 +38,7 @@ export const SUN_PATCH = { fades: [38, 12], gloss: 1.9 } as const;
 
 export const SOFT_CUT = { least: 0.001, most: 0.2 } as const;
 
-export const THIN_AIR = { toward: [1.14, 1.03, 0.85], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, day: { clearMetres: 28, near: 2.7 }, city: { near: 1.6, at: [420, 160], reach: [230, 380], fall: 34, thin: 0.3, low: [2.05, 1.42, 0.84], high: [0.8, 0.9, 1.06], across: { from: [420, 820], tint: [0.28, 0.3, 0.32] } } } as const;
+export const THIN_AIR = { toward: [1.14, 1.03, 0.85], away: [0.93, 0.985, 1.05], curve: 5, clearMetres: 70, day: { clearMetres: 28, near: 5.5, most: 0.4 }, city: { near: 1.6, at: [420, 160], reach: [230, 380], fall: 34, thin: 0.3, low: [2.05, 1.42, 0.84], high: [0.8, 0.9, 1.06], across: { from: [420, 820], tint: [0.28, 0.3, 0.32] } } } as const;
 
 export const cityAir = (eye: string, turned: string): string => `${turned} * (1.0 - smoothstep(${THIN_AIR.city.reach.map(glsl).join(', ')}, distance(${eye}, vec2(${THIN_AIR.city.at.map(glsl).join(', ')}))))`;
 
@@ -185,7 +185,7 @@ export const lowAir = (high: string): string => `exp(-max(${high}, 0.0) / ${glsl
 export const cityThick = (low: string): string => `${glsl(THIN_AIR.city.near)} * mix(${glsl(THIN_AIR.city.thin)}, 1.0, ${low})`;
 
 export const clearAir = (day: string): string => `mix(${glsl(THIN_AIR.clearMetres)}, ${glsl(THIN_AIR.day.clearMetres)}, ${day})`;
-export const seenThrough = (depth: string, day: string, city: string): string => `exp(-${depth} * (${depth} * (1.0 - ${day}) + ${glsl(THIN_AIR.day.near)} * ${day} + ${city}))`;
+export const seenThrough = (depth: string, day: string, city: string): string => `exp(-${depth} * (${depth} * (1.0 - ${day}) + ${city})) * (1.0 - ${glsl(THIN_AIR.day.most)} * ${day} * (2.0 - ${day}) * (1.0 - exp(-${depth} * ${glsl(THIN_AIR.day.near)})))`;
 
 export const hazeAt = (place: string): string => `vec3 airWay = ${place} - cameraPosition;
   float airDay = (1.0 - uTurn) * (1.0 - uShade), airMetres = max(length(airWay) - ${clearAir('airDay')}, 0.0), airToward = max(dot(normalize(airWay.xz + vec2(0.0001)), normalize(uDayWay.xz + vec2(0.0001))), 0.0);

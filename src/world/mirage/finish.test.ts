@@ -6,11 +6,11 @@ import { lerp, smoothstep } from '../../../sim/math.ts';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { TURN } from '../../../sim/mirage/world.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
-import { BAKE, BLAZE, createMirageUniforms, finish, GLINT, hazeAt, lampLit, LAMPS, ROAD_SUN, SLIM, SOFT_CUT, SUN_PATCH, THIN_AIR, type FinishOptions } from './finish.ts';
+import { BAKE, BLAZE, cityThick, createMirageUniforms, finish, GLINT, hazeAt, lampLit, LAMPS, ROAD_SUN, seenThrough, SLIM, SOFT_CUT, SUN_PATCH, THIN_AIR, type FinishOptions } from './finish.ts';
 import { BRIDGE } from './bridge-plan.ts';
 import type { Family } from './finish-kin.ts';
 import { NIGHT_HILLS } from './night-hills.ts';
-import { DAY, handOver, NIGHT } from './sky.ts';
+import { fogDensityAt, handOver, NIGHT } from './sky.ts';
 
 const VIEW = { metres: 90, fov: 60, tall: 1080 } as const;
 
@@ -105,13 +105,32 @@ test('the night city has its own haze, which is gone before the car jumps from t
   assert.ok(low[0] > low[2] && high[0] < high[2], 'warm over the streets, blue above');
 });
 
-test('by day the air softens what is more than a stone\'s throw away, most of all in the middle distance, and the night keeps its own air', () => {
-  const { day, clearMetres } = THIN_AIR, share = (metres: number): number => 1 - Math.exp(-DAY.fogDensity * Math.max(metres - day.clearMetres, 0) * day.near);
-  assert.ok(share(day.clearMetres) === 0 && share(45) < 0.03, 'the cars around the player stay clear');
-  assert.ok(share(150) > 0.1 && share(150) < 0.18 && share(300) > 0.22 && share(300) < 0.32, `${share(150)} ${share(300)}`);
-  assert.ok(share(1000) < 0.72, 'the mountains across the bay are still there');
+const airOf = new Function('depth', 'day', 'city', `const { exp } = Math; return 1 - ${seenThrough('depth', 'day', 'city')};`) as (depth: number, day: number, city: number) => number;
+const airShare = (metres: number, night: number, dusk: number, shelter = 0): number => {
+  const day = (1 - night) * (1 - shelter);
+  return airOf(fogDensityAt(night, dusk) * Math.max(metres - lerp(THIN_AIR.clearMetres, THIN_AIR.day.clearMetres, day), 0), day, 0);
+};
+
+test('by day the air softens what is more than a stone\'s throw away, most of all in the middle distance, and never takes half of a mountain\'s own colour', () => {
+  for (const dusk of [0, 1]) {
+    const share = (metres: number): number => airShare(metres, 0, dusk);
+    assert.ok(share(THIN_AIR.day.clearMetres) === 0 && share(45) < 0.03, 'the cars around the player stay clear');
+    assert.ok(share(150) > 0.09 && share(150) < 0.18 && share(300) > 0.17 && share(300) < 0.32, `${share(150)} ${share(300)}`);
+    assert.ok(share(1000) > share(300) + 0.12 && share(1000) < 0.45 && share(1e5) < 0.45, `${share(1000)} ${share(1e5)}`);
+  }
   const { fragment } = sourcesOf({});
-  assert.ok(fragment.includes(`- mix(${clearMetres}.0, ${day.clearMetres}.0, airDay), 0.0)`) && fragment.includes(`airDepth * (1.0 - airDay) + ${day.near} * airDay + `), 'without daylight nothing of it is left');
+  assert.ok(fragment.includes(`- mix(${THIN_AIR.clearMetres}.0, ${THIN_AIR.day.clearMetres}.0, airDay), 0.0)`) && fragment.includes(seenThrough('airDepth', 'airDay', `${cityThick('airLow')} * airCity`)));
+});
+
+test('where the night or a tunnel ends the air over the bay goes straight to that of the day, neither thicker nor thinner on the way', () => {
+  for (const dusk of [0, 1]) for (const [metres, slack] of [[300, 0.01], [600, 0.03], [1000, 0.02], [1500, 0.05]] as const) {
+    const dawn = [airShare(metres, 1, dusk), airShare(metres, 0, dusk)], mouth = [airShare(metres, 0, dusk, 1), airShare(metres, 0, dusk)];
+    for (let dark = 0; dark <= 1; dark += 0.02) {
+      const turning = airShare(metres, dark, dusk), leaving = airShare(metres, 0, dusk, dark);
+      assert.ok(turning < Math.max(...dawn) + slack && turning > Math.min(...dawn) - slack, `${metres} m, night ${dark.toFixed(2)}: ${turning.toFixed(3)} beside ${dawn.map((end) => end.toFixed(3)).join(' and ')}`);
+      assert.ok(leaving < Math.max(...mouth) + slack && leaving > Math.min(...mouth) - slack, `${metres} m, shelter ${dark.toFixed(2)}: ${leaving.toFixed(3)} beside ${mouth.map((end) => end.toFixed(3)).join(' and ')}`);
+    }
+  }
 });
 
 test('at night the hills across the bay wear the tone of the painted hills behind them and never glow like mist', () => {
