@@ -4,6 +4,7 @@ import { chooseVenue, DEFAULT_VENUE, venueAddress, venueInfo, VENUES } from './v
 
 test('with nothing saved the game opens on Mirage Coast', () => {
   assert.equal(DEFAULT_VENUE, 'mirage');
+  assert.equal(venueInfo(DEFAULT_VENUE).view, 'far');
   assert.equal(chooseVenue('', null), 'mirage');
   assert.equal(chooseVenue('', 'somewhere'), 'mirage');
 });

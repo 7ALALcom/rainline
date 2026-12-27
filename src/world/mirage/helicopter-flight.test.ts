@@ -3,23 +3,24 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { createCar, moveAlongTrack } from '../../../sim/car.ts';
 import { clamp, mod, smoothstep, wrapAngle } from '../../../sim/math.ts';
 import { deckHeight, MIRAGE_COAST, roadLift, STATION } from '../../../sim/mirage/course.ts';
 import { FOLD, foldLift } from '../../../sim/mirage/fold.ts';
-import { foldLamps, foldLots, foldWidth } from '../../../sim/mirage/fold-blocks.ts';
+import { foldLamps, foldLots } from '../../../sim/mirage/fold-blocks.ts';
 import { CROSSING, foldAt, foldStreetFrame } from '../../../sim/mirage/fold-ride.ts';
 import { planRaceLine } from '../../../sim/mirage/race-line.ts';
-import { worldAt } from '../../../sim/mirage/world.ts';
+import { nightPhase, worldAt } from '../../../sim/mirage/world.ts';
 import { buildTrack, frameAlong, type TrackFrame } from '../../../sim/track.ts';
 import { bareModel } from '../../../test/bare-model.ts';
-import { CHASE } from '../../camera/chase-camera.ts';
+import { CHASE, ChaseCamera } from '../../camera/chase-camera.ts';
 import { BRIDGE } from './bridge-plan.ts';
 import { planCity } from './city.ts';
 import { DRESS, HOUSE_ROW, PLANT_ROW, POLE_ROW, ROCK_ROW, type DressNote } from './dress.ts';
 import { streetlight } from './fold.ts';
 import { DECK } from './fold-deck.ts';
 import { foldHouse } from './fold-houses.ts';
-import { foldMatrix } from './fold-layout.ts';
+import { foldMatrix, foldVerge } from './fold-layout.ts';
 import { STREET } from './fold-street.ts';
 import { coarseLocator, LAND, type Bearing } from './ground-plan.ts';
 import { HELICOPTER } from './helicopter.ts';
@@ -29,7 +30,9 @@ import { ROTOR_BLUR, ROTORS } from './helicopter-rotor.ts';
 import type { KitNote } from './kit.ts';
 import { LAND_LOOK, type LandNote } from './land.ts';
 import { MONORAIL } from './monorail.ts';
+import { planRail } from './night.ts';
 import { openPack, type Pack } from './pack.ts';
+import { createTileField } from './tiles.ts';
 
 const MAP = { cell: 4, side: 480 }, HALF = MAP.cell * MAP.side / 2, ROTOR = 5.3, FRAME = 1 / 60;
 const DECK_CLEARANCE = { metres: 1 };
@@ -95,6 +98,7 @@ function standing(): Standing[] {
 
 interface Moment extends FlightState {
   readonly station: number;
+  readonly pace: number;
   readonly across: number;
   readonly above: number;
 }
@@ -117,7 +121,7 @@ function fly(speedAt: (station: number, clock: number) => number, laps: number, 
     along += pace * frame;
     const station = mod(along, track.length);
     flight.update(frame, station, pace, worldAt(station).shelter);
-    moments.push({ ...state, station, ...onPicture(station, pace, state) });
+    moments.push({ ...state, station, pace, ...onPicture(station, pace, state) });
   }
   return moments;
 }
@@ -146,6 +150,28 @@ test('the driver can always see the helicopter on the open road', () => {
   });
 });
 
+test('far chase keeps the helicopter in frame from the tunnel exit through the rising street', () => {
+  for (const [name, moments] of Object.entries(DRIVES)) {
+    const chase = new ChaseCamera(), eye = new THREE.PerspectiveCamera(CHASE.fov, PICTURE.wide, 0.1, 2000);
+    const car = createCar(track), pixel = new THREE.Vector3();
+    chase.startView('far');
+    chase.course = track;
+    for (const { station, pace, x, y, z } of moments) {
+      moveAlongTrack(car, track, station);
+      car.speed = car.forwardSpeed = pace;
+      car.vx = pace * Math.sin(car.yaw);
+      car.vz = pace * Math.cos(car.yaw);
+      chase.setMode('chase', car);
+      chase.route = { way: 'bridge', along: station, station, index: car.trackIndex, lateral: 0, height: 0, craft: null, ahead: 0, split: 0 };
+      chase.update(eye, car, car.x, car.z, car.yaw, name === 'phone' ? 1 / 24 : FRAME);
+      if (station < STATION.tunnelTo || station > FOLD.sweep[1]) continue;
+      eye.updateMatrixWorld();
+      pixel.set(x, y, z).project(eye);
+      assert.ok(Math.abs(pixel.x) < PICTURE.across && Math.abs(pixel.y) < PICTURE.above && Math.abs(pixel.z) <= 1, `${name} at ${station.toFixed(0)}: ${pixel.toArray()}`);
+    }
+  }
+});
+
 test('it stays clear of the ground, the trees, the houses and the poles', () => {
   const things = standing();
   assert.ok(things.length > 10000);
@@ -159,15 +185,45 @@ test('it stays clear of the ground, the trees, the houses and the poles', () => 
   }
 });
 
-test('the helicopter and both swept rotors keep a metre clear of the curling road, rails and pavements', async () => {
+async function sweptAircraft(): Promise<THREE.Sphere[]> {
   const model = await bareModel(`public/${HELICOPTER_MODEL.url}`), rotor = model.getObjectByName('Rotor'), tail = model.getObjectByName('TailRotor');
   assert.ok(rotor && tail);
   for (const name of HELICOPTER_MODEL.drawnByBlur) model.getObjectByName(name)?.removeFromParent();
-  const swept = [
+  return [
     new THREE.Box3().setFromObject(model, true).getBoundingSphere(new THREE.Sphere()),
     new THREE.Sphere(rotor.position, (ROTORS.main.radius[1] + ROTOR_BLUR.rim[1]) * Math.hypot(1, ROTORS.main.cone)),
     new THREE.Sphere(tail.position, ROTORS.tail.radius[1] + ROTOR_BLUR.rim[1]),
   ];
+}
+
+test('the monorail assembles clear of the helicopter, rotors and tail on the low approach', async () => {
+  const swept = await sweptAircraft(), { structure, holders, bulbs } = planRail(track);
+  const pieces = [...structure, ...holders, ...bulbs], field = createTileField(pieces, new THREE.MeshBasicMaterial(), 'rise');
+  const place = new THREE.Matrix4(), local = new THREE.Matrix4(), point = new THREE.Vector3();
+  const box = new THREE.Box3(), size = new THREE.Vector3(), centre = new THREE.Vector3();
+  let nearest = Infinity, at = '';
+  each(({ station, x, y, z, pitch, yaw, roll }, where) => {
+    if (station < STATION.tunnelTo || station > FOLD.closed) return;
+    const origin = new THREE.Vector3(x, y, z), rotation = new THREE.Euler(pitch, yaw, roll, 'YXZ');
+    field.update((tile) => nightPhase(station, tile.station, tile.delay));
+    pieces.forEach((tile, i) => {
+      const phase = nightPhase(station, tile.station, tile.delay);
+      if (phase === 0) return;
+      field.mesh.getMatrixAt(i, place);
+      box.setFromCenterAndSize(centre, size.setFromMatrixScale(place));
+      local.extractRotation(place).copyPosition(place).invert();
+      for (const sphere of swept) {
+        point.copy(sphere.center).applyEuler(rotation).add(origin).applyMatrix4(local);
+        const gap = box.distanceToPoint(point) - sphere.radius;
+        if (gap < nearest) { nearest = gap; at = `${where}, rail piece ${tile.station}`; }
+      }
+    });
+  });
+  assert.ok(Number.isFinite(nearest) && nearest >= DECK_CLEARANCE.metres, `${at}: ${nearest.toFixed(2)} m to the rail`);
+});
+
+test('the helicopter and both swept rotors keep a metre clear of the curling road, rails and pavements', async () => {
+  const swept = await sweptAircraft();
   const steps = Math.ceil(CROSSING.length / DECK.segment);
   const rows = Array.from({ length: steps + 1 }, (_, i) => foldAt(i * CROSSING.length / steps));
   const poses = swept.map((sphere) => sphere.clone()), offset = new THREE.Vector3();
@@ -178,7 +234,7 @@ test('the helicopter and both swept rotors keep a metre clear of the curling roa
     swept.forEach((sphere, i) => poses[i]?.center.copy(sphere.center).applyEuler(rotation).add(origin));
     for (const row of rows) {
       const { point, right, forward, normal } = foldStreetFrame(track, row, 0, station);
-      const sea = foldWidth(-1, point.y + lift), land = foldWidth(1, point.y + lift);
+      const sea = foldVerge(-1, point.y + lift, station), land = foldVerge(1, point.y + lift, station);
       for (const sphere of poses) {
         offset.subVectors(sphere.center, point);
         const along = Math.max(0, Math.abs(offset.dot(forward)) - DECK.segment);

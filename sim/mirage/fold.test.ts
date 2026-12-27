@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCar, IDLE_INPUT, moveAlongTrack, resetToTrack } from '../car.ts';
-import { buildTrack } from '../track.ts';
+import { buildTrack, frameAlong } from '../track.ts';
 import { MIRAGE_COAST, STATION, WIDTH } from './course.ts';
 import { createCourseDrive } from './course-drive.ts';
 import { FOLD, foldLift, foldPitch, foldPose, foldRise } from './fold.ts';
-import { CROSSING, foldAt, foldContact, foldCross, foldLength, foldPoint, lowerStation } from './fold-ride.ts';
+import { CROSSING, foldAt, foldContact, foldCross, foldLength, foldPoint, foldStreetFrame, lowerStation } from './fold-ride.ts';
 import { SKY_LINE } from './sky-way.ts';
 
 const STEP = 1 / 120, track = buildTrack(MIRAGE_COAST);
@@ -27,11 +27,34 @@ test('the full road turns end over end once and rejoins the ground before either
   assert.equal(lowerStation(FOLD.recover), FOLD.recover);
 });
 
-test('the rising street moves from beyond the climb to overhead, and stays fixed under the tyres', () => {
+test('every lane rests on the original boulevard, then the city swings up past vertical and back overhead', () => {
+  const [start, end] = FOLD.sweep, halfway = (start + end) / 2;
+  const frame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
+  for (let station: number = FOLD.from; station <= FOLD.to; station++) {
+    const at = FOLD.from + foldLength(station);
+    frameAlong(track, at, frame);
+    for (const progress of [FOLD.rise[1], start]) {
+      assert.deepEqual(foldCross(station, progress), { along: at, y: 0, pitch: 0 });
+      for (const lane of [-6, 0, 6]) {
+        const { point } = foldStreetFrame(track, station, lane, progress);
+        assert.deepEqual(point, { x: frame.x + frame.nx * lane, y: 0, z: frame.z + frame.nz * lane });
+      }
+    }
+  }
+  const tip = (progress: number) => foldCross(FOLD.exit[0], progress);
+  assert.equal(tip(halfway).pitch, Math.PI / 2);
+  assert.ok(tip(halfway).y > CROSSING.height);
+  for (let progress = start; progress < end; progress++) {
+    const change = tip(progress + 1).pitch - tip(progress).pitch;
+    assert.ok(change > 0 && change < 0.034);
+  }
+  assert.equal(tip(end).pitch, Math.PI);
+  assert.ok(Math.abs(tip(end).along - FOLD.lower) < 0.001);
+});
+
+test('both axles stay on the locked part of the moving street', () => {
   assert.equal(foldLift(1800), -FOLD.below);
   assert.equal(foldPose(FOLD.close[1]), foldPose(FOLD.open[0]));
-  const peak = foldCross(FOLD.exit[0], FOLD.sweep[0]), roof = foldCross(FOLD.exit[0], FOLD.sweep[1]);
-  assert.ok(peak.along > FOLD.from && peak.y > CROSSING.height && roof.along <= FOLD.lower + 0.001);
   for (let station: number = FOLD.from; station <= FOLD.to; station++) {
     assert.ok(foldLift(station) === 0);
     for (const axle of [-2, 2]) {

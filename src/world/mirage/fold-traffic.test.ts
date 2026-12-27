@@ -13,6 +13,7 @@ import { bareModel } from '../../../test/bare-model.ts';
 import { axlesOf } from '../street-car.ts';
 import { PARKED_CAR } from '../traffic-lamps.ts';
 import { createMirageUniforms } from './finish.ts';
+import { foldVerge } from './fold-layout.ts';
 import { STREET } from './fold-street.ts';
 import { buildFoldTraffic, FOLD_TRAFFIC, localReach } from './fold-traffic.ts';
 
@@ -34,9 +35,11 @@ test('both lanes on both sides follow the rising street and inverted roof with t
   const geometry: THREE.BufferGeometry = cars.geometry, bounds = geometry.boundingBox;
   assert.ok(bounds);
   const axles = axlesOf(trim.geometry), road = new THREE.Matrix4(), body = new THREE.Matrix4(), inverted = new Set<number>();
-  for (const station of [720, FOLD.from, FOLD.closed, FOLD.exit[1], FOLD.release[1]]) for (let frame = 0; frame < 165; frame++) {
+  for (const station of [FOLD.sweep[0], 704, 720, 760, FOLD.from, FOLD.closed, FOLD.exit[1], FOLD.release[1]]) for (let frame = 0; frame < 165; frame++) {
     shared.uTime.value = 1 + frame / 10;
     traffic.update(station, 1);
+    if (station === FOLD.sweep[0]) assert.ok(!traffic.group.visible);
+    if (station >= 760) assert.ok(traffic.group.visible);
     const centres: THREE.Vector3[] = [];
     trips.forEach(([side, facing, speed, phase], i) => {
       cars.getMatrixAt(i, body);
@@ -44,11 +47,18 @@ test('both lanes on both sides follow the rising street and inverted roof with t
       const reach = localReach(side), run = mod(shared.uTime.value * speed + 2 * reach * phase, 2 * reach);
       const at = BLOCKS.middle + facing * (run - reach), across = side * BLOCKS.side - facing * lane;
       const { point } = foldStreetFrame(track, foldAt(at), across, station);
-      assert.ok(Math.abs(across) - pool.half > WIDTH.wall && Math.abs(across) + pool.half < foldWidth(side, point.y));
+      assert.ok(Math.abs(across) - pool.half > WIDTH.wall);
+      if (station === FOLD.sweep[0]) assert.equal(changes.getZ(i), 0);
+      if (station >= 760 || changes.getZ(i) > 0) assert.ok(Math.abs(across) + pool.half < foldWidth(side, point.y));
+      if (Math.abs(across) + pool.half >= foldWidth(side, point.y)) assert.equal(changes.getZ(i), 0);
       assert.ok(Math.max(-bounds.min.x, bounds.max.x) + lane < STREET.edge);
       assert.ok(new THREE.Vector3().setFromMatrixPosition(road).distanceTo(new THREE.Vector3(point.x, point.y, point.z)) < 0.001);
       assert.ok(Math.abs(body.determinant() - 1) < 1e-5 && Math.abs(road.determinant() - 1) < 1e-5);
       const sample = (offset: number) => foldStreetFrame(track, foldAt(at + offset * facing), across, station).point;
+      for (const offset of [-pool.behind, 0, pool.ahead]) {
+        const verge = foldVerge(side, sample(offset).y, station);
+        if (changes.getZ(i) > 0) assert.ok(Math.abs(across) + pool.half < verge);
+      }
       const front = sample(axles.y), back = sample(axles.z);
       const scale = (axles.y - axles.z) / Math.hypot(front.x - back.x, front.y - back.y, front.z - back.z);
       for (const axle of [axles.y, axles.z]) {

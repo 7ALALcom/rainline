@@ -51,6 +51,8 @@ export const NIGHT = {
   gantries: [770, 868, 1066, 1236],
   clearances: [
     { fixtures: [663, 689], withdraw: [FOLD.entry[0], 876], restore: [FOLD.sink[1], FOLD.recover] },
+    { fixtures: [770, 771], withdraw: null, restore: [FOLD.entry[0], 876] },
+    { fixtures: [845, 845], withdraw: null, restore: [960, FOLD.open[1]] },
     { fixtures: [868, 871], withdraw: [FOLD.closed, 938], restore: [960, FOLD.open[1]] },
   ],
   streetLight: [1, 0.76, 0.52],
@@ -77,7 +79,7 @@ export const duskLamps = (station: number): number => smoothstep(...NIGHT.dusk.o
 
 export function fixtureShare(station: number, at: number): number {
   for (const { fixtures, withdraw, restore } of NIGHT.clearances) {
-    if (at >= fixtures[0] && at <= fixtures[1]) return 1 - smoothstep(withdraw[0], withdraw[1], station) + smoothstep(restore[0], restore[1], station);
+    if (at >= fixtures[0] && at <= fixtures[1]) return (withdraw ? 1 - smoothstep(withdraw[0], withdraw[1], station) : 0) + smoothstep(restore[0], restore[1], station);
   }
   return 1;
 }
@@ -105,8 +107,32 @@ function barrierTiles(track: Track): { readonly walls: Tile[]; readonly rails: T
   return { walls, rails, strips };
 }
 
+function nightSpot(track: Track) {
+  const random = seededRandom(88);
+  return (station: number, lateral: number, y: number, size: Triple, turn = 0, lean = 0): Tile =>
+    tileAt(track, { station, lateral, y, size, turn, lean, seed: random(), delay: random() * NIGHT.jitter });
+}
+
+export function planRail(track: Track, spot = nightSpot(track)) {
+  const { beam, bulb } = NIGHT, beams: Tile[] = [], bulbs: Tile[] = [], holders: Tile[] = [], posts: Tile[] = [];
+  for (let station: number = NIGHT.from + beam.from; station < STATION.rampFrom - 40; station += beam.metres) {
+    const long = beam.metres * (1.01 + Math.abs(sampleAt(track, Math.round(station)).curvature * beam.lateral));
+    beams.push(spot(station, beam.lateral, beam.y, [beam.width, beam.depth, long]), spot(station, beam.lateral, beam.y + beam.depth / 2 + 0.05, [beam.width + 0.5, 0.18, long]));
+  }
+  for (let station: number = NIGHT.from + 12; station < STATION.rampFrom - 40; station += bulb.every) {
+    const lateral = beam.lateral + bulb.across, y = beam.y - bulb.below, globe = spot(station, lateral, y, [bulb.size, bulb.size, bulb.size]);
+    bulbs.push(globe);
+    for (const { across, up, size } of RAIL_LAMPS.parts) holders.push(tileAt(track, { station, lateral: lateral + across, y: y + up, size, seed: globe.seed, delay: globe.delay }));
+  }
+  for (let station: number = NIGHT.from + 16; station < STATION.rampFrom - 40; station += beam.every) {
+    posts.push(spot(station, beam.lateral, beam.y / 2 - 5.2, [1.3, beam.y + 5.4, 1.7]), spot(station, beam.lateral, beam.y - 1.5, [3, 1.2, 1.9]), spot(station, beam.lateral, -6.6, [3.6, 1.8, 3.6]));
+  }
+  const lift = (tile: Tile): Tile => tile.station >= FOLD.lower && tile.station <= FOLD.from + FOLD.radius ? { ...tile, motion: 'raise' } : tile;
+  return { structure: [...beams, ...posts].map(lift), holders: holders.map(lift), bulbs: bulbs.map(lift) };
+}
+
 export function buildNight(track: Track, shared: MirageUniforms, mirror?: PlanarReflection): NightView {
-  const group = new THREE.Group(), glowing: THREE.Object3D[] = [], fields: TileField[] = [], random = seededRandom(88), dusky: { readonly material: THREE.MeshBasicMaterial; readonly full: THREE.Color }[] = [], glass = new THREE.Color().setRGB(...NIGHT.dusk.glass);
+  const group = new THREE.Group(), glowing: THREE.Object3D[] = [], fields: TileField[] = [], spot = nightSpot(track), dusky: { readonly material: THREE.MeshBasicMaterial; readonly full: THREE.Color }[] = [], glass = new THREE.Color().setRGB(...NIGHT.dusk.glass);
   const wakesAtDusk = (colour: Triple): THREE.MeshBasicMaterial => {
     const material = glow(colour);
     dusky.push({ material, full: material.color.clone() });
@@ -121,8 +147,6 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
     fields.push(made);
     return made;
   };
-  const spot = (station: number, lateral: number, y: number, size: Triple, turn = 0, lean = 0): Tile =>
-    tileAt(track, { station, lateral, y, size, turn, lean, seed: random(), delay: random() * NIGHT.jitter });
   const concrete = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('concrete', 1 / 3), color: new THREE.Color().setRGB(...NIGHT.concrete), roughness: 1 }), shared, 'night-concrete', { family: 'cast', boxed: true, baked: true, vertex: CAST_VERTEX, declare: CAST_VERTEX.declare, fragment: `${CAST_WEAR}\n${slotPool(NIGHT.strip.height)}`, lit: CAST_LIT });
   const steel = finish(new THREE.MeshStandardMaterial({ color: NIGHT.metal, roughness: 0.42, metalness: 0.6 }), shared, 'night-steel', { family: 'metal', slim: true, fragment: streetGlow(0.3, 0.12) });
 
@@ -131,22 +155,10 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   field(barrier.rails, steel);
   field(barrier.strips, slotLamps(wakesAtDusk(NIGHT.strip.colour), NIGHT.barrierMetres), box(), true);
 
-  const { beam, bulb } = NIGHT, beams: Tile[] = [], bulbs: Tile[] = [], holders: Tile[] = [], posts: Tile[] = [];
-  for (let station: number = NIGHT.from + beam.from; station < STATION.rampFrom - 40; station += beam.metres) {
-    const long = beam.metres * (1.01 + Math.abs(sampleAt(track, Math.round(station)).curvature * beam.lateral));
-    beams.push(spot(station, beam.lateral, beam.y, [beam.width, beam.depth, long]), spot(station, beam.lateral, beam.y + beam.depth / 2 + 0.05, [beam.width + 0.5, 0.18, long]));
-  }
-  for (let station: number = NIGHT.from + 12; station < STATION.rampFrom - 40; station += bulb.every) {
-    const lateral = beam.lateral + bulb.across, y = beam.y - bulb.below, globe = spot(station, lateral, y, [bulb.size, bulb.size, bulb.size]);
-    bulbs.push(globe);
-    for (const { across, up, size } of RAIL_LAMPS.parts) holders.push(tileAt(track, { station, lateral: lateral + across, y: y + up, size, seed: globe.seed, delay: globe.delay }));
-  }
-  for (let station: number = NIGHT.from + 16; station < STATION.rampFrom - 40; station += beam.every) {
-    posts.push(spot(station, beam.lateral, beam.y / 2 - 5.2, [1.3, beam.y + 5.4, 1.7]), spot(station, beam.lateral, beam.y - 1.5, [3, 1.2, 1.9]), spot(station, beam.lateral, -6.6, [3.6, 1.8, 3.6]));
-  }
-  takesLight(field([...beams, ...posts], concrete).mesh, { key: 'monorail', faces: WALL_FACES });
+  const { structure, holders, bulbs } = planRail(track, spot);
+  takesLight(field(structure, concrete).mesh, { key: 'monorail', faces: WALL_FACES });
   field(holders, steel).mesh.name = RAIL_LAMPS.name;
-  givesLight(field(bulbs, wakesAtDusk(bulb.colour), new THREE.SphereGeometry(0.5, 14, 10), true).mesh, { candela: bulb.candela, colour: NIGHT.streetLight });
+  givesLight(field(bulbs, wakesAtDusk(NIGHT.bulb.colour), new THREE.SphereGeometry(0.5, 14, 10), true).mesh, { candela: NIGHT.bulb.candela, colour: NIGHT.streetLight });
 
   const fixtures = new Set<TileField>(), poles: Tile[] = [], heads: Tile[] = [], { lamp } = NIGHT;
   for (let station: number = LAMPS.streetFrom; station < STATION.rampFrom; station += LAMPS.streetSpacing) for (const side of station > NIGHT.plazaTo ? [1, -1] : [1]) {

@@ -23,7 +23,9 @@ test('lamp poles stay on the pavement with lenses over the lanes, clear of every
     const light = new THREE.Vector3().setFromMatrixPosition(glass);
     const tip = Math.abs(site.across - light.z * site.facing);
     assert.ok(tip < STREET.join || Math.abs(tip - BLOCKS.side) <= STREET.edge);
-    for (const station of [FOLD.sweep[0], 852, FOLD.closed, 1000, FOLD.release[1]]) {
+    const flat = foldMatrix(track, site, FOLD.sweep[0]);
+    assert.ok(flat.determinant() === 0);
+    for (const station of [(FOLD.sweep[0] + FOLD.sweep[1]) / 2, 852, FOLD.closed, 1000, FOLD.release[1]]) {
       const lamp = foldMatrix(track, site, station);
       for (const part of [stem, glass]) {
         size.setFromMatrixScale(lamp.clone().multiply(part));

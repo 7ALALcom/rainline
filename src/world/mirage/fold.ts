@@ -48,19 +48,18 @@ export const buildFold: LandmarkMaker = ({ track, shared }) => {
   group.name = 'folded-waterfront';
   group.visible = false;
   group.add(street.mesh, houses.group, poles, lenses, traffic.group);
-  let last = Number.NaN, lastLift = Number.NaN;
+  let last = Number.NaN;
   return {
     group, overlays: [houses.group, lenses, traffic.group],
     update({ station, night }) {
-      group.visible = station > FOLD.rise[0] && station < FOLD.sink[1];
+      group.visible = station > FOLD.sweep[0] && station < FOLD.sink[1];
       if (!group.visible) return;
       group.position.y = foldLift(station);
       bulbs.emissive.copy(warm).multiplyScalar(Math.max(LAMP.lit, night));
       traffic.update(station, night);
       const pose = foldPose(station);
-      if (pose !== last || group.position.y !== lastLift) {
+      if (pose !== last) {
         last = pose;
-        lastLift = group.position.y;
         street.update(station);
         lots.forEach((site, i) => foldMatrix(track, site, station, sites[i]));
         let count = 0;

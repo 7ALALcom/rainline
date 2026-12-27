@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MIRAGE_COAST, WIDTH } from '../../../sim/mirage/course.ts';
 import { FOLD, foldLift } from '../../../sim/mirage/fold.ts';
-import { foldWidth } from '../../../sim/mirage/fold-blocks.ts';
 import { CROSSING, foldAt, foldPoint, foldStreetFrame } from '../../../sim/mirage/fold-ride.ts';
 import { buildTrack, frameAlong } from '../../../sim/track.ts';
 import { DECK } from './fold-deck.ts';
+import { foldVerge } from './fold-layout.ts';
 import { STREET } from './fold-street.ts';
 import { coarseLocator } from './ground-plan.ts';
 import { MONORAIL, SHELL, SHELL_NOISE, windowBand } from './monorail.ts';
@@ -25,12 +25,12 @@ test('the moving waterfront, loop and lower return clear the elevated train and 
     const lateral = (x - base.x) * base.nx + (z - base.z) * base.nz;
     nearest = Math.min(nearest, Math.hypot(Math.max(0, lateral - side), Math.max(0, y - roof)));
   };
-  for (let progress: number = FOLD.rise[1]; progress <= FOLD.sink[1]; progress += CLEARANCE.step) {
+  for (let progress: number = FOLD.rise[0]; progress <= FOLD.sink[1]; progress += CLEARANCE.step) {
     const lift = foldLift(progress);
     for (let d = 0; d <= CROSSING.length; d += DECK.segment) {
       const { point, normal, right } = foldStreetFrame(track, foldAt(d), 0, progress), y = point.y + lift;
       if (y > roof + STREET.depth + CLEARANCE.gap) continue;
-      const width = foldWidth(-1, y), x = point.x - right.x * width, z = point.z - right.z * width;
+      const width = foldVerge(-1, y, progress), x = point.x - right.x * width, z = point.z - right.z * width;
       for (const up of [-STREET.depth, 0, DECK.height]) measure(x + up * normal.x, y + up * normal.y, z + up * normal.z);
     }
   }

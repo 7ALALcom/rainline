@@ -10,13 +10,14 @@ import { dressStreet, openStreetCar, streetMaterial, streetUniforms } from '../s
 import { meltAt, spun, turnWith } from '../street-fleet.ts';
 import { PARKED_CAR, TRAFFIC_LAMPS } from '../traffic-lamps.ts';
 import { finish, type MirageUniforms } from './finish.ts';
+import { foldVerge } from './fold-layout.ts';
 import { glslNumber as n, glslVector as v } from './glsl.ts';
 
 type Trip = readonly [side: 1 | -1, facing: 1 | -1, speed: number, phase: number, paint: number];
 type ReadCar = (file: string) => Promise<{ readonly scene: THREE.Object3D }>;
 
 export const FOLD_TRAFFIC = {
-  lane: 1.45, sea: 124, fade: 18, arrive: 0.7, lift: 0.014, rise: 3,
+  lane: 1.45, sea: 124, fade: 18, arrive: 0.7, lift: 0.014, rise: 3, reveal: 11,
   lower: {
     from: FOLD.lower, to: FOLD.entry[0], lane: 1.3, fade: 15, show: [0.34, 0.74],
     runs: [
@@ -77,7 +78,7 @@ export const localReach = (side: number): number => (side > 0 ? BLOCKS.land : FO
 function roadPose(track: Track) {
   const centre = new THREE.Vector3(), before = new THREE.Vector3(), after = new THREE.Vector3();
   const x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(), offset = new THREE.Vector3();
-  const pose = { body: new THREE.Matrix4(), road: new THREE.Matrix4(), back: 0, front: 0 };
+  const pose = { body: new THREE.Matrix4(), road: new THREE.Matrix4(), back: 0, front: 0, pavement: 0 };
   return (station: number, at: number, across: number, facing: number, axles: THREE.Vector3) => {
     const sample = (distance: number) => foldStreetFrame(track, foldAt(at + facing * distance), across, station).point;
     const { point, right } = foldStreetFrame(track, foldAt(at), across, station);
@@ -92,12 +93,17 @@ function roadPose(track: Track) {
     y.crossVectors(z, x).normalize();
     x.crossVectors(y, z);
     pose.road.makeBasis(x, y, z).setPosition(centre);
+    let low = point.y;
     const bend = (distance: number): number => {
-      offset.copy(sample(distance)).sub(centre);
+      offset.copy(sample(distance));
+      low = Math.min(low, offset.y);
+      offset.sub(centre);
       return offset.dot(y) / Math.max(1, offset.dot(z) ** 2);
     };
     pose.back = bend(-pool.behind);
     pose.front = bend(pool.ahead);
+    const room = foldVerge(across, low + foldLift(station), station) - Math.abs(across) - pool.half;
+    pose.pavement = smoothstep(0, FOLD_TRAFFIC.reveal, room);
     centre.lerpVectors(before, after, -axles.z / (axles.y - axles.z)).addScaledVector(y, FOLD_TRAFFIC.lift);
     pose.body.makeBasis(x, y, z).setPosition(centre);
     return pose;
@@ -142,11 +148,14 @@ export function buildFoldTraffic(track: Track, shared: MirageUniforms, read?: Re
     drive = (station, seconds) => {
       const ready = smoothstep(0, FOLD_TRAFFIC.arrive, seconds - arrived) * smoothstep(-FOLD_TRAFFIC.rise, 0, foldLift(station));
       uniforms.uStreet.value.x = night.value;
+      let visible = false;
       trips.forEach(([side, facing, speed, phase], i) => {
         const reach = localReach(side), length = 2 * reach, run = mod(seconds * speed + length * phase, length);
         const at = BLOCKS.middle + facing * (run - reach), across = side * BLOCKS.side - facing * lane;
-        const { road, body, back, front } = pose(station, at, across, facing, axles);
-        changes.setXYZ(i, back, front, ready * smoothstep(0, fade, Math.min(run, length - run)));
+        const { road, body, back, front, pavement } = pose(station, at, across, facing, axles);
+        const shown = ready * pavement * smoothstep(0, fade, Math.min(run, length - run));
+        changes.setXYZ(i, back, front, shown);
+        visible ||= shown > 0;
         states.setXYZW(i, i, 0, 0, turnWith(spun(0, speed, axles.x, seconds), meltAt(speed, axles.x)));
         cars.setMatrixAt(i, body);
         pools.setMatrixAt(i, road);
@@ -163,7 +172,7 @@ export function buildFoldTraffic(track: Track, shared: MirageUniforms, read?: Re
         pools.setMatrixAt(i, flat);
       });
       cars.instanceMatrix.needsUpdate = pools.instanceMatrix.needsUpdate = changes.needsUpdate = states.needsUpdate = true;
-      group.visible = ready > 0;
+      group.visible = visible || below > 0;
     };
   };
   const loaded = load().catch((error: unknown) => { if (!disposed) console.error(error); });

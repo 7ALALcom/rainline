@@ -23,7 +23,7 @@ export interface VenueInfo {
 }
 
 export const VENUES: readonly VenueInfo[] = [
-  { id: 'mirage', name: 'Mirage Coast', tagline: 'Strada V10 · Mirage Coast', layout: MIRAGE_COAST, traffic: 'none', paint: 'faultline', view: 'chase' },
+  { id: 'mirage', name: 'Mirage Coast', tagline: 'Strada V10 · Mirage Coast', layout: MIRAGE_COAST, traffic: 'none', paint: 'faultline', view: 'far' },
 ];
 
 export const DEFAULT_VENUE: VenueId = 'mirage';

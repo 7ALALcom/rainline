@@ -40,8 +40,11 @@ test('one lap is one whole day: a low morning sun, the tunnel, sunset, night, th
   for (const morning of [0, 200, STATION.shoreFrom, 2300]) assert.equal(lowSunWarmth(morning), TURN.sunriseWarmth);
 });
 
-test('every road plate has folded away before the car reaches it', () => {
-  for (let tile = STATION.plateFrom; tile < STATION.plateTo; tile += 1) assert.equal(tilePhase(PLATE_WAVE, tile - 5, tile, 20), 1);
+test('the last road plate clears before the tunnel exit, leaving a flat approach to the rising city', () => {
+  for (let tile = STATION.plateFrom; tile < STATION.plateTo; tile += 1) {
+    assert.equal(tilePhase(PLATE_WAVE, STATION.tunnelTo, tile, 20), 1);
+    assert.equal(tilePhase(PLATE_WAVE, tile - 5, tile, 20), 1);
+  }
 });
 
 test('the sun swings only where nobody can see it, and its colour turns only in the tunnel and at night', () => {

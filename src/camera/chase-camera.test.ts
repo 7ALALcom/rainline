@@ -467,22 +467,22 @@ test('the camera keeps its lateral axis level relative to the driver through the
 
 test('wide and upright screens keep the whole rear of the car in frame as the houses swing overhead', () => {
   const corner = new THREE.Vector3();
-  for (const aspect of [2, 16 / 9, 1, 9 / 16, 0.45]) for (const speed of [0, 55]) {
+  for (const view of ['far', 'chase'] as const) for (const aspect of [2, 16 / 9, 1, 9 / 16, 0.45]) for (const speed of [0, 55]) {
     const car = onCoast(990, speed);
     const camera = new THREE.PerspectiveCamera(60, aspect, 0.1, 2000), rig = new ChaseCamera();
-    rig.chooseView(aspect < 1 ? 'far' : 'chase');
+    rig.chooseView(view);
     rig.setMode('chase', car);
-    for (let station = 730; station <= FOLD.exit[1]; station++) {
+    for (let station: number = FOLD.sweep[0]; station <= FOLD.exit[1]; station++) {
       rig.route = { way: 'bridge', along: station, station, index: 990, lateral: 0, height: 0, craft: null, ahead: 0, split: 0 };
       rig.update(camera, car, car.x, car.z, car.yaw, DT);
       camera.updateMatrixWorld();
-      if (station < 820) continue;
+      if (view === 'chase' && station < 820) continue;
       for (const side of [-0.94, 0.94]) {
         corner.set(side, 0.17, -2.25).applyAxisAngle(THREE.Object3D.DEFAULT_UP, car.yaw);
         corner.x += car.x;
         corner.z += car.z;
         corner.project(camera);
-        assert.ok(Math.max(Math.abs(corner.x), Math.abs(corner.y)) < 0.99, `${aspect} speed ${speed} at ${station} has rear at ${corner.toArray()}`);
+        assert.ok(Math.max(Math.abs(corner.x), Math.abs(corner.y)) < 0.99, `${view} ${aspect} speed ${speed} at ${station} has rear at ${corner.toArray()}`);
       }
     }
   }

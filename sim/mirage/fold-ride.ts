@@ -35,7 +35,8 @@ export function lowerStation(station: number): number {
 }
 
 function opening(length: number, fraction: number, sign: number) {
-  const turn = Math.min(length / radius, Math.PI * (FOLD.openAngle + (1 - FOLD.openAngle) * fraction));
+  const tilt = sign > 0 ? fraction : FOLD.openAngle + (1 - FOLD.openAngle) * fraction;
+  const turn = Math.min(length / radius, Math.PI * tilt);
   const tail = length - radius * turn;
   return {
     along: (sign > 0 ? entry[0] : lower) + sign * (radius * Math.sin(turn) + tail * Math.cos(turn)),
@@ -64,8 +65,9 @@ export function foldCross(station: number, progress: number = FOLD.closed) {
 
 const frame: TrackFrame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
 
-function street(track: Track, along: number) {
-  const road = clamp(along, lower - radius, entry[0] + radius);
+function street(track: Track, along: number, pitch: number) {
+  const tail = along > entry[0] + radius ? CROSSING.length * (1 - smoothstep(...FOLD.straighten, pitch / Math.PI)) : 0;
+  const road = clamp(along, lower - radius, entry[0] + radius + tail);
   const at = frameAlong(track, road, frame);
   at.x += (along - road) * at.tx;
   at.z += (along - road) * at.tz;
@@ -74,7 +76,7 @@ function street(track: Track, along: number) {
 
 export function foldStreetFrame(track: Track, station: number, lateral: number, progress: number = FOLD.closed) {
   const { along, y, pitch } = foldCross(station, progress);
-  const { x, z, nx, nz, tx, tz } = street(track, along), c = Math.cos(pitch), s = Math.sin(pitch);
+  const { x, z, nx, nz, tx, tz } = street(track, along, pitch), c = Math.cos(pitch), s = Math.sin(pitch);
   return {
     point: { x: x + nx * lateral, y, z: z + nz * lateral },
     right: { x: nx, y: 0, z: nz },
