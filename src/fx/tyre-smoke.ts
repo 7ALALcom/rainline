@@ -34,7 +34,7 @@ export const TYRE_SMOKE = {
   mist: { life: [0.5, 1.1], carry: [0.72, 0.92], aside: 1, out: 0.5, rise: [0.2, 1.4], lift: [-0.7, 0.2], start: [0.3, 0.5], end: [1.3, 2.4], few: 1.3, grow: 3.6, alpha: [0.05, 0.14], wisps: 0.4, stretch: [2.6, 1], loosen: 2.2, swirl: 0.5, gust: 0.6, thins: 0.35, calms: 3 },
   soaked: { over: [0.04, 0.4], more: 0.7, vapour: [1, 0.14], sheets: [7, 21], stays: 0.1, fewer: [0.4, 0.1], fast: [20, 64] },
   rival: { rise: 0.6, alpha: 0.55 },
-  drop: { each: 1, life: [0.12, 0.32], carry: [0.55, 0.95], aside: 1.6, rise: [0.8, 4.4], wide: [0.006, 0.014], alpha: [0.16, 0.4], shutter: 0.01, least: 0.0008, drag: 0.5, falls: -9.8, light: 0.85, glint: 1.6 },
+  drop: { each: 3, life: [0.12, 0.32], carry: [0.55, 0.95], aside: 1.6, rise: [0.8, 4.4], wide: [0.006, 0.014], alpha: [0.16, 0.4], shutter: 0.01, least: 0.0008, drag: 0.5, falls: -9.8, light: 0.85, glint: 1.6 },
   crumb: { each: 0.4, life: [0.14, 0.4], carry: [0.5, 0.94], aside: 2.4, rise: [0.6, 3.8], wide: [0.008, 0.02], alpha: [0.55, 0.95], dark: 0.05 },
   older: { life: [0.75, 1.25] },
   lean: [-0.06, 0.3],
@@ -52,10 +52,10 @@ export const TYRE_SMOKE = {
   ragged: 0.06,
   wear: [0.1, 0.4],
   trim: 0.06,
-  soft: { blur: { dry: 0.1, wet: 0.1 }, rim: 0.75, feather: { born: 0.7, old: 0.36 }, ground: 0.24, even: { day: 0.02, dark: 0.4 } },
+  soft: { blur: { dry: 0.1, wet: 2.2 }, rim: 0.75, feather: { born: 0.7, old: 0.36 }, ground: 0.24, even: { day: 0.02, dark: 0.4 } },
   nearFade: { player: [0.5, 1.5], haze: [0.7, 2.2], rival: [2, 5], puff: [0.6, 2.2], widest: 0.52, veil: 1 },
   back: { least: 0.08, most: 0.92, thick: { day: 5.5, dark: 3 }, sides: 1.24 },
-  billow: { along: 0.12, aside: 0.05, across: 0.4, axis: 0.3, slant: 0.25, boils: 0.09, loose: 0.012, piled: 0.45, keeps: 0.96, wheel: 0.31, warp: 0.05, full: 0.92, tear: 0.66, tears: { born: 0.7, opens: 2.2 }, soft: 0.2, thin: { born: 0.92, wet: 0.65, opens: 1.5, least: 0.4, most: 1.3 }, swells: 0.4, small: { times: 2.7, apart: 0.37, born: 0.55, old: 0.32 }, fold: [0.42, 0.9], relief: 1.28, round: 0.12, least: 0.4, crease: [0.74, 1.14], skyward: [0.92, 0.14], under: [0.52, 0.48, 0.44], sky: [0.76, 1.16], calms: { old: 0.9, dark: 0.05, wet: 0.45 }, smooth: { at: 1, wet: 0.75 }, held: 0.38 },
+  billow: { along: 0.12, aside: 0.05, across: 0.4, axis: 0.3, slant: 0.25, boils: 0.09, loose: 0.012, piled: 0.45, keeps: 0.96, wheel: 0.31, warp: 0.05, full: 0.92, tear: 0.66, tears: { born: 0.7, opens: 2.2 }, soft: 0.2, thin: { born: 0.92, wet: 0.65, opens: 1.5, least: 0.4, most: 1.3 }, swells: 0.4, small: { times: 2.7, apart: 0.37, born: 0.55, old: 0.32 }, fold: [0.42, 0.9], relief: 1.28, round: 0.12, least: 0.4, crease: [0.74, 1.14], skyward: [0.92, 0.14], under: [0.52, 0.48, 0.44], sky: [0.76, 1.16], calms: { old: 0.9, dark: 0.05, wet: 0.65 }, smooth: { at: 1, wet: 0.75 }, held: 0.38 },
   thinning: { per: 1.9, least: 0.2 },
   shadow: { every: 5, alpha: 0.5, wide: 1.25, lift: 0.045, blur: 3.4, low: [0.1, 1.9], colour: [0.023, 0.026, 0.031], furthest: 3.2 },
   high: { metres: [0, 0.9], share: { dry: 0.5, wet: 0.75 } },
@@ -64,8 +64,8 @@ export const TYRE_SMOKE = {
   through: { ahead: 5, strength: 1.5, dims: 2.6 },
   shade: { low: [-0.95, 0.05, -1], high: [0.95, 0.8, 0.95], soft: 0.4, left: 0.36 },
   night: { key: [0.28, 0.26, 0.228], way: [0.2, 0.94, -0.28], air: [0.044, 0.048, 0.056] },
-  spray: { key: [0.3, 0.265, 0.205], air: [0.075, 0.073, 0.07], tail: 1.9 },
-  tail: { at: [0, 0.74, -2.3], colour: [0.34, 0.08, 0.025], reach: 0.75, day: 0.3, rest: 0.45 },
+  spray: { key: [0.27, 0.262, 0.243], air: [0.07, 0.072, 0.074], tail: 0.55, threads: { along: 0.8, across: 3.1, from: 0.34, to: 0.8, least: 0.12, most: 1.3 }, worn: 0.35, margin: 0.1 },
+  tail: { at: [0, 0.74, -2.3], colour: [0.34, 0.08, 0.025], reach: 0.75, smoke: 0.6, day: 0.3, rest: 0.45 },
   spare: {
     cars: 4, soft: 0.25, least: 0.0001, player: [2.4, 6], rival: [1.3, 2.8], round: [0.92, 1.3],
     boxes: [
@@ -157,7 +157,7 @@ void main(){
   float wide = mix(min(aPlace.w, max(away, ${number(nearFade.puff[0])}) * ${number(nearFade.widest)}), aPlace.w, aFrom.z), c = cos(aLook.y), s = sin(aLook.y), size = mix(wide, max(wide, away * ${number(drop.least * 2)}), max(aFrom.w, 0.0));
   vec3 middle = aPlace.xyz - aUp * ((dot(aPlace.xyz, aUp) - aFrom.x) * (1.0 - wide / aPlace.w));
   vec4 edge = uOutline[int(aLook.x + 0.5) * ${FULL_OUTLINE.length} + int(position.z + 0.5)];
-  vec2 turned = aFrom.w > 0.5 ? position.xy : mix(edge.xy, edge.zw, clamp((aLook.w - ${number(FITTED.from)}) * ${number(FITTED.per)}, 0.0, 1.0)), corner = vec2(c * turned.x - s * turned.y, s * turned.x + c * turned.y);
+  vec2 turned = aFrom.w > 0.5 ? position.xy : clamp(mix(edge.xy, edge.zw, clamp((aLook.w - ${number(FITTED.from)}) * ${number(FITTED.per)}, 0.0, 1.0)) * (1.0 + aFrom.z * ${number(spray.margin)}), -1.0, 1.0), corner = vec2(c * turned.x - s * turned.y, s * turned.x + c * turned.y);
   vec3 flow = aFlow.xyz * wide / size, centre = middle - flow * size * 0.5, sight = centre - cameraPosition;
   sight /= max(length(sight), ${number(spare.least)});
   vec3 right = normalize(cross(sight, aUp) + vec3(${number(spare.least)}, 0.0, 0.0)), over = cross(right, sight);
@@ -228,7 +228,8 @@ float besideRival(vec3 from, vec3 ray, vec2 near){
 void main(){
   float outward = length(vAt.zw), bead = max(1.0 - outward * outward, 0.0), blur = mix(${number(soft.blur.dry)}, ${number(soft.blur.wet)}, vKind.x);
   vec4 near = texture2D(tLight, vAt.xy, vKind.y > 1.5 ? ${number(shadow.blur)} : blur);
-  vec2 lies = vLump.xy / max(vKind.w, ${number(billow.slant)}) + (near.rg - 0.5) * ${number(billow.warp)};
+  vec2 lies = vLump.xy / max(vKind.w, ${number(billow.slant)});
+  lies = mix(lies + (near.rg - 0.5) * ${number(billow.warp)}, lies * ${span([spray.threads.along, spray.threads.across])}, smoothstep(${number(TYRE_SMOKE.soaked.stays)}, 1.0, vKind.x));
   vec4 lump = mix(texture2D(tLumps, lies, ${number(billow.soft)}), texture2D(tLumps, lies * ${number(billow.small.times)} + ${number(billow.small.apart)}, ${number(billow.soft)}), mix(${number(billow.small.born)}, ${number(billow.small.old)}, min(vPuff.y * ${number(billow.thin.opens)}, 1.0)));
   if (vKind.y > 1.5) {
     float dim = near.a * bead * vPuff.x;
@@ -236,7 +237,7 @@ void main(){
     gl_FragColor = vec4(${vector(shadow.colour)}, dim);
     return;
   }
-  near.a *= (1.0 - smoothstep(${number(soft.rim)}, 1.0, outward)) * smoothstep(0.0, mix(${number(soft.feather.born)}, ${number(soft.feather.old)}, min(vPuff.y * ${number(billow.thin.opens)}, 1.0)), bead);
+  near.a *= (1.0 - smoothstep(${number(soft.rim)}, 1.0, outward)) * smoothstep(0.0, mix(mix(${number(soft.feather.born)}, ${number(soft.feather.old)}, min(vPuff.y * ${number(billow.thin.opens)}, 1.0)), 1.0, vKind.x), bead);
   float drop = max(vKind.y, 0.0);
   near = mix(near, vec4(vec3(${number(drop.light)}), bead * sqrt(bead)), drop);
   vec2 shade = mix(clamp(${number(back.sides)} - near.rg, 0.0, 1.0), vec2(${number(drop.light)}), drop);
@@ -247,6 +248,7 @@ void main(){
   float metres = length(vRay);
   vec2 lens = mix(${span(nearFade.player)}, ${span(nearFade.haze)}, max(vKind.x, 1.0 - abs(2.0 * abs(vKind.y) - 1.0)));
   float alpha = min(near.a * mix(mix(max(mix(${number(billow.thin.born)}, ${number(billow.thin.wet)}, vKind.x) - vPuff.y * ${number(billow.thin.opens)}, ${number(billow.thin.least)}), ${number(billow.thin.most)}, rough), 1.0, max(drop, vKind.x * ${number(billow.smooth.wet)})), 1.0) * smoothstep(torn - ${number(TYRE_SMOKE.wear[0])}, torn + ${number(TYRE_SMOKE.wear[1])}, near.a) * vPuff.x * smoothstep(0.0, 1.0, vPuff.z) * mix(smoothstep(lens.x, lens.y, metres), smoothstep(${nearFade.rival.map(number).join(', ')}, metres), vOwn.w);
+  alpha *= mix(1.0, mix(${number(spray.threads.least)}, ${number(spray.threads.most)}, smoothstep(${number(spray.threads.from)}, ${number(spray.threads.to)}, lump.r)), vKind.x * (1.0 - drop));
   if (alpha < ${number(cut.shown)}) discard;
   vec3 far = vec3(shade, ${number(back.least)} + ${number(back.most)} * exp(-near.a * mix(${number(back.thick.day)}, ${number(back.thick.dark)}, uDark)));
   float even = (near.r + near.g + near.b + shade.r + shade.g) * 0.2;
@@ -256,7 +258,7 @@ void main(){
   vec3 open = mix(mix(${vector(billow.under)}, vec3(1.0), skyward) * mix(${span(billow.sky).slice(5, -1)}, fold), vec3(1.0), drop);
   vec3 light = key * mix(mix(${number(side.shaded)}, ${number(side.sunlit)}, facing), 1.0, uDark) * relief * mix(sixWay(vKey, near.rgb, far), even, mix(${number(soft.even.day)}, ${number(soft.even.dark)}, uDark)) * vPuff.w * (uDark < 1.0 ? mix(sunLeft(vOwn.xyz, vSunWay), 1.0, uDark) : 1.0) + air * mix(mix(${number(side.dim)}, ${number(side.open)}, facing), 1.0, uDark) * open * mix(even, sixWay(vSky.xyz, near.rgb, far), ${number(day.sky)} * (1.0 - uDark));
   light += key * ${number(through.strength)} * pow(max(dot(vRay, ${unit(day.way)}) / metres, 0.0), ${number(through.ahead)}) * exp(-near.a * rough * ${number(through.dims)}) * vPuff.w * (1.0 - uDark) * (1.0 - drop);
-  light += ${vector(tail.colour)} * uGlow * vTail.w * mix(1.0, ${number(spray.tail)}, vKind.x) * (0.3 * even + 0.7 * sixWay(vTail.xyz, near.rgb, far));
+  light += ${vector(tail.colour)} * uGlow * vTail.w * mix(vTail.w * ${number(tail.smoke)}, ${number(spray.tail)}, vKind.x) * (0.3 * even + 0.7 * sixWay(vTail.xyz, near.rgb, far));
   light *= mix(mix(vec3(1.0), mix(${vector(dusty.tint)}, ${vector(dusty.earth)}, clamp(-2.0 * vKind.y - 2.0, 0.0, 1.0)), clamp(-vKind.y, 0.0, 1.0)), vec3(vKind.x > 0.0 ? ${number(drop.glint)} : ${number(crumb.dark)}), drop);
   light /= 1.0 + light.r * ${number(billow.held)} * (1.0 - uDark) * (1.0 - drop);
   alpha *= besideCar(vPlayer, vPlayerRay / metres, ${span(spare.player)});
@@ -511,7 +513,7 @@ export function createTyreSmoke(sheets: PuffSheets = puffSheets()): TyreSmoke {
         }
         if (bends) ups.setXYZ(into, up.x, up.y, up.z);
         places.setXYZW(into, spot.x, spot.y, spot.z, size);
-        looks.setXYZW(into, puff.cell, puff.angle + puff.turn * age, puffAlpha(puff.alpha, age, life) * (puff.start / size) ** puff.thins, puff.kind === KIND.drop ? 0 : puff.torn + Math.sqrt(age / life) * TYRE_SMOKE.worn);
+        looks.setXYZW(into, puff.cell, puff.angle + puff.turn * age, puffAlpha(puff.alpha, age, life) * (puff.start / size) ** puff.thins, puff.kind === KIND.drop ? 0 : puff.torn + Math.sqrt(age / life) * TYRE_SMOKE.worn * lerp(1, spray.worn, puff.wet));
         froms.setXYZW(into, puff.under ? up.dot(spot) + puff.ground - puff.y : puff.ground, puff.car, puff.wet, puff.kind);
         flows.setXYZW(into, flow.x, flow.y, flow.z, puff.lit);
         trails.setXYZW(into, puff.run, billow.along / Math.max(1 - billow.keeps * Math.exp(-TYRE_SMOKE.drag * age), billow.piled), (puff.x - puff.bornX) * puff.way[1] - (puff.z - puff.bornZ) * puff.way[0], puff.across + age * billow.boils);

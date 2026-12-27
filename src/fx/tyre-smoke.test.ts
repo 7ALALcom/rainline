@@ -274,6 +274,7 @@ test('the wisps belong to the trail and not to one puff: neighbours share them w
   assert.ok(vertexShader.includes('runs = ahead * aTrail.y + beside * ') && fragmentShader.includes(`max(1.0 + dot(bump, vLump.zw) * ${glslNumber(relief)} + dot(vAt.zw, vKey.xy) * ${glslNumber(round)}, ${glslNumber(least)})`));
   assert.ok(small.times > 2 && small.born > small.old && small.born < 0.65 && fragmentShader.includes(`texture2D(tLumps, lies * ${glslNumber(small.times)} + ${glslNumber(small.apart)}`), 'at the tyre the threads are finer than further back');
   assert.ok(thin.wet < thin.born * 0.75 && smooth.wet > 0.5 && fragmentShader.includes(`vKind.x * ${glslNumber(smooth.wet)}`), 'spray has no hard threads');
+  assert.ok(fragmentShader.includes(`smoothstep(${glslNumber(TYRE_SMOKE.soaked.stays)}, 1.0, vKind.x)`) && !fragmentShader.includes('step(0.5, vKind.x)'), 'on a road that is half wet, one puff runs over into the next without a switch');
   const brightest = ((1 + relief + round) * crease[1] * sunlit + TYRE_SMOKE.through.strength) * key[0], seen = brightest / (1 + brightest * held);
   assert.ok(seen < 2.4 && brightest > seen * 2 && fragmentShader.includes(`light /= 1.0 + light.r * ${glslNumber(held)} * (1.0 - uDark) * (1.0 - drop);`), `${brightest} held to ${seen}`);
   const [places, froms, trails] = ['aPlace', 'aFrom', 'aTrail'].map((name) => smoke.object.geometry.getAttribute(name));
@@ -331,7 +332,7 @@ test('no puff has an outline of its own: each one, young or old, fades from its 
   const { feather: { born, old }, rim } = TYRE_SMOKE.soft, left = (outward: number, over: number): number => smoothstep(0, over, 1 - outward * outward) * (1 - smoothstep(rim, 1, outward));
   assert.ok(born > old * 1.5 && TYRE_SMOKE.billow.thin.born < 1 && TYRE_SMOKE.billow.tears.born > 0.5, 'fresh smoke at the tyre is torn and soft, never a white ribbon with an edge');
   for (const over of [born, old]) assert.ok(over > 0.3 && over <= 1 && left(0, over) === 1 && left(0.35, over) === 1 && left(0.85, over) < 0.7 && left(0.95, over) < 0.1, `a rim over ${over}`);
-  assert.ok(smokeOf().object.material.fragmentShader.includes(`smoothstep(0.0, mix(${glslNumber(born)}, ${glslNumber(old)}, min(vPuff.y * ${glslNumber(TYRE_SMOKE.billow.thin.opens)}, 1.0)), bead)`));
+  assert.ok(smokeOf().object.material.fragmentShader.includes(`smoothstep(0.0, mix(mix(${glslNumber(born)}, ${glslNumber(old)}, min(vPuff.y * ${glslNumber(TYRE_SMOKE.billow.thin.opens)}, 1.0)), 1.0, vKind.x), bead)`));
 });
 
 test('a puff too faint to be seen is not drawn at all, and none comes or goes with a step', () => {
@@ -476,6 +477,15 @@ test('the tail lamps light the smoke from the back of the car, brighter at night
   assert.ok(glow(0, 1) > glow(0, 0) && glow(0, 0) > glow(1, 0) && glow(1, 0) > 0);
   const lamp = uniform(smoke, 'uTail');
   assert.ok(lamp instanceof THREE.Vector3 && lamp.distanceTo(new THREE.Vector3(10 + TYRE_SMOKE.tail.at[2], 2 + TYRE_SMOKE.tail.at[1], -30)) < 1e-9);
+});
+
+test('the tail lamps redden the smoke right behind them, and leave it grey where it rolls off the tyres', () => {
+  const { tail, night: { key, air } } = TYRE_SMOKE, { rear } = carHull('player'), tyre = Math.hypot(0.93, tail.at[1] - 0.1, tail.at[2] + 1.33), reddens = (metres: number): number => {
+    const held = (1 / (1 + (metres / tail.reach) ** 2)) ** 2 * tail.smoke, lit = (i: 0 | 1): number => air[i] + key[i] / 2 + tail.colour[i] * held;
+    return lit(0) / lit(1);
+  };
+  assert.ok(smokeOf().object.material.fragmentShader.includes(`uGlow * vTail.w * mix(vTail.w * ${glslNumber(tail.smoke)}, ${glslNumber(TYRE_SMOKE.spray.tail)}, vKind.x)`));
+  assert.ok(reddens(Math.abs(rear - tail.at[2]) + 0.25) > 1.3 && reddens(tyre) < 1.1, `${reddens(0.25)} ${reddens(tyre)}`);
 });
 
 test('smoke is drawn out along the way only while the car moves, and stays a long wisp as it grows older', () => {
