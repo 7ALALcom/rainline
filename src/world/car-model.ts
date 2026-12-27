@@ -122,6 +122,7 @@ export const CAR_LOOK = {
   headlampZ: 2.14,
   headlampNearWallMetres: 6,
   headlampNearWallShare: 0.12,
+  headlampOnWall: { from: 22, least: 0.04 },
   offRoadLampShare: 0.58,
   wallContactLampShare: 0.35,
   offRoadBeamShare: 0.14,
@@ -534,7 +535,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       const open = clamp(wallAheadMetres / CAR_LOOK.headlampNearWallMetres, CAR_LOOK.headlampNearWallShare, 1);
       const lampSurface = car.wallContact ? CAR_LOOK.wallContactLampShare : car.onRoad ? 1 : CAR_LOOK.offRoadLampShare;
       const beamSurface = car.wallContact ? CAR_LOOK.wallContactBeamShare : car.onRoad ? 1 : CAR_LOOK.offRoadBeamShare;
-      const targetLampScale = open * lampSurface;
+      const targetLampScale = clamp(wallAheadMetres / CAR_LOOK.headlampOnWall.from, CAR_LOOK.headlampOnWall.least, 1) * lampSurface;
       lampScale = Math.min(damp(lampScale, targetLampScale, CAR_LOOK.beamDampRate, dt), targetLampScale);
       const targetBeamAlpha = open * beamSurface;
       beamAlpha = Math.min(damp(beamAlpha, targetBeamAlpha, CAR_LOOK.beamDampRate, dt), targetBeamAlpha);

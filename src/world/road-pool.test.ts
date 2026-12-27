@@ -6,9 +6,11 @@ import { FOLD } from '../../sim/mirage/fold.ts';
 import { foldAt, foldContact, foldLength, foldPoint } from '../../sim/mirage/fold-ride.ts';
 import { buildTrack } from '../../sim/track.ts';
 import { createFoldRig } from './mirage/fold-pose.ts';
-import { aimBeam, blankBeam, layPool, poolShape, ROAD_POOL, type RoadAhead } from './road-pool.ts';
+import { CAR_LOOK } from './car-model.ts';
+import { HEADLIGHT, headlightBeamTexture } from './textures.ts';
+import { aimBeam, BEAM_LIT, BEAM_PARS, blankBeam, layPool, poolShape, ROAD_POOL, type RoadAhead } from './road-pool.ts';
 
-const LONG = 24, WIDE = 7.6;
+const [WIDE, LONG] = HEADLIGHT.size;
 
 test('road lighting follows the car through its final placement and fades out with its lamps', () => {
   const car = new THREE.Group(), field = blankBeam(), pool = new THREE.Mesh(poolShape([WIDE, LONG]), new THREE.MeshBasicMaterial({ map: new THREE.Texture(), opacity: 0.16 }));
@@ -20,7 +22,7 @@ test('road lighting follows the car through its final placement and fades out wi
     const frame = field.uBeamFrame.value;
     assert.equal(frame.x, 1 / WIDE);
     assert.equal(frame.y, stretch ? 1 / (stretch * LONG) : 0);
-    assert.equal(frame.z, 2.25);
+    assert.ok(Math.abs(frame.z - 2.25) < 1e-9);
     assert.equal(frame.w, stretch ? pool.material.opacity : 0);
     assert.equal(field.tBeam.value, pool.material.map);
     assert.ok(field.uBeamRoad.value.every((edge) => edge.length() === 0));
@@ -35,7 +37,7 @@ test('the light follows the actual climb, inversion and descent without crossing
   const track = buildTrack(MIRAGE_COAST), rig = createFoldRig(), field = blankBeam(), root = new THREE.Group();
   const pool = new THREE.Mesh(poolShape([WIDE, LONG]), new THREE.MeshBasicMaterial()), start = 2.25;
   pool.position.z = start + LONG / 2;
-  const roof = (FOLD.entry[1] + FOLD.exit[0]) / 2;
+  const roof = (FOLD.entry[1] + FOLD.exit[0]) / 2, steepest: number[] = [];
   for (const at of [FOLD.from - 8, FOLD.from, FOLD.from + 33, FOLD.entry[1] - 8, roof, FOLD.exit[0], FOLD.to - 33, FOLD.to - 8]) {
     const { base } = foldContact(track, at, 0);
     root.position.set(base.x, 0, base.z);
@@ -51,7 +53,7 @@ test('the light follows the actual climb, inversion and descent without crossing
       const world = foldPoint(track, foldAt(foldLength(at) + m), across);
       const point = new THREE.Vector3(world.x, world.y, world.z).applyMatrix4(toLocal);
       const u = point.x / WIDE + 0.5, v = (point.z - start) / LONG;
-      if (u <= 0 || u >= 1 || v <= 0 || v >= 1 || Math.abs(point.y / point.z) >= ROAD_POOL.pitch[1]) continue;
+      if (u <= 0 || u >= 1 || v <= 0 || v >= 1 || point.y / point.z >= ROAD_POOL.climb.most[1] || -point.y / point.z >= ROAD_POOL.climb.falls[1]) continue;
       const along = v * ROAD_POOL.rows, row = Math.floor(along);
       const a = field.uBeamRoad.value[row], b = field.uBeamRoad.value[row + 1];
       assert.ok(a && b);
@@ -62,9 +64,26 @@ test('the light follows the actual climb, inversion and descent without crossing
         assert.ok(Math.abs(lower.y - surface) > ROAD_POOL.contact[1]);
       }
       lit++;
+      steepest.push(point.y / point.z);
     }
     assert.ok(lit >= 32, `${lit} samples in beam at ${at}`);
   }
+  assert.ok(Math.max(...steepest) > 0.45, 'the light climbs the wall ahead instead of ending at its foot');
+  assert.ok(ROAD_POOL.climb.most[0] > 0.5 && ROAD_POOL.climb.gain > 0);
+});
+
+test('the light shows what it falls on: a line stands out from the asphalt, and light stones from dark ones', () => {
+  const { gain, knee } = ROAD_POOL.shown, shown = (albedo: number): number => albedo * gain / (albedo + knee), TAR = 0.02, ASPHALT = 0.045, STONE = 0.1, PAINT = 0.65;
+  assert.ok(BEAM_PARS.includes(`vec3 shown = albedo * (${gain} / (dot(albedo, vec3(0.2126, 0.7152, 0.0722)) + ${knee}));`) && BEAM_LIT.includes('diffuseColor.rgb'));
+  assert.ok(shown(PAINT) > shown(ASPHALT) * 3 && shown(STONE) > shown(TAR) * 3);
+  assert.ok(shown(1) < 2 && shown(ASPHALT) > 0.4);
+});
+
+test('however steep the road and however sharp its grain, white paint under the lamps keeps its tone', () => {
+  const { gain, knee } = ROAD_POOL.shown, white = gain / (1 + knee), { data } = headlightBeamTexture().image;
+  assert.ok(data instanceof Uint8Array && BEAM_PARS.includes(`min(slope * grain, ${ROAD_POOL.most})`));
+  const brightest = data.reduce((most, value, i) => (i % 4 === 3 ? Math.max(most, value) : most), 0) / 255, shines = white * ROAD_POOL.most * brightest * CAR_LOOK.beamOpacity;
+  assert.ok(ROAD_POOL.most > 1 + ROAD_POOL.climb.gain * ROAD_POOL.climb.most[0] && shines > 0.6 && shines < 1.1, `${shines}`);
 });
 
 function laid(from: number, stretch: number, ahead: RoadAhead): { readonly z: number; readonly y: number; readonly x: number }[] {

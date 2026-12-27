@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 
 export const ROAD_POOL = {
-  rows: 12, contact: [0.24, 0.57], pitch: [0.12, 0.36],
-  light: [0.7, 1.06], surface: [0.015, 0.23],
+  rows: 12, contact: [0.24, 0.57],
+  climb: { gain: 3.5, most: [0.55, 0.85], falls: [0.12, 0.36] },
+  shown: { gain: 2.1, knee: 0.14 },
+  lamp: [0.59, 2.14],
+  grain: { share: 0.6, least: 0.05, range: [0.25, 2.2] },
+  most: 3.5,
 } as const;
 
 export type RoadAhead = (metres: number, aside: number) => number;
@@ -38,14 +42,14 @@ export function aimBeam(field: BeamUniforms, car: THREE.Object3D, beam: THREE.Me
   }
 }
 
-const { rows, pitch, contact, surface, light } = ROAD_POOL;
+const { rows, climb, contact, shown, lamp, grain, most } = ROAD_POOL;
 
 export const BEAM_PARS = `uniform mat4 uBeamCar;
 uniform vec4 uBeamFrame;
 uniform vec2 uBeamRoad[${rows + 1}];
 uniform vec3 uBeamTint;
 uniform sampler2D tBeam;
-vec3 roadBeam(vec3 world, float albedo) {
+vec3 roadBeam(vec3 world, vec3 albedo, vec3 smoothed, vec3 grained) {
   vec3 here = (world - uBeamCar[3].xyz) * mat3(uBeamCar);
   vec2 at = (here.xz - vec2(0.0, uBeamFrame.z)) * uBeamFrame.xy + vec2(0.5, 0.0);
   if (uBeamFrame.w <= 0.0 || any(greaterThanEqual(abs(at - 0.5), vec2(0.5)))) return vec3(0.0);
@@ -54,12 +58,15 @@ vec3 roadBeam(vec3 world, float albedo) {
   vec2 edges = mix(uBeamRoad[row], uBeamRoad[row + 1], along - float(row));
   float gap = abs(here.y - mix(edges.x, edges.y, at.x));
   float onRoad = 1.0 - smoothstep(${contact.join(', ')}, gap);
-  float slope = 1.0 - smoothstep(${pitch.join(', ')}, abs(here.y) / max(here.z, 1.0));
-  float response = mix(${light.join(', ')}, smoothstep(${surface.join(', ')}, albedo));
-  return uBeamTint * (uBeamFrame.w * textureLod(tBeam, at, 0.0).a * onRoad * slope * response);
+  float climb = here.y / max(here.z, 1.0);
+  float slope = (1.0 + ${climb.gain} * max(climb, 0.0)) * (1.0 - smoothstep(${climb.most.join(', ')}, climb)) * (1.0 - smoothstep(${climb.falls.join(', ')}, -climb));
+  vec3 lit = normalize(mat3(viewMatrix) * (mat3(uBeamCar) * (vec3(0.0, ${lamp.join(', ')}) - here)));
+  float grain = clamp(mix(1.0, max(dot(grained, lit), 0.0) / max(dot(smoothed, lit), ${grain.least}), ${grain.share}), ${grain.range.join(', ')});
+  vec3 shown = albedo * (${shown.gain} / (dot(albedo, vec3(0.2126, 0.7152, 0.0722)) + ${shown.knee}));
+  return uBeamTint * shown * (uBeamFrame.w * textureLod(tBeam, at, 0.0).a * onRoad * min(slope * grain, ${most}));
 }`;
 
-export const BEAM_LIT = 'totalEmissiveRadiance += roadBeam(vMirage, diffuseColor.g);';
+export const BEAM_LIT = 'totalEmissiveRadiance += roadBeam(vMirage, diffuseColor.rgb, nonPerturbedNormal, normal);';
 
 export const poolShape = ([wide, long]: readonly [number, number]): THREE.PlaneGeometry =>
   new THREE.PlaneGeometry(wide, long, 1, ROAD_POOL.rows).rotateX(-Math.PI / 2).rotateY(Math.PI);

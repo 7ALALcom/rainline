@@ -9,12 +9,18 @@ const alpha = (x: number, y: number): number => data[(y * width + x) * 4 + 3] ??
 
 test('the headlights open into a pair of soft pools and blend together farther down the road', () => {
   const lamp = Math.floor((0.5 - HEADLIGHT.lamp / HEADLIGHT.size[0]) * width), mid = width / 2;
-  assert.ok(alpha(lamp, 30) > alpha(mid, 30) * 1.3);
+  assert.ok(alpha(lamp, 14) > 4 && alpha(lamp, 14) > alpha(mid, 14) * 1.3);
   assert.ok(Math.abs(alpha(mid, 128) - alpha(lamp, 128)) <= 3 && alpha(mid, 128) > 35);
   assert.ok(alpha(mid, 200) < alpha(mid, 128) / 2 && alpha(mid, 200) > 0);
   assert.equal(beam.magFilter, THREE.LinearFilter);
   assert.equal(beam.generateMipmaps, true);
   assert.equal(beam.flipY, false);
+});
+
+test('the road is brightest well ahead of the car and dim at its bumper', () => {
+  const [, long] = HEADLIGHT.size, middle = Array.from({ length: height }, (_, y) => alpha(width / 2, y)), peak = Math.max(...middle), at = (middle.indexOf(peak) + 0.5) / height * long, metre = (metres: number): number => alpha(width / 2, Math.floor(metres / long * height));
+  assert.ok(at > 7 && at < 13, `${at}`);
+  assert.ok(metre(2) < peak * 0.2 && metre(20) > peak * 0.2 && metre(20) < peak * 0.6, JSON.stringify([metre(2), peak, metre(20)]));
 });
 
 test('the beam is feathered before every edge with no bright cut across it', () => {

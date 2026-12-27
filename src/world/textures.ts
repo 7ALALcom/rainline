@@ -145,10 +145,10 @@ export function smokeTexture(): THREE.CanvasTexture {
 }
 
 export const HEADLIGHT = {
-  size: [7.6, 24], lamp: 0.69, pixels: [128, 256],
-  spread: 0.055, radius: 0.28, scatter: 0.23, halo: 2.6,
-  near: [0.01, 0.16], side: [0.56, 0.98], end: [0.43, 0.98],
-  bend: 0.68, fall: 0.42, strength: 0.55,
+  size: [9.2, 30], lamp: 0.69, pixels: [128, 256],
+  spread: 0.08, radius: 0.26, scatter: 0.26, halo: 2.6,
+  near: [0, 0.36], side: [0.56, 0.98], end: [0.36, 0.98],
+  bend: 0.68, fall: 0.62, strength: 0.62,
 } as const;
 
 export function headlightBeamTexture(): THREE.DataTexture {
