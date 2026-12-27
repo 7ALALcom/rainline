@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
+import { MIRAGE_COAST, roadLift } from '../../../sim/mirage/course.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { createMirageUniforms } from './finish.ts';
 import { LAND } from './ground-plan.ts';
+import { vineRow } from './vine-plots.ts';
 import { buildVineyard, EARTH_GLSL, terraceProfile, VINEYARD } from './vineyard.ts';
 
 test('the earth is painted in the shader, so the stored light still sees a white wall of the same shape', () => {
@@ -12,7 +13,21 @@ test('the earth is painted in the shader, so the stored light still sees a white
   assert.ok(material instanceof THREE.MeshStandardMaterial);
   assert.deepEqual(material.color.toArray(), [1, 1, 1]);
   assert.ok(!geometry.hasAttribute('color'));
-  for (const station of [LAND.terracesFrom, 180, LAND.terracesTo]) assert.equal(terraceProfile(station).length, 2 + VINEYARD.steps * (VINEYARD.face.length + VINEYARD.tread.length));
+  for (const station of [LAND.terracesFrom, 180, LAND.terracesTo]) assert.equal(terraceProfile(station).length, VINEYARD.ahead + VINEYARD.steps * (VINEYARD.face.length + VINEYARD.tread.length));
+});
+
+test('every corner of the terraces knows the row it belongs to, the same one as the vines on it', () => {
+  const { geometry } = buildVineyard(buildTrack(MIRAGE_COAST), { ground: {} }, createMirageUniforms()), places = geometry.getAttribute('position'), uv = geometry.getAttribute('uv'), columns = terraceProfile(180).length, { face, tread, rise, ahead } = VINEYARD;
+  let steps = 0;
+  for (let i = 0; i < uv.count; i++) {
+    const column = i % columns, row = uv.getX(i), station = uv.getY(i), y = places.getY(i);
+    if (column < ahead) assert.equal(row, 0);
+    else if ((column - ahead) % (face.length + tread.length) >= face.length) {
+      steps++;
+      assert.equal(row, vineRow(station, y), `step at ${station}, ${y}`);
+    } else assert.ok(Math.abs((y - roadLift(station) - LAND.terraceTop) / rise - row) < 0.45, `wall at ${station}, ${y}`);
+  }
+  assert.ok(steps > uv.count / 4, String(steps));
 });
 
 test('the earth between the rows is brown, damp or dusty', () => {

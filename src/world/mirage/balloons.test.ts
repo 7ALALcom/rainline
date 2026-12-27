@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { buildTrack, locate } from '../../../sim/track.ts';
 import { REFLECTED_LAYER } from '../../render/reflection.ts';
-import { balloonPose, balloonShape, BALLOONS, buildBalloons } from './balloons.ts';
+import { balloonPose, balloonShape, BALLOONS, buildBalloons, SILK_DAY } from './balloons.ts';
 import { createMirageUniforms } from './finish.ts';
 import { planFlight } from './helicopter-flight.ts';
 import type { LandmarkSite, LandmarkView } from './landmarks.ts';
@@ -25,6 +25,15 @@ test('the balloon has curved fabric panels, outward normals and a basket below t
     assert.ok(normal.getZ(i) > 0);
     assert.ok(Math.abs(points.getZ(i) - points.getZ(i + stride - 1)) < 0.001);
   }
+});
+
+test('by day the silk is darker away from the sun and warm on the edge towards it, at night it is left alone', () => {
+  const { away, dark, colour, haze, edge } = BALLOONS.day;
+  assert.ok(away[0] < 0 && away[1] > 0 && dark > 0.3 && dark < 0.7 && colour > 0.7 && haze < 0.3);
+  assert.ok(edge.warm[0] > edge.warm[1] && edge.warm[1] > edge.warm[2]);
+  for (const line of SILK_DAY.split('\n').filter((text) => text.startsWith('outgoingLight'))) assert.ok(line.includes('silkDay'), line);
+  assert.deepEqual(SILK_DAY.match(/(?<![\w.])\d+(?![\w.])/g), null);
+  assert.ok(SILK_DAY.includes('pow(max('));
 });
 
 test('the whole drift envelope stays clear of other balloons, the helicopter and the road', () => {

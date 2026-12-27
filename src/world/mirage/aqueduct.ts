@@ -1,10 +1,14 @@
 import * as THREE from 'three';
+import { smoothstep } from '../../../sim/math.ts';
 import { COURSE_METRES, roadLift } from '../../../sim/mirage/course.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { captureModeOf } from '../../capture-mode.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
+import { lineWall } from './aqueduct-lining.ts';
+import { fillSheet, rubbleBed, SCARS, type Bed } from './aqueduct-losses.ts';
 import { fillShader, RUIN_SKIN, ruinShader } from './aqueduct-skin.ts';
+import { breath, dressKit, type Rest } from './aqueduct-stones.ts';
 import { wearKit } from './aqueduct-wear.ts';
 import { mirageAssets } from './assets.ts';
 import { follow } from './crossfade.ts';
@@ -12,6 +16,7 @@ import { DAY_FILL_GLSL } from './day-fill.ts';
 import { PLANT_ROW, type Dress } from './dress.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { buildFlora, type FloraAssets, type FloraView } from './flora.ts';
+import { glslNumber } from './glsl.ts';
 import { loadKit, type Kit } from './kit.ts';
 import type { LandmarkMaker } from './landmarks.ts';
 import { plainTexture } from './land.ts';
@@ -23,8 +28,9 @@ export const AQUEDUCT = {
   arrives: [[0, 1080], [2300, COURSE_METRES]],
   fadeSeconds: 1.6,
   fadeFrames: 60,
-  detailedMetres: 280,
+  changes: [266, 294],
   coreOrder: 1,
+  scatter: [0.618, 3.1],
   plants: { seed: 2238, lean: [0, 0.22], reach: 460 },
   clear: { wide: 12.9, tall: 8, low: -1, over: 8.5 },
 } as const;
@@ -39,6 +45,7 @@ export interface RuinNote {
 
 interface RuinAssets {
   readonly kit: Kit;
+  readonly core: THREE.BufferGeometry;
   readonly note: RuinNote;
   readonly stone: { readonly map: THREE.Texture; readonly normalMap: THREE.Texture; readonly aoMap: THREE.Texture };
   readonly grain: THREE.Texture;
@@ -51,13 +58,29 @@ async function loadNote(): Promise<RuinNote> {
   return await answer.json() as RuinNote;
 }
 
-async function loadRuin(): Promise<RuinAssets> {
+export async function fillCore(panels: RuinNote['core'], kit: Kit, rest: Rest = breath): Promise<THREE.BufferGeometry> {
+  const beds: Bed[] = [];
+  for (const [turn, scar] of SCARS.entries()) {
+    beds.push(rubbleBed(scar, turn));
+    await rest();
+  }
+  for (const { geometry } of kit.get('near') ?? []) {
+    beds.push(await lineWall(geometry, rest));
+    await rest();
+  }
+  return fillSheet(coreSheet(panels), beds);
+}
+
+export const restFor = (filmed: boolean): Rest => (filmed ? () => Promise.resolve() : breath);
+
+async function loadRuin(rest: Rest): Promise<RuinAssets> {
   const picture = (name: string, colour: boolean, repeat: boolean): Promise<THREE.Texture> => plainTexture(`${AQUEDUCT.folder}/${name}.webp`, colour, repeat);
-  const [kit, note, map, normalMap, aoMap, grain, grainLean] = await Promise.all([
+  const [bare, note, map, normalMap, aoMap, grain, grainLean] = await Promise.all([
     loadKit(`${AQUEDUCT.folder}/aqueduct.bin`), loadNote(), picture('stone-colour', true, false), picture('stone-normal', false, false), picture('stone-surface', false, false), picture('detail-colour', false, true), picture('detail-normal', false, true),
   ]);
-  await wearKit(kit);
-  return { kit, note, stone: { map, normalMap, aoMap }, grain, grainLean };
+  const kit = await dressKit(bare, rest);
+  await wearKit(kit, rest);
+  return { kit, core: await fillCore(note.core, kit, rest), note, stone: { map, normalMap, aoMap }, grain, grainLean };
 }
 
 export const mayArrive = (station: number): boolean => AQUEDUCT.arrives.some(([from, to]) => station >= from && station <= to);
@@ -106,29 +129,44 @@ export function coreSheet(panels: RuinNote['core']): THREE.BufferGeometry {
   return geometry;
 }
 
-const SHOWN_GLSL = 'if (shardHash(floor(gl_FragCoord.xy) * 0.618 + 3.1) >= uShown) discard;';
+interface Shares {
+  readonly near: THREE.Vector2;
+  readonly far: THREE.Vector2;
+}
 
-function coreSkin({ grain }: RuinAssets, shared: MirageUniforms, shown: THREE.IUniform<number>): THREE.MeshStandardMaterial {
-  const { vertex, declare, fragment, lit } = fillShader();
+export function shareOut(shown: number, away: number, { near, far }: Shares): void {
+  const detailed = shown * (1 - smoothstep(...AQUEDUCT.changes, away));
+  near.set(0, detailed);
+  far.set(detailed, shown);
+}
+
+const SHOWN_GLSL = `float ruinNoise = shardHash(floor(gl_FragCoord.xy) * ${glslNumber(AQUEDUCT.scatter[0])} + ${glslNumber(AQUEDUCT.scatter[1])});
+if (ruinNoise < uShown.x || ruinNoise >= uShown.y) discard;`;
+
+type Shown = THREE.IUniform<THREE.Vector2>;
+
+function coreSkin({ grain }: RuinAssets, shared: MirageUniforms, shown: Shown): THREE.MeshStandardMaterial {
+  const { vertex, declare, normal, fragment, lit } = fillShader();
   return finish(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), shared, 'aqueduct-core', {
     probes: true,
     open: 1,
     uniforms: { uShown: shown, tGrain: { value: grain } },
     vertex,
-    declare: `uniform float uShown;\n${declare}`,
-    fragment: `${SHOWN_GLSL}\n${fragment}`,
+    declare: `uniform vec2 uShown;\n${declare}`,
+    normal,
+    fragment: `${SHOWN_GLSL}\n${fragment}\n${DAY_FILL_GLSL}`,
     lit,
   });
 }
 
-function stoneSkin({ stone, note, grain, grainLean }: RuinAssets, shared: MirageUniforms, shown: THREE.IUniform<number>, tone: number): THREE.MeshStandardMaterial {
+function stoneSkin({ stone, note, grain, grainLean }: RuinAssets, shared: MirageUniforms, shown: Shown, tone: number): THREE.MeshStandardMaterial {
   const { vertex, declare, normal, fragment, lit } = ruinShader(), material = new THREE.MeshStandardMaterial({ ...stone, color: new THREE.Color(tone, tone, tone), roughnessMap: stone.aoMap, aoMapIntensity: RUIN_SKIN.occlusion, roughness: 1, metalness: 0, normalScale: new THREE.Vector2(1, -1) });
   return finish(material, shared, 'aqueduct', {
     probes: true,
     open: 1,
     uniforms: { uShown: shown, uGrain: { value: note.grain }, tGrain: { value: grain }, tGrainLean: { value: grainLean } },
     vertex,
-    declare: `uniform float uShown;\n${declare}`,
+    declare: `uniform vec2 uShown;\n${declare}`,
     normal,
     fragment: `${SHOWN_GLSL}\n${fragment}\n${DAY_FILL_GLSL}`,
     lit,
@@ -142,8 +180,8 @@ interface Ruin {
   readonly plants: FloraView;
 }
 
-function buildRuin(assets: RuinAssets, track: Track, shared: MirageUniforms, shown: THREE.IUniform<number>): Ruin {
-  const root = new THREE.Group(), near = new THREE.Group(), far = new THREE.Group(), stones = new THREE.Group(), skins = { near: stoneSkin(assets, shared, shown, 1), far: stoneSkin(assets, shared, shown, RUIN_SKIN.distant) }, place = ruinPlace(track), { flora, dress } = mirageAssets();
+function buildRuin(assets: RuinAssets, track: Track, shared: MirageUniforms, shares: Shares): Ruin {
+  const root = new THREE.Group(), near = new THREE.Group(), far = new THREE.Group(), stones = new THREE.Group(), shown = { near: { value: shares.near }, far: { value: shares.far } }, skins = { near: stoneSkin(assets, shared, shown.near, 1), far: stoneSkin(assets, shared, shown.far, RUIN_SKIN.distant) }, place = ruinPlace(track), { flora, dress } = mirageAssets();
   const put = (into: THREE.Group, name: string, geometry: THREE.BufferGeometry, material: THREE.Material, side: number): THREE.Mesh => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `aqueduct-${name}`;
@@ -160,9 +198,9 @@ function buildRuin(assets: RuinAssets, track: Track, shared: MirageUniforms, sho
     }
   };
   stand(near, 'near', true);
-  const core = coreSheet(assets.note.core), fill = coreSkin(assets, shared, shown);
+  const fill = coreSkin(assets, shared, shown.near);
   for (const side of [1, -1]) {
-    const sheet = put(near, 'core', core, fill, side);
+    const sheet = put(near, 'core', assets.core, fill, side);
     sheet.receiveShadow = true;
     sheet.renderOrder = AQUEDUCT.coreOrder;
   }
@@ -177,15 +215,15 @@ function buildRuin(assets: RuinAssets, track: Track, shared: MirageUniforms, sho
 }
 
 export const buildAqueduct: LandmarkMaker = ({ track, shared, stage }) => {
-  const group = new THREE.Group(), shown = { value: 0 }, middle = new THREE.Vector3().setFromMatrixPosition(ruinPlace(track)), ahead = new THREE.Vector3();
+  const group = new THREE.Group(), shares: Shares = { near: new THREE.Vector2(), far: new THREE.Vector2() }, middle = new THREE.Vector3().setFromMatrixPosition(ruinPlace(track)), ahead = new THREE.Vector3();
   const filmed = captureModeOf(typeof window === 'undefined' ? '' : window.location.search) !== null;
-  let frames = 0, ruin: Ruin | null = null;
+  let frames = 0, shown = 0, ruin: Ruin | null = null;
   const start = async (): Promise<void> => {
-    const built = buildRuin(await loadRuin(), track, shared, shown);
+    const built = buildRuin(await loadRuin(restFor(filmed)), track, shared, shares);
     group.add(built.root);
     await stage.settleIn(built.root);
     group.visible = filmed;
-    if (filmed) shown.value = 1;
+    if (filmed) shown = 1;
     ruin = built;
   }, begin = (): void => { start().catch((error: unknown) => console.error(error)); };
   group.name = 'aqueduct';
@@ -199,9 +237,10 @@ export const buildAqueduct: LandmarkMaker = ({ track, shared, stage }) => {
       group.visible ||= mayArrive(station);
       if (!group.visible) return;
       const away = Math.hypot(eye.x - middle.x, eye.z - middle.z);
-      shown.value = Math.min(1, shown.value + Math.max(dt / AQUEDUCT.fadeSeconds, 1 / AQUEDUCT.fadeFrames));
-      ruin.near.visible = away < AQUEDUCT.detailedMetres;
-      ruin.far.visible = !ruin.near.visible;
+      shown = Math.min(1, shown + Math.max(dt / AQUEDUCT.fadeSeconds, 1 / AQUEDUCT.fadeFrames));
+      shareOut(shown, away, shares);
+      ruin.near.visible = shares.near.y > shares.near.x;
+      ruin.far.visible = shares.far.y > shares.far.x;
       ruin.plants.group.visible = away < AQUEDUCT.plants.reach;
       if (!ruin.plants.group.visible) return;
       stage.camera.getWorldDirection(ahead);

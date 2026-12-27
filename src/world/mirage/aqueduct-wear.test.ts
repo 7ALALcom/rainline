@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { broken, ringNear, RUIN_WEAR, wear, wearKit } from './aqueduct-wear.ts';
+import { behindRing, broken, faceAt, ringNear, RUIN_WEAR, voussoir, wear, wearKit, type Ring } from './aqueduct-wear.ts';
 import type { Kit } from './kit.ts';
 
 const LIMIT = { calm: 0.15, crumbled: 0.45, wobble: 0.13 } as const;
@@ -20,7 +20,7 @@ test('a whole wall moves a few centimetres, its broken end more', () => {
   }
   assert.ok(calm > 0.03 && calm < LIMIT.calm, String(calm));
   assert.ok(crumbled > calm && crumbled < LIMIT.crumbled, String(crumbled));
-  assert.ok(distant < LIMIT.calm, 'the distant model has no sheet behind its joints');
+  assert.ok(distant < LIMIT.calm, 'the distant model keeps its joints closed');
   assert.equal(broken(-50, 12), 0);
   assert.equal(broken(35, 5), 1);
 });
@@ -35,6 +35,31 @@ test('the inner edge of the great arch runs in one soft line', () => {
   }
   assert.equal(ringNear(middle, spring + radius + 1), undefined);
   assert.ok(ringNear(RUIN_WEAR.small.first + RUIN_WEAR.small.every * 13, RUIN_WEAR.small.y + RUIN_WEAR.small.radius));
+});
+
+test('a dressed stone sits in the ring of every arch, great or small, and reaches across it, a block of the wall does not', () => {
+  const long = (): number => 1.5, { first, every, y, radius: narrow, deep: thin } = RUIN_WEAR.small, arches: readonly Ring[] = [...RUIN_WEAR.rings, ...[0, 5, 13].map((at): Ring => [first + every * at, y, narrow, thin])];
+  for (const [middle, spring, radius, deep] of arches) {
+    for (let turn = 1; turn < 12; turn++) {
+      const angle = Math.PI * turn / 12, at = (away: number): readonly [number, number] => [middle + Math.cos(angle) * away, spring + Math.sin(angle) * away];
+      assert.ok(voussoir(...at(radius + deep / 2), long), `ring at ${angle}`);
+      assert.ok(!voussoir(...at(radius + deep / 2), () => deep / 2), 'a short block is no part of the ring');
+      assert.ok(!voussoir(...at(radius + deep * 1.2), long) && !voussoir(...at(radius - deep * 0.2), long));
+      assert.ok(behindRing(...at(radius + deep)) && !behindRing(...at(radius + deep + RUIN_WEAR.wedge.past * 2)));
+    }
+    assert.ok(!voussoir(middle, spring - 1, long) && !behindRing(middle, spring - 1));
+  }
+});
+
+test('the wall leans back a little towards its deck and stands thinner above it', () => {
+  const { face, deck } = RUIN_WEAR, step = 0.5;
+  for (let y = -14; y + step < face.top; y += step) {
+    const lean = (faceAt(y) - faceAt(y + step)) / step;
+    assert.ok(lean > 0.01 && lean < 0.03, `${y} ${lean}`);
+  }
+  assert.equal(faceAt(deck), face.lower);
+  assert.equal(faceAt(deck + 1), face.upper);
+  assert.ok(face.upper < face.lower - 0.5);
 });
 
 test('what lies behind a face stays behind it', () => {

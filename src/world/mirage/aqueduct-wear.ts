@@ -1,7 +1,7 @@
 import { clamp, smoothstep } from '../../../sim/math.ts';
 import type { Kit } from './kit.ts';
 
-export type Ring = readonly [x: number, y: number, radius: number];
+export type Ring = readonly [x: number, y: number, radius: number, deep: number];
 export type Break = readonly [y: number, x: number];
 
 export const RUIN_WEAR = {
@@ -17,24 +17,41 @@ export const RUIN_WEAR = {
   },
   deck: 19.35,
   beyond: 26,
-  rings: [[0.2, 3.6, 13.4], [-26.2, 7.6, 5], [25.2, 5.6, 5.6], [-17.4, 11.3, 1.25]],
-  small: { first: -72.6, every: 5.6, y: 21.15, radius: 1.85, from: 20.15 },
+  rings: [[0.2, 3.6, 13.4, 1.5], [-26.2, 7.6, 5, 1.1], [25.2, 5.6, 5.6, 1.15], [-17.4, 11.3, 1.25, 0.6]],
+  small: { first: -72.6, every: 5.6, y: 21.15, radius: 1.85, from: 20.15, deep: 0.66 },
+  wedge: { off: 0.15, long: 0.78, past: 0.15 },
+  face: { lower: 2.6, batter: 0.006, top: 19.3, upper: 1.8 },
   ring: { near: 0.32, skin: 0.06, held: 0.7, wave: 0.04, turns: 9, bend: 1.9, drift: 2.3 },
   seam: 0.9,
   clear: { low: -1, car: 4.7, tall: 8, near: 12.93, wall: 12.45, within: 20 },
   swell: { side: 0.83, lift: 1.21, deep: 0.9, back: 0.71, bend: [1.3, 1.1], turn: [1.7, 2.3] },
 } as const satisfies { readonly rings: readonly Ring[]; readonly breaks: Readonly<Record<string, readonly Break[]>>; readonly [key: string]: unknown };
 
-function swell(x: number, y: number, z: number, turn: number): number {
+export function swell(x: number, y: number, z: number, turn: number): number {
   const { side, lift, deep, back, bend, turn: turns } = RUIN_WEAR.swell;
   return (Math.sin(x + turn * turns[0] + bend[0] * Math.sin(y * side + turn)) + Math.sin(y * lift + z * deep + turn * turns[1] + bend[1] * Math.sin(x * back + turn))) / 2;
 }
 
-export function ringNear(x: number, y: number): Ring | undefined {
-  const { rings, small, ring } = RUIN_WEAR, near = ([middle, spring, radius]: Ring): boolean => y > spring && Math.abs(Math.hypot(x - middle, y - spring) - radius) < ring.near;
-  if (y < small.from) return rings.find(near);
-  const round: Ring = [small.first + Math.round((x - small.first) / small.every) * small.every, small.y, small.radius];
-  return near(round) ? round : undefined;
+function ringsAt(x: number, y: number): readonly Ring[] {
+  const { rings, small } = RUIN_WEAR;
+  return y < small.from ? rings : [[small.first + Math.round((x - small.first) / small.every) * small.every, small.y, small.radius, small.deep]];
+}
+
+export const ringNear = (x: number, y: number): Ring | undefined => ringsAt(x, y).find(([middle, spring, radius]) => y > spring && Math.abs(Math.hypot(x - middle, y - spring) - radius) < RUIN_WEAR.ring.near);
+
+export function voussoir(x: number, y: number, long: (outX: number, outY: number) => number): boolean {
+  const { wedge } = RUIN_WEAR;
+  return ringsAt(x, y).some(([middle, spring, radius, deep]) => {
+    const away = Math.hypot(x - middle, y - spring);
+    return y > spring && Math.abs(away - radius - deep / 2) < deep * wedge.off && long((x - middle) / away, (y - spring) / away) > deep * wedge.long;
+  });
+}
+
+export const behindRing = (x: number, y: number): boolean => ringsAt(x, y).some(([middle, spring, radius, deep]) => y > spring && Math.hypot(x - middle, y - spring) < radius + deep + RUIN_WEAR.wedge.past);
+
+export function faceAt(y: number): number {
+  const { face, deck } = RUIN_WEAR;
+  return y > deck ? face.upper : face.lower * (1 + face.batter * Math.max(0, face.top - y));
 }
 
 function edgeAt(line: readonly Break[], y: number): number {

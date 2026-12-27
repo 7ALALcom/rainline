@@ -21,6 +21,7 @@ import { buildHump } from './hump.ts';
 import { launchDay } from './launch-site.ts';
 import { buildLeafDrift } from './leaf-drift.ts';
 import { buildNightMarks } from './night-marks.ts';
+import { buildPlateSlabs } from './plate-slabs.ts';
 import { buildPort } from './port.ts';
 import { buildRiseDust } from './rise-dust.ts';
 import { buildRumble } from './rumble.ts';
@@ -96,6 +97,7 @@ export const LANDMARKS: readonly LandmarkMaker[] = [
   buildGulls,
   buildFestaFireworks,
   buildLeafDrift,
+  buildPlateSlabs,
 ];
 
 export function buildLandmarks(site: LandmarkSite, makers: readonly LandmarkMaker[] = LANDMARKS): Landmarks {

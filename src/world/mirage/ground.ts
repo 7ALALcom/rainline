@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { foldRise } from '../../../sim/mirage/fold.ts';
 import { mod, smoothstep } from '../../../sim/math.ts';
 import { COURSE_METRES, courseHeight, roadLift, STATION, WIDTH } from '../../../sim/mirage/course.ts';
-import { PLATE_WAVE, tilePhase } from '../../../sim/mirage/world.ts';
+import { PLATE_WAVE } from '../../../sim/mirage/world.ts';
 import type { Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, type PlanarReflection } from '../../render/reflection.ts';
 import { seededRandom } from '../random.ts';
@@ -16,9 +16,11 @@ import { finish, lampLit, roadGain, type MirageUniforms } from './finish.ts';
 import { glslNumber, glslVector } from './glsl.ts';
 import { LEAVING_LINE, leavingLines, type Leaving } from './old-lines.ts';
 import { extrude, tileAt, type ProfilePoint } from './place.ts';
+import { lendPlateLight, plateLight, plateLit, PLATE_LIGHT_PARS, type PlateGrid } from './plate-light.ts';
 import { lendPaint, lendRoad } from './road-patch.ts';
-import { FIRE_ON_ROAD, PAINT_WEAR_BODY, PAINT_WEAR_PARS, planRoadLine, PLATE_SHINE, plateWearPars, ROAD_HUE, ROAD_WEAR_BODY, ROAD_WEAR_PARS, ROAD_WEAR_VERTEX, ROAD_WET_BODY } from './road-wear.ts';
-import { createTileField, type Tile } from './tiles.ts';
+import { planRims, PLATE_HELD, PLATE_LIT, platePhase, RIM_CUT, RIM_FRAGMENT, RIM_VERTEX, rimPlates, waveFront } from './road-plates.ts';
+import { FIRE_ON_ROAD, PAINT_WEAR_BODY, PAINT_WEAR_PARS, planRoadLine, plateWearPars, ROAD_HUE, ROAD_WEAR_BODY, ROAD_WEAR_PARS, ROAD_WEAR_VERTEX, ROAD_WET_BODY } from './road-wear.ts';
+import { createTileField, plateGeometry, type Tile } from './tiles.ts';
 
 export const GROUND = {
   tailLift: 0.035,
@@ -41,9 +43,9 @@ export const GROUND = {
   plateGap: 0.02,
   plateJitter: 14,
   plateHideAfter: 90,
+  plateSeed: 77,
   plateLine: [0.484, 0.464, 0.407],
   plateBaked: 0x9a958c,
-  plateEdge: [3.6, 1.5, 0.5],
   plateUnder: 0x1b1a1c,
   mirrorGain: 4.6,
   dayGain: { road: [1.04, 1.09, 1.02], paint: [0.72, 0.71, 0.72] },
@@ -126,10 +128,11 @@ function fadesWithFork<T extends THREE.MeshStandardMaterial>(material: T, shared
   return material;
 }
 
-function planPlates(track: Track): Tile[] {
-  const random = seededRandom(77), tiles: Tile[] = [];
-  const rows = Math.round((STATION.plateTo - STATION.plateFrom) / GROUND.plateMetres), length = (STATION.plateTo - STATION.plateFrom) / rows;
-  const width = GROUND.edge * 2 / GROUND.plateColumns;
+const plateRows = Math.round((STATION.plateTo - STATION.plateFrom) / GROUND.plateMetres);
+export const PLATE_GRID: PlateGrid = { from: [-GROUND.edge, STATION.plateFrom], size: [GROUND.edge * 2 / GROUND.plateColumns, (STATION.plateTo - STATION.plateFrom) / plateRows], count: [GROUND.plateColumns, plateRows] };
+
+export function planPlates(track: Track): Tile[] {
+  const random = seededRandom(GROUND.plateSeed), tiles: Tile[] = [], { size: [width, length], count: [, rows] } = PLATE_GRID;
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < GROUND.plateColumns; column++) {
       const lateral = -GROUND.edge + (column + 0.5) * width, station = STATION.plateFrom + (row + 0.5) * length;
@@ -187,9 +190,9 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
   lines.layers.set(UNREFLECTED_LAYER);
   group.add(lines);
 
-  const half = GROUND.lineWidth / 2;
+  const half = GROUND.lineWidth / 2, front = { value: waveFront(0) }, broken = { plates: true, vertex: RIM_VERTEX, cutout: RIM_CUT }, laidLight = plateLight(PLATE_GRID);
   const top = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('asphalt', 1 / ROAD.tileMetres), color: GROUND.plateBaked, roughness: 1 }), shared, 'plate-top', {
-    plates: true, declare: plateWearPars(track.length), lit: PLATE_SHINE,
+    ...broken, keepsHue: true, uniforms: { uPlateFront: front, tPlateLight: { value: laidLight } }, declare: `${plateWearPars(track.length)}\n${PLATE_LIGHT_PARS}\n${RIM_FRAGMENT}`, lit: `${PLATE_LIT}\n${plateLit(PLATE_GRID, PLATE_HELD, glslVector(GROUND.lampGain.road))}`,
     fragment: `diffuseColor.rgb *= ${glslVector(PLATE_SHADE)} * ${roadGain(GROUND.dayGain.road, GROUND.lampGain.road)};
 ${ROAD_WEAR_BODY}
 vec2 platePlace = vMapUv * ${ROAD.tileMetres.toFixed(1)};
@@ -198,16 +201,24 @@ float plateLine = 1.0 - smoothstep(${half} - plateSoft, ${half} + plateSoft, min
 diffuseColor.rgb = mix(diffuseColor.rgb, ${glslVector(GROUND.plateLine)}, plateLine * 0.9);`,
   });
   streakAsphalt(top, road.rush);
-  const plates = createTileField(planPlates(track), [top, new THREE.MeshStandardMaterial({ color: GROUND.plateUnder, roughness: 0.5, metalness: 0.3 }), new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...GROUND.plateEdge) })], 'peel');
+  const under = finish(new THREE.MeshStandardMaterial({ color: GROUND.plateUnder, roughness: 1 }), shared, 'plate-under', { ...broken, uniforms: { uPlateFront: front }, declare: RIM_FRAGMENT }), tiles = planPlates(track), sheet = plateGeometry();
+  rimPlates(sheet, planRims(tiles.length));
+  const plates = createTileField(tiles, [top, under, new THREE.MeshBasicMaterial({ visible: false })], 'peel', sheet);
   plates.mesh.receiveShadow = true;
   plates.mesh.layers.set(UNREFLECTED_LAYER);
   group.add(plates.mesh);
+  let lent = false;
 
   return {
     group, road, overlays: [lines], glowing: [],
     update(station, wetness, car) {
+      if (!lent && shared.uBaked.value > 0) {
+        lendPlateLight(laidLight, { surface, wide: ROAD_SPREAD.length, lap: track.length }, PLATE_GRID);
+        lent = true;
+      }
       plates.mesh.visible = station < PLATE_WAVE.trigger + GROUND.plateHideAfter || station >= PLATE_WAVE.until;
-      plates.update((tile) => tilePhase(PLATE_WAVE, station, tile.station, tile.delay));
+      front.value = waveFront(station);
+      plates.update((tile) => platePhase(front.value, tile));
       road.wetness.value = wetness;
       road.follow(car, 1 - smoothstep(0, GROUND.tailLift, foldRise(station)));
     },

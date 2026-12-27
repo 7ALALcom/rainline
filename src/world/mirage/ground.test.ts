@@ -7,10 +7,11 @@ import { PlanarReflection } from '../../render/reflection.ts';
 import { ROAD } from '../road-material.ts';
 import { createMirageUniforms, roadGain } from './finish.ts';
 import { glslVector } from './glsl.ts';
-import { buildGround, DASH_END, GROUND, layStripe, LINE_VERTEX, PLATE_SHADE } from './ground.ts';
+import { buildGround, DASH_END, GROUND, layStripe, LINE_VERTEX, PLATE_GRID, PLATE_SHADE } from './ground.ts';
+import { RIM_CUT } from './road-plates.ts';
 import { planRoadLine } from './road-wear.ts';
 
-const track = buildTrack(MIRAGE_COAST), ground = buildGround(track, new PlanarReflection(), createMirageUniforms());
+const track = buildTrack(MIRAGE_COAST), shared = createMirageUniforms(), ground = buildGround(track, new PlanarReflection(), shared);
 const meshes = ground.group.children.filter((child): child is THREE.Mesh => child instanceof THREE.Mesh);
 
 test('every corner of the road knows how far it lies from the racing line', () => {
@@ -43,6 +44,44 @@ test('the loose plates are made of the same asphalt as the road below them, by d
   assert.equal(top.color.clone().multiply(new THREE.Color(...PLATE_SHADE)).getHex(), ROAD.tint);
   for (const look of ['textureGrad( map, vMapUv, roadAcross, roadAlong )', 'textureGrad( roughnessMap,', 'textureGrad( normalMap,']) assert.ok(shader.fragmentShader.includes(look) && below.fragmentShader.includes(look), look);
   for (const name of ['uGrain', 'uSmear', 'uStreaks']) assert.ok(Reflect.has(shader.uniforms, name) && Reflect.get(shader.uniforms, name) === Reflect.get(below.uniforms, name), `${name} is one for both, so nothing switches when a plate settles`);
+});
+
+test('a loose plate lies in the same shade as the road below it, so it is not seen before it turns', () => {
+  const plates = meshes.find((mesh) => mesh instanceof THREE.InstancedMesh), road = meshes.find((mesh) => mesh.geometry.getAttribute('aRaceLine'));
+  assert.ok(road && plates && Array.isArray(plates.material) && plates.material[0] instanceof THREE.MeshStandardMaterial && road.material instanceof THREE.MeshStandardMaterial);
+  const shaderOf = (material: THREE.MeshStandardMaterial): { readonly uniforms: Record<string, THREE.IUniform>; readonly vertexShader: string; readonly fragmentShader: string } => {
+    const made = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    Reflect.apply(material.onBeforeCompile, material, [made, null]);
+    return made;
+  };
+  const top = shaderOf(plates.material[0]), below = shaderOf(road.material), step = (text: string): string => text.slice(text.indexOf('vec3 bakedDay = '), text.indexOf('radiance *= mix(1.0, clamp(dot(bakedLight'));
+  assert.ok(step(top.fragmentShader).length > 400);
+  assert.equal(step(top.fragmentShader).replace(/float bakedShare = .*;/, ''), step(below.fragmentShader).replace(/float bakedShare = .*;/, ''));
+  for (const name of ['uDusk', 'uMorning', 'uBaked', 'uDayTint', 'tPlateLight']) assert.equal(top.fragmentShader.split(new RegExp(`uniform \\w+ ${name};`)).length, 2, `${name} is declared once`);
+  assert.ok(top.fragmentShader.includes('reflectedLight.directSpecular *= 0.8 / max(0.8,'), 'an orange glint stays orange');
+  const light = top.uniforms['tPlateLight']?.value, slots = road.geometry.getAttribute('position').count;
+  assert.ok(light instanceof THREE.DataTexture && light.image.data instanceof Uint8Array);
+  const rider = { x: 0, z: 0, yaw: 0 };
+  ground.update(0, 0, rider);
+  assert.ok(light.image.data.every((value) => value === 255), 'nothing is lent before the light is there');
+  for (const [name, value] of [['aBakeDay', 90], ['aBakeNight', 12]] as const) road.geometry.setAttribute(name, new THREE.BufferAttribute(new Uint8Array(slots * 4).fill(value), 4, true));
+  shared.uBaked.value = 0.1;
+  ground.update(0, 0, rider);
+  const half = light.image.data.length / 2;
+  assert.ok(light.image.data.every((value, i) => value === (i < half ? 90 : 12)));
+  assert.deepEqual([light.image.width, light.image.height], [PLATE_GRID.count[0] + 1, (PLATE_GRID.count[1] + 1) * 2]);
+  shared.uBaked.value = 0;
+});
+
+test('the back of a loose plate is as dark as tar and breaks along the same line, and its bright edge is gone', () => {
+  const plates = meshes.find((mesh) => mesh instanceof THREE.InstancedMesh);
+  assert.ok(plates && Array.isArray(plates.material));
+  const [top, back, edge] = plates.material, shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  assert.ok(top instanceof THREE.MeshStandardMaterial && back instanceof THREE.MeshStandardMaterial && edge);
+  assert.ok(Math.max(...back.color.toArray()) < 0.03 && back.roughness > 0.9 && back.metalness === 0, back.color.toArray().join());
+  assert.equal(edge.visible, false);
+  Reflect.apply(back.onBeforeCompile, back, [shader, null]);
+  assert.ok(shader.fragmentShader.includes(RIM_CUT) && Reflect.has(shader.uniforms, 'uPlateFront'));
 });
 
 test('by day a painted line grows by the same amount on both sides', () => {

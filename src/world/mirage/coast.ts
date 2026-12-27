@@ -32,6 +32,7 @@ import { buildTown } from './town.ts';
 import { buildTownLife } from './town-life.ts';
 import { withTownPlants } from './town-plants.ts';
 import { buildTunnelFront } from './tunnel-front.ts';
+import { withVinePlots } from './vine-plots.ts';
 import { buildVineyard } from './vineyard.ts';
 import { ROCK_WALL, wallTop } from './wall.ts';
 
@@ -125,7 +126,7 @@ export function* assembleCoast(track: Track, shared: MirageUniforms, assets: Mir
   const mouth = { ...frameAlong(track, STATION.tunnelFrom, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), lift: roadLift(STATION.tunnelFrom) }, horizon = horizonOf(track, assets.land.geometry, mouth);
   const land = buildLand(assets.land, shared, mouth), rocks = buildRocks(assets.rocks, assets.land, dress, shared, horizon), barrier = buildBarrier(track, shared);
   yield;
-  const plants = clearHill(track, withTownPlants(track, withSlopePlants(track, assets.land.geometry, withFlowerBanks(track, withEdgePlants(track, dress)))));
+  const plants = clearHill(track, withTownPlants(track, withSlopePlants(track, assets.land.geometry, withFlowerBanks(track, withEdgePlants(track, withVinePlots(dress))))));
   yield;
   const flora = buildFlora(assets.flora, plants, shared, horizon);
   yield;

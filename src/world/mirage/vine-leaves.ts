@@ -26,6 +26,9 @@ export const VINE_ROW = {
   dry: { share: 0.12, most: 0.5 },
   light: [0.62, 1.12],
   wide: 1.5,
+  young: { from: [0.46, 0.6], half: 0.34, deep: 0.5, tall: 0.6 },
+  plot: { metres: 19, climb: 0.31, tone: 0.55, dry: [0.62, 0.8] },
+  post: { leans: 0.34 },
   beside: { metres: 5, rise: 0.9 },
   stray: 0.35,
 } as const;
@@ -104,26 +107,29 @@ export function looseVines(kit: Kit): Kit {
 
 const step = ([from, to]: Pair, value: string): string => `smoothstep(${n(from)}, ${n(to)}, ${value})`;
 const between = ([from, to]: Pair, share: string): string => `mix(${n(from)}, ${n(to)}, ${share})`;
-const { vine } = WILD, { half, deep, crown, foot, tall, vigour, lump, clump, gap, shoot, hang, card, lots, climb, tone, dry, light, wide } = VINE_ROW;
+const { vine } = WILD, { half, deep, crown, foot, tall, vigour, lump, clump, gap, shoot, hang, card, lots, climb, tone, dry, light, wide, young, plot, post } = VINE_ROW;
 
 const LEAF_BODY = `vec3 vineRoot = instanceMatrix[3].xyz, vineLeaf = transformed - aCard.xyz;
 float vineWide = length(instanceMatrix[0].xyz), vineTall = length(instanceMatrix[1].xyz), vineOwn = wildHash(vineRoot.xz * ${n(WILD.own[0])}), vineOther = wildHash(vineRoot.zx * ${n(WILD.own[1])});
 float vineStrength = ${step(vine.spread, `${n(vine.shares[0])} * (0.5 + 0.25 * (${vine.patch.map((way) => `sin(dot(vineRoot.xz, ${v(way)}))`).join(' + ')})) + ${n(vine.shares[1])} * (0.5 + 0.5 * sin(dot(vineRoot.yx, ${v(vine.row)}))) + ${n(vine.shares[2])} * vineOwn`)};
+float vineYoung = 1.0 - ${step(young.from, 'vineWide')}, vinePlot = wildNoise(vineRoot.xz / ${n(plot.metres)} + vineRoot.y * ${n(plot.climb)}) - 0.5;
 vec3 vineLots = fract(aCard.w * ${v(lots)} + vec3(vineOwn, 0.0, vineOther));
 float vineHigh = clamp((aCard.y - ${n(crown[0])}) / ${n(+(crown[1] - crown[0]).toFixed(3))}, 0.0, 1.0);
-vec2 vineOn = vec2((vineLots.x * 2.0 - 1.0) * ${n(half)}, aCard.z * ${between(deep, 'vineOwn')}) / vineWide;
+vec2 vineOn = vec2((vineLots.x * 2.0 - 1.0) * ${n(half)} * mix(1.0, ${n(young.half)}, vineYoung), aCard.z * ${between(deep, 'vineOwn')} * mix(1.0, ${n(young.deep)}, vineYoung)) / vineWide;
 vec2 vineSpot = (instanceMatrix * vec4(vineOn.x, 0.0, vineOn.y, 1.0)).xz + vineRoot.y * ${v(climb)};
 float vineLump = wildNoise(vineSpot / ${n(lump.metres)}), vineClump = wildNoise(vineSpot / ${n(clump.metres)} + vineHigh * ${v(clump.climbs)} + ${v([clump.apart, 0])});
-float vineRise = ${n(foot)} + vineHigh * ${between(tall, step(lump.spread, 'vineLump'))} * ${between(vigour, 'vineStrength')} + ${step([shoot.from, 1], 'vineLots.z')} * ${between(shoot.metres, 'vineLots.x')} - (1.0 - ${step(hang.until, 'vineLots.z')}) * ${n(hang.metres)};
+float vineRise = (${n(foot)} + vineHigh * ${between(tall, step(lump.spread, 'vineLump'))} * ${between(vigour, 'vineStrength')} + ${step([shoot.from, 1], 'vineLots.z')} * ${between(shoot.metres, 'vineLots.x')} - (1.0 - ${step(hang.until, 'vineLots.z')}) * ${n(hang.metres)}) * mix(1.0, ${n(young.tall)}, vineYoung);
 float vineKept = ${step([-gap.soft, gap.soft], `vineClump * ${n(gap.shares[0])} + vineLump * ${n(gap.shares[1])} - ${between(gap.from, `vineStrength * step(${n(vine.bare.share)}, vineOther)`)}`)} * ${between(card, 'vineLots.y')};
 transformed = vec3(vineOn.x, vineRise / vineTall, vineOn.y) + vineLeaf * vineKept;
-vWild = vec4(1.0, clamp(0.5 + (vineLots.y - 0.5) * ${n(tone.own)} + (vineClump - 0.5) * ${n(tone.clump)}, 0.0, 1.0), step(1.0 - ${n(dry.share)}, vineLots.z) * ${n(dry.most)}, vineHigh);`;
+vWild = vec4(1.0, clamp(0.5 + (vineLots.y - 0.5) * ${n(tone.own)} + (vineClump - 0.5) * ${n(tone.clump)} + vinePlot * ${n(plot.tone)}, 0.0, 1.0), max(step(1.0 - ${n(dry.share)}, vineLots.z), ${step(plot.dry, 'vinePlot + 0.5')} * vineLots.y) * ${n(dry.most)}, vineHigh);`;
+
+const POST_LEAN = `transformed.xz += (vec2(wildOwn, wildOther) - 0.5) * wildPost * transformed.y * ${n(post.leans)};`;
 
 export const VINE_LEAVES: WildGlsl = {
   ...WILD_GLSL.vine,
   wide,
   declare: `${WILD_GLSL.vine.declare}\nattribute vec4 aCard;`,
-  body: (part, seen) => (part === 'leaf' ? LEAF_BODY : WILD_GLSL.vine.body(part, seen)),
+  body: (part, seen) => (part === 'leaf' ? LEAF_BODY : `${WILD_GLSL.vine.body(part, seen)}\n${POST_LEAN}`),
   cut: '',
   tone: `diffuseColor.rgb *= mix(${v(tone.dark)}, ${v(tone.light)}, clamp(vWild.y, 0.0, 1.0));
 diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) * ${v(vine.dry.colour)}, clamp(vWild.z, 0.0, 1.0));`,

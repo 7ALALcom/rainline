@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { smoothstep } from '../../../sim/math.ts';
 import { finish } from './finish.ts';
 import { festivalClock } from './festival-clock.ts';
+import { glslNumber as n, glslVector as v } from './glsl.ts';
 import type { LandmarkMaker } from './landmarks.ts';
 
 export const BALLOONS = {
@@ -18,6 +19,7 @@ export const BALLOONS = {
   rig: { width: 2.1, depth: 1.6, height: 1.22, base: -15, rim: 0.15, cable: 0.059, weave: 0x885531, leather: 0x392723 },
   drift: [4.8, 2.4, 3.7], rates: [0.095, 0.21, 0.074], sway: 0.022, turn: 0.052,
   fade: [0.05, 0.86], roughness: 0.83,
+  day: { luma: [0.2126, 0.7152, 0.0722], away: [-0.75, 0.6], dark: 0.52, colour: 0.86, haze: 0.16, edge: { curve: 2.6, from: [-0.2, 0.7], warm: [0.62, 0.36, 0.15] } },
 } as const;
 
 function envelope(): THREE.BufferGeometry {
@@ -122,6 +124,16 @@ if (vCloth.y > -12.0) {
   totalEmissiveRadiance += pigment * vec3(1.0, 0.38, 0.055) * (burner * skirt * 2.6);
 }`;
 
+const { day } = BALLOONS;
+export const SILK_DAY = `float silkDay = 1.0 - uTurn, silkSun = dot(transformNormalByInverseViewMatrix(normal, viewMatrix), uDayWay);
+float silkEdge = pow(max(1.0 - abs(dot(normal, normalize(vViewPosition))), 0.0), ${n(day.edge.curve)}) * smoothstep(${day.edge.from.map(n).join(', ')}, silkSun);
+outgoingLight *= 1.0 - ${n(day.dark)} * silkDay * (1.0 - smoothstep(${day.away.map(n).join(', ')}, silkSun));
+outgoingLight += diffuseColor.rgb * ${v(day.edge.warm)} * (silkEdge * silkDay);
+outgoingLight = mix(outgoingLight, vec3(dot(outgoingLight, ${v(day.luma)})), ${n(+(1 - day.colour).toFixed(3))} * silkDay);
+#ifdef USE_FOG
+outgoingLight = mix(outgoingLight, fogColor, ${n(day.haze)} * silkDay);
+#endif`;
+
 export const buildBalloons: LandmarkMaker = ({ shared }) => {
   const group = new THREE.Group(), { fleet } = BALLOONS, shape = balloonShape();
   const paint = (key: 'colour' | 'trim') => new THREE.InstancedBufferAttribute(new Float32Array(fleet.flatMap((entry) => new THREE.Color(entry[key]).toArray())), 3);
@@ -136,6 +148,7 @@ attribute vec3 aPanel; attribute vec3 aTrim; attribute float aFlight;`, body: 'v
     declare: `${FABRIC}
 uniform float uBalloonTime; uniform float uBalloonShown;`,
     fragment: PRINT,
+    shown: SILK_DAY,
     cutout: 'if (uBalloonShown < 1.0 && shardHash(floor(gl_FragCoord.xy)) >= uBalloonShown) discard;',
   });
   const balloons = new THREE.InstancedMesh(shape, material, fleet.length), pose = new THREE.Object3D();

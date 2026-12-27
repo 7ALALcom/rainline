@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { DRESS, loadDress, PLANT_ROW } from './dress.ts';
 import { COAT } from './flora-coat.ts';
 import { cardRoots } from './flora-levels.ts';
 import { WILD } from './flora-wild.ts';
 import { FLORA } from './flora.ts';
 import { loadKit } from './kit.ts';
 import { cellOf, looseVines, rowYaws, VINE_CELLS, VINE_LEAVES, VINE_ROW } from './vine-leaves.ts';
+import { VINE_PLOTS } from './vine-plots.ts';
 
 globalThis.fetch = async (path) => new Response(readFileSync(`public/${String(path)}`));
 
@@ -53,7 +55,26 @@ test('what makes one stretch of a row differ from the next comes from its place,
   assert.equal(text, VINE_LEAVES.body('leaf', false));
   assert.doesNotMatch(text, /uTime|gl_InstanceID|gl_VertexID|cameraPosition|uWatch/);
   assert.ok(text.includes('instanceMatrix[3].xyz'));
-  assert.equal(VINE_LEAVES.body('wood', true), VINE_LEAVES.body('wood', true));
+});
+
+test('a post leans its own way from its foot, and its shadow leans with it', () => {
+  const { leans } = VINE_ROW.post;
+  assert.ok(leans > 0.1 && leans < 0.6, String(leans));
+  for (const seen of [true, false]) assert.ok(VINE_LEAVES.body('wood', seen).endsWith(`transformed.xz += (vec2(wildOwn, wildOther) - 0.5) * wildPost * transformed.y * ${leans};`));
+});
+
+test('a replanted vine is smaller every way, a grown one is as it was', async () => {
+  const { plants, note } = await loadDress(), wideRow = Object.keys(PLANT_ROW).length, { from, ...small } = VINE_ROW.young, body = VINE_LEAVES.body('leaf', true), scales: number[] = [];
+  for (let at = 0; at < plants.length; at += wideRow) if (note.plants[plants[at + PLANT_ROW.piece] ?? -1]?.startsWith('vine-')) scales.push(plants[at + PLANT_ROW.scale] ?? 0);
+  assert.ok(scales.length > 1000 && Math.min(...scales) >= from[1], `the smallest grown vine in ${DRESS.file} has ${Math.min(...scales)}`);
+  assert.ok(VINE_PLOTS.small[0] > 0.2 && VINE_PLOTS.small[1] <= from[0], 'every replanted vine is young through and through');
+  for (const [way, share] of Object.entries(small)) assert.ok(share > 0.2 && share < 0.8 && body.includes(`mix(1.0, ${share}, vineYoung)`), way);
+});
+
+test('one part of the hill is greener than the next, over many vines', () => {
+  const { plot, clump } = VINE_ROW, body = VINE_LEAVES.body('leaf', true);
+  assert.ok(plot.metres > clump.metres * 5 && plot.metres < 40);
+  assert.ok(plot.tone > 0.2 && body.includes(`+ vinePlot * ${plot.tone}`) && body.includes(`wildNoise(vineRoot.xz / ${plot.metres}.0 + vineRoot.y * ${plot.climb})`));
 });
 
 test('the shader text holds no whole numbers, which a browser refuses beside a decimal', () => {

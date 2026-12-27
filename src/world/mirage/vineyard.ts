@@ -6,12 +6,14 @@ import { glslNumber, glslVector } from './glsl.ts';
 import { LAND, layeredNoise, smoothNoise } from './ground-plan.ts';
 import { GROUND_PARS, type LandAssets } from './land.ts';
 import { extrude, type ProfilePoint } from './place.ts';
+import { PLOT_GLSL, VINE_PLOTS } from './vine-plots.ts';
 
 export const VINEYARD = {
-  rise: 1.16,
+  rise: VINE_PLOTS.rise,
   run: 2.05,
-  steps: 17,
+  steps: VINE_PLOTS.rows,
   along: 0.7,
+  ahead: 2,
   face: [0.02, 0.3, 0.62, 0.9, 1],
   faceLean: 0.42,
   bulge: 0.34,
@@ -40,6 +42,17 @@ export function terraceProfile(station: number): ProfilePoint[] {
   return points;
 }
 
+export const profileRow = (column: number): number => {
+  const { face, tread, ahead } = VINEYARD, at = column - ahead, step = Math.floor(at / (face.length + tread.length)), part = at - step * (face.length + tread.length);
+  return at < 0 ? 0 : step + (face[part] ?? 1);
+};
+
+function countRows(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  const uv = geometry.getAttribute('uv'), columns = VINEYARD.ahead + VINEYARD.steps * (VINEYARD.face.length + VINEYARD.tread.length);
+  for (let i = 0; i < uv.count; i++) uv.setX(i, profileRow(i % columns));
+  return geometry;
+}
+
 const { earth, weeds } = VINEYARD;
 
 export const EARTH_GLSL = `float earthPatch = wildNoise(vMirage.xz / ${glslNumber(earth.patch)}), earthStreak = wildNoise(vec2(vMirage.x / ${glslNumber(earth.streak[0])}, (vMirage.y - vMirage.z) / ${glslNumber(earth.streak[1])})), earthFine = 1.0 - smoothstep(0.25, 1.0, fwidth(vMirage.x) / ${glslNumber(earth.streak[0])});
@@ -52,17 +65,20 @@ earthColour = mix(earthColour, dot(earthColour, vec3(0.2126, 0.7152, 0.0722)) * 
 export function buildVineyard(track: Track, assets: Pick<LandAssets, 'ground'>, shared: MirageUniforms): THREE.Mesh {
   const material = finish(new THREE.MeshStandardMaterial({ roughness: 0.97, side: THREE.DoubleSide }), shared, 'terraces', {
     uniforms: assets.ground,
-    declare: `${GROUND_PARS}\n${WILD_NOISE}`,
+    vertex: PLOT_GLSL.vertex,
+    declare: `${GROUND_PARS}\n${WILD_NOISE}\n${PLOT_GLSL.declare}`,
     normal: `vec3 terraceUp = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
 terraceUp *= terraceUp.y < 0.0 ? -1.0 : 1.0;
 float terraceWall = 1.0 - smoothstep(0.5, 0.86, terraceUp.y);
-Ground terrace = groundAt(vMirage, terraceUp, vec3(terraceWall * 0.6, 0.62, 0.0), length(vViewPosition));
+${PLOT_GLSL.found}
+Ground terrace = groundAt(vMirage, terraceUp, plotMask, length(vViewPosition));
 ${EARTH_GLSL}
+${PLOT_GLSL.worn}
 diffuseColor.rgb = earthColour * mix(${glslNumber(earth.tread)}, ${glslNumber(earth.foot)}, terraceWall);
 normal = normalize((viewMatrix * vec4(terrace.up, 0.0)).xyz);
 nonPerturbedNormal = normalize((viewMatrix * vec4(terraceUp, 0.0)).xyz);`,
   });
-  const mesh = new THREE.Mesh(extrude(track, LAND.terracesFrom - 1, LAND.terracesTo + 1, VINEYARD.along, terraceProfile), material);
+  const mesh = new THREE.Mesh(countRows(extrude(track, LAND.terracesFrom - 1, LAND.terracesTo + 1, VINEYARD.along, terraceProfile)), material);
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }
