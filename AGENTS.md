@@ -24,7 +24,7 @@ Run `npm run typecheck` and get zero errors before every PR.
 
 ## Tests
 
-Name a test file exactly after the file it tests, in the same directory: `foo.ts` is tested by `foo.test.ts`. While you work, run the tests beside the files you change with `node --test <files>` and `npm run typecheck`. Run `npm test`, the whole suite, once before you open a pull request: it takes about four minutes on four cores.
+Name a test file exactly after the file it tests, in the same directory: `foo.ts` is tested by `foo.test.ts`. While you work, run the tests beside the files you change with `node --test <files>` and `npm run typecheck`. Run `npm test`, the whole suite, once, right before you open a pull request on this repository: it takes about four minutes on four cores. A remix (see [REMIX.md](REMIX.md)) does not need it.
 
 Everything in `sim/` is pure TypeScript with no Three.js and no DOM, so the driving rules are tested in Node. A change to how the car drives, how drifts score, or how laps count goes in `sim/` with a test, never in `src/`.
 
@@ -103,7 +103,7 @@ The build packs the models and data files Mirage Coast loads (`tools/parcels.ts`
 
 ## Running things
 
-Do not start a dev server, a browser, or anything that can play sound unless the person asked for it in that session. Verify with `npm run typecheck`, `npm test` and `npm run build`.
+Do not start a dev server, a browser, or anything that can play sound unless the person asked for it in that session. Check a change with `npm run typecheck`, the tests beside the files you changed, `node --test test/rules.test.ts` and `npm run build`.
 
 ## Pull requests
 
