@@ -96,12 +96,19 @@ export function looseParts(surfaces: readonly Surface[]): LoosePart[] {
     while (group[at] !== at) at = group[at] = group[group[at] ?? at] ?? at;
     return at;
   };
+  const beside = pieces.map((): (readonly [other: number, own: readonly Spot[], held: readonly Spot[]])[] => []);
+  for (const [key, cell] of grid) {
+    const [x = 0, y = 0, z = 0] = key.split(',').map(Number);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (const [other, held] of grid.get(`${x + i},${y + j},${z + k}`) ?? []) {
+      for (const [own, list] of cell) if (other !== own) beside[own]?.push([other, list, held]);
+    }
+  }
   const near = (own: number, meet: (other: number, gap: number) => void): void => {
-    for (const dot of dots[own] ?? []) {
-      const [x, y, z] = cellOf(dot);
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (const [other, held] of grid.get(`${x + i},${y + j},${z + k}`) ?? []) {
-        if (top(other) !== top(own)) meet(other, held.reduce((best, spot) => Math.min(best, between(spot, dot)), Number.POSITIVE_INFINITY));
-      }
+    for (const [other, list, held] of beside[own] ?? []) for (const dot of list) {
+      if (top(other) === top(own)) break;
+      let best = Number.POSITIVE_INFINITY;
+      for (const spot of held) best = Math.min(best, between(spot, dot));
+      meet(other, best);
     }
   };
   for (const own of pieces.keys()) near(own, (other, gap) => { if (gap < LOOSE.gap) group[top(own)] = top(other); });

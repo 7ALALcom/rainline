@@ -24,7 +24,7 @@ Run `npm run typecheck` and get zero errors before every PR.
 
 ## Tests
 
-Name a test file exactly after the file it tests, in the same directory: `foo.ts` is tested by `foo.test.ts`. Run `npm test`; it takes a few seconds.
+Name a test file exactly after the file it tests, in the same directory: `foo.ts` is tested by `foo.test.ts`. While you work, run the tests beside the files you change with `node --test <files>` and `npm run typecheck`. Run `npm test`, the whole suite, once before you open a pull request: it takes about four minutes on four cores.
 
 Everything in `sim/` is pure TypeScript with no Three.js and no DOM, so the driving rules are tested in Node. A change to how the car drives, how drifts score, or how laps count goes in `sim/` with a test, never in `src/`.
 

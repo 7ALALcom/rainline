@@ -13,6 +13,13 @@ const SLACK = { metres: 0.0002, step: 2 ** -15, way: 0.0008, picture: 0.0003, ti
 const shipped = filesIn('public').filter((name) => PARCELS.models.test(name));
 
 await MeshoptDecoder.ready;
+const packed = new Map(shipped.map((name) => [name, packModel(readFileSync(`public/${name}`))]));
+
+async function packedOf(name: string): Promise<Uint8Array> {
+  const file = await packed.get(name);
+  assert.ok(file, name);
+  return file;
+}
 
 function values({ head, body }: Model, index: number): Float64Array {
   const accessor = head.accessors[index], view = head.bufferViews[accessor?.bufferView ?? -1];
@@ -45,7 +52,7 @@ function pictureOf({ head, body }: Model, index: number): { readonly kind: strin
 test('packing a model keeps every corner, every triangle and every picture', async () => {
   assert.ok(['models/strada.glb', 'models/craft-kit.glb', 'models/craft-kit-light.glb'].every((name) => shipped.includes(name)) && shipped.length > 10);
   for (const name of shipped) {
-    const file = readFileSync(`public/${name}`), before = openModel(file), after = openModel(await packModel(file));
+    const file = readFileSync(`public/${name}`), before = openModel(file), after = openModel(await packedOf(name));
     assert.equal(after.head.accessors.length, before.head.accessors.length, name);
     for (const { primitives } of before.head.meshes) for (const { attributes, indices } of primitives) {
       for (const [attribute, at] of Object.entries(attributes)) {
@@ -104,7 +111,7 @@ test('a picture with 16 bits per colour keeps them, one with 8 bits becomes smal
 
 test('the car a visitor downloads is under half the size of the one in the repository', async () => {
   const file = readFileSync('public/models/strada.glb');
-  assert.ok((await packModel(file)).length < file.length * 0.5);
+  assert.ok((await packedOf('models/strada.glb')).length < file.length * 0.5);
 });
 
 test('every car on the grid is shipped packed', () => {

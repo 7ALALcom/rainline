@@ -1,7 +1,8 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
 import { SMALL } from '../src/render/small-pictures.ts';
+import { allOf, keepIn, type Keep } from './kept.ts';
 import { closeModel, filesIn, openModel, type ModelHead } from './parcels.ts';
 
 export const SHRINK = {
@@ -66,17 +67,16 @@ export async function shrinkModel(file: Uint8Array, name: string): Promise<Uint8
   return closeModel({ head: { ...head, bufferViews, buffers: [{ byteLength: at }] }, body: Buffer.concat(pieces) });
 }
 
-export async function shrinkShipped(folder: string): Promise<{ readonly files: number; readonly before: number; readonly after: number }> {
+export async function shrinkShipped(folder: string, given?: Keep): Promise<{ readonly files: number; readonly before: number; readonly after: number }> {
+  const keep = given ?? await keepIn();
   let files = 0, before = 0, after = 0;
-  for (const name of filesIn(folder)) {
-    const model = SMALL.models.test(name);
-    if (!model && !SMALL.pictures.test(name)) continue;
-    const bytes = readFileSync(join(folder, name)), small = model ? await shrinkModel(bytes, name) : await shrinkPicture(bytes, name), path = join(folder, SMALL.folder, name);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, small);
+  await allOf(filesIn(folder).filter((name) => SMALL.models.test(name) || SMALL.pictures.test(name)), async (name) => {
+    const bytes = await readFile(join(folder, name)), small = await keep('small', name, bytes, () => (SMALL.models.test(name) ? shrinkModel(bytes, name) : shrinkPicture(bytes, name))), path = join(folder, SMALL.folder, name);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, small);
     files++;
     before += bytes.length;
     after += small.length;
-  }
+  });
   return { files, before, after };
 }

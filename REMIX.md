@@ -9,9 +9,12 @@ Node 22.18 or newer, for the tests and tools too. No key, no Blender and no othe
 ```bash
 npm ci
 npm run dev                  # http://localhost:5183/?mute=1 is silent
-npm run typecheck && npm test   # the tests take one to three minutes
+npm run typecheck            # a few seconds
+node --test sim/mirage/rivals.test.ts   # the tests of the file you changed
 npm run build                # the full site, in dist/
 ```
+
+Run the tests that sit beside the files you change, not all of them: `sim/mirage/rivals.ts` is tested by `sim/mirage/rivals.test.ts`, and `node --test` takes several files. `npm test` runs every test of the original, all its courses included, and takes minutes. A remix does not need it. The first build prepares every picture and model and keeps the results in `node_modules/.cache/rainline-build`; later builds only prepare what changed.
 
 In a remix, delete `test/remix.test.ts` first: it guards this guide in the original and fails once you change what the guide describes. Of [AGENTS.md](AGENTS.md), keep the rules about code, tests, looks and assets; its rules about pull requests, and about asking before you start a server or a browser, are for work on the original.
 
@@ -281,7 +284,7 @@ export function meow(context: BaseAudioContext, name: SoundName): AudioBuffer {
 
 ## Check your remix
 
-1. `npm run typecheck`, `npm test`, then the build and pack command from the top.
+1. `npm run typecheck`, the tests beside the files you changed and `node --test test/rules.test.ts`, then the build and pack command from the top.
 2. `npx vite preview --outDir dist/remix --port 5391`, open `http://localhost:5391/?mute=1` and press **Race**. Your rivals wait ahead of you. Drive with WASD, Space drifts, Shift is nitro. Catch one, bump its rear corner, jump the bridge at 110 mph. Add `&laps=1` to the address to reach the finish after one lap. The console shows no errors.
 3. Without hands: `?mute=1&capture=lap&race=1` drives lap after lap by itself and never ends (add `&laps=1&at=2400` for a race that starts close to the line and finishes), `?mute=1&capture=cruise&race=1&traffic=0&hit=ahead&hitseat=0&hitat=0` keeps rival 0 (or 1, 2) a few metres ahead, a little to the side, and `?mute=1&capture=cruise&race=1&at=900&kmh=150` starts in the night city.
 4. An agent without a screen can take a picture with Playwright. Set it up outside the repository (`npm init -y && npm i playwright && npx playwright install chromium`, if it is not there yet) and save the code below there as `shot.mjs`. Without a graphics card the first picture takes a minute or two and the game runs in slow motion, so use a small window and the lowest graphics (`4`), and wait for things to happen instead of counting seconds.

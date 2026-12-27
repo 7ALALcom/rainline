@@ -1,8 +1,11 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
+import { allOf, keepIn, type Keep } from './kept.ts';
 
 export const PARCELS = {
   models: /^(small\/)?(models\/(strada|cockpit|helicopter|craft-kit(-light)?|traffic\/[^/]+)|circuit\/axle|mirage\/landmarks\/[^/]+)\.glb$/,
@@ -162,16 +165,17 @@ export async function packModel(file: Uint8Array): Promise<Uint8Array> {
 
 export const filesIn = (folder: string): readonly string[] => readdirSync(folder, { recursive: true, encoding: 'utf8' }).map((name) => name.replaceAll('\\', '/'));
 
-export async function packShipped(folder: string): Promise<{ readonly files: number; readonly before: number; readonly after: number }> {
+const zipped = promisify<Uint8Array, { readonly level: number }, Buffer>(gzip);
+
+export async function packShipped(folder: string, given?: Keep): Promise<{ readonly files: number; readonly before: number; readonly after: number }> {
+  const keep = given ?? await keepIn();
   let files = 0, before = 0, after = 0;
-  for (const name of filesIn(folder)) {
-    const model = PARCELS.models.test(name);
-    if (!model && !PARCELS.data.test(name)) continue;
-    const path = join(folder, name), bytes = readFileSync(path), parcel = gzipSync(model ? await packModel(bytes) : bytes, { level: PARCELS.level });
-    writeFileSync(path, parcel);
+  await allOf(filesIn(folder).filter((name) => PARCELS.models.test(name) || PARCELS.data.test(name)), async (name) => {
+    const path = join(folder, name), bytes = await readFile(path), parcel = await keep('parcel', name, bytes, async () => zipped(PARCELS.models.test(name) ? await packModel(bytes) : bytes, { level: PARCELS.level }));
+    await writeFile(path, parcel);
     files++;
     before += bytes.length;
     after += parcel.length;
-  }
+  });
   return { files, before, after };
 }

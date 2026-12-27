@@ -75,17 +75,21 @@ test('the old barrier stands for the light plan and sinks only once the fork is 
   assert.equal(lateBy(wave, wave.from - 3), 3);
 });
 
-const ROOM = { side: 0.12, low: 0.06, high: 3, step: 0.6, reach: 60 } as const, STAND_IN = 'leaves';
+const ROOM = { side: 0.12, low: 0.06, high: 3, step: 0.6, reach: 60, marks: 12 } as const, STAND_IN = 'leaves';
 
 function leftStanding(root: THREE.Object3D, track: Track, from: number, to: number, leftOf = (along: number): number => railOn(track, along, 1)): string[] {
   const { track: sky } = waysOf(track).sky, found = new Map<string, string>(), world = new THREE.Matrix4(), one = new THREE.Matrix4(), corners = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const, spot = new THREE.Vector3(), around = new THREE.Sphere();
   const middle = sampleAt(sky, Math.round((from + to) / 2 / sky.spacing)), centre = new THREE.Vector3(middle.x, 0, middle.z), wide = (to - from) / 2 + 20;
+  const marks = Array.from({ length: Math.ceil((to - from + 20) / ROOM.marks) + 1 }, (_, i) => sampleAt(sky, Math.round(Math.min(from - 10 + i * ROOM.marks, to + 10) / sky.spacing)));
+  const widest = Array.from({ length: Math.ceil(to - from) + 1 }, (_, i) => Math.max(Math.abs(leftOf(from + i)), Math.abs(railOn(track, from + i, -1)))).reduce((most, wide) => Math.max(most, wide), 0) + ROOM.marks;
+  const farAside = (x: number, z: number, around: number): boolean => marks.every((mark) => Math.hypot(x - mark.x, z - mark.z) > widest + around);
   const shown = (object: THREE.Object3D | null): boolean => object === null || (object.visible && shown(object.parent));
   const check = (name: string): void => {
     const { progress, lateral } = nearestOn(sky, spot.x, spot.z, from - 10, to + 10);
-    if (progress < from || progress > to || lateral > leftOf(progress) - ROOM.side || lateral < ROOM.side - railOn(track, progress, -1)) return;
+    if (progress < from || progress > to || Math.abs(lateral) > widest) return;
     const up = spot.y - floorAt(sky, progress, lateral);
-    if (up > ROOM.low && up < ROOM.high) found.set(`${name} ${Math.round(progress / 10) * 10}`, `${name} at ${progress.toFixed(1)} ${lateral.toFixed(1)}, ${up.toFixed(2)} high`);
+    if (up <= ROOM.low || up >= ROOM.high || lateral > leftOf(progress) - ROOM.side || lateral < ROOM.side - railOn(track, progress, -1)) return;
+    found.set(`${name} ${Math.round(progress / 10) * 10}`, `${name} at ${progress.toFixed(1)} ${lateral.toFixed(1)}, ${up.toFixed(2)} high`);
   };
   root.updateMatrixWorld(true);
   root.traverse((mesh) => {
@@ -103,7 +107,7 @@ function leftStanding(root: THREE.Object3D, track: Track, from: number, to: numb
       for (let i = 0; i < count; i += 3) {
         corners.forEach((corner, k) => corner.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(world));
         const [a, b, c] = corners, long = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a));
-        if (Math.min(...corners.map(({ x, z }) => Math.hypot(x - centre.x, z - centre.z))) > wide || long > ROOM.reach) continue;
+        if (Math.min(...corners.map(({ x, z }) => Math.hypot(x - centre.x, z - centre.z))) > wide || long > ROOM.reach || farAside(a.x, a.z, long)) continue;
         const steps = Math.max(1, Math.ceil(long / ROOM.step));
         for (let u = 0; u <= steps; u++) for (let v = 0; u + v <= steps; v++) {
           spot.set(0, 0, 0).addScaledVector(a, u / steps).addScaledVector(b, v / steps).addScaledVector(c, 1 - (u + v) / steps);
