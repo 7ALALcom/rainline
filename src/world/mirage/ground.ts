@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { foldRise } from '../../../sim/mirage/fold.ts';
-import { mod, smoothstep } from '../../../sim/math.ts';
+import { lerp, mod, smoothstep } from '../../../sim/math.ts';
 import { COURSE_METRES, courseHeight, roadLift, STATION, WIDTH } from '../../../sim/mirage/course.ts';
 import { PLATE_WAVE } from '../../../sim/mirage/world.ts';
 import type { Track } from '../../../sim/track.ts';
@@ -42,6 +42,8 @@ export const GROUND = {
   plateThickness: 0.022,
   plateGap: 0.02,
   plateJitter: 14,
+  plateLag: 6,
+  plateThrow: { from: 7, most: 5 },
   plateHideAfter: 90,
   plateSeed: 77,
   plateLine: [0.484, 0.464, 0.407],
@@ -138,7 +140,8 @@ export function planPlates(track: Track): Tile[] {
       const lateral = -GROUND.edge + (column + 0.5) * width, station = STATION.plateFrom + (row + 0.5) * length;
       tiles.push(tileAt(track, {
         station, lateral, y: GROUND.plateLift, size: [width - GROUND.plateGap, GROUND.plateThickness, length - GROUND.plateGap],
-        delay: random() * GROUND.plateJitter + (1 - Math.abs(lateral) / GROUND.edge) * 6, seed: random(), side: lateral < 0 ? -1 : 1,
+        delay: STATION.plateFrom + STATION.plateTo - 2 * station + random() * GROUND.plateJitter + (1 - Math.abs(lateral) / GROUND.edge) * GROUND.plateLag, seed: random(), side: lateral < 0 ? -1 : 1,
+        thrown: lerp(1, GROUND.plateThrow.most, smoothstep(GROUND.plateThrow.from, GROUND.edge, Math.abs(lateral))),
         place: [lateral - width / 2, station - length / 2, width, length],
       }));
     }

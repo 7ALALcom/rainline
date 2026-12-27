@@ -23,6 +23,14 @@ test('every motion moves and grows in small steps', () => {
   }
 });
 
+test('a slab that is thrown goes as many times higher, and comes down under the road like every other', () => {
+  const height = (phase: number, thrown?: number): number => poseTile('peel', phase, { side: 1, seed: 0.4, ...(thrown === undefined ? {} : { thrown }) }, { across: 0, up: 0, lift: 0, roll: 0, pitch: 0, scale: 1, width: 1 }).up;
+  const top = (thrown?: number): number => Math.max(...Array.from({ length: 101 }, (_, i) => height(i / 100, thrown)));
+  assert.equal(top(), top(1));
+  assert.ok(top(4) > top() * 4, 'the share it sinks weighs less, the higher it goes');
+  for (const thrown of [1, 4]) assert.ok(height(0, thrown) === 0 && height(1, thrown) < -1, String(thrown));
+});
+
 test('a mast comes straight up out of the ground and a truss straight down, never at a slant', () => {
   for (const motion of ['raise', 'lower'] as const) {
     let before = Infinity;

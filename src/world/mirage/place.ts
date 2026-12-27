@@ -17,6 +17,7 @@ export interface Spot {
   readonly delay?: number;
   readonly seed?: number;
   readonly side?: number;
+  readonly thrown?: number;
   readonly place?: readonly [number, number, number, number];
 }
 
@@ -25,7 +26,7 @@ export function tileAt(track: Track, spot: Spot): Tile {
   return {
     x: at.x + at.nx * spot.lateral, y: spot.y + roadLift(station), z: at.z + at.nz * spot.lateral,
     yaw: Math.atan2(at.tx, at.tz) + (spot.turn ?? 0), lean: spot.lean ?? 0, pitch: spot.pitch ?? -Math.atan(roadGrade(station)) * Math.cos(spot.turn ?? 0), size: spot.size,
-    station: spot.station, delay: spot.delay ?? 0, seed: spot.seed ?? 0.5, side: spot.side ?? (Math.sign(spot.lateral) || 1),
+    station: spot.station, delay: spot.delay ?? 0, seed: spot.seed ?? 0.5, side: spot.side ?? (Math.sign(spot.lateral) || 1), thrown: spot.thrown ?? 1,
     place: spot.place ?? [0, 0, spot.size[0], spot.size[2]],
   };
 }

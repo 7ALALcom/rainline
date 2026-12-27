@@ -14,6 +14,7 @@ export interface Tile {
   readonly place: readonly [number, number, number, number];
   readonly side: number;
   readonly seed: number;
+  readonly thrown?: number;
   readonly motion?: TileMotion;
 }
 
@@ -71,7 +72,7 @@ export function overshoot(share: number): number {
   return 1 + back * back * ((MOTION.overshoot + 1) * back + MOTION.overshoot);
 }
 
-export function poseTile(motion: TileMotion, phase: number, tile: Pick<Tile, 'side' | 'seed'>, into: TilePose): TilePose {
+export function poseTile(motion: TileMotion, phase: number, tile: Pick<Tile, 'side' | 'seed' | 'thrown'>, into: TilePose): TilePose {
   into.across = into.up = into.lift = into.roll = into.pitch = 0;
   into.scale = into.width = 1;
   if (motion === 'flip') {
@@ -88,7 +89,7 @@ export function poseTile(motion: TileMotion, phase: number, tile: Pick<Tile, 'si
     into.scale = Math.max(MOTION.gone, 1 - away * phase);
   } else if (motion === 'peel') {
     const away = phase * phase;
-    into.up = Math.sin(phase * Math.PI) * MOTION.peelLift * (MOTION.peelSpread + tile.seed) - away * phase * MOTION.peelSink;
+    into.up = Math.sin(phase * Math.PI) * MOTION.peelLift * (tile.thrown ?? 1) * (MOTION.peelSpread + tile.seed) - away * phase * MOTION.peelSink;
     into.across = away * tile.side * MOTION.peelDrift;
     into.roll = -phase * MOTION.peelTurn * (tile.seed > MOTION.peelInward ? tile.side : -tile.side);
     into.pitch = (tile.seed - 0.5) * phase * MOTION.peelPitch;

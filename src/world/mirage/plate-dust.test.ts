@@ -24,7 +24,7 @@ test('dust leaves a plate while it breaks, not before', () => {
     assert.ok(after > 0 && after < PLATE_FLIP && born + life < PLATE_TAKES + 2.5 && life < 2.5, `${i} ${after}`);
     assert.ok(Math.hypot(x - plate.x, z - plate.z) <= plate.size[0] / 2 + 1e-6, 'it rises from its own plate');
   });
-  assert.ok(PLATE_FLIP > 0.2 && PLATE_FLIP < 0.4);
+  assert.ok(PLATE_FLIP > 0.4 && PLATE_FLIP < 0.6, 'a plate takes half a second to turn over, long enough to be seen');
 });
 
 test('the wave runs from zero to one while the car drives, and rests on the other laps', () => {

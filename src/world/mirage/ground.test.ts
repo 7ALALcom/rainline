@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
+import { MIRAGE_COAST, STATION, WIDTH } from '../../../sim/mirage/course.ts';
+import { FOLD } from '../../../sim/mirage/fold.ts';
+import { PLATE_WAVE } from '../../../sim/mirage/world.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { PlanarReflection } from '../../render/reflection.ts';
 import { ROAD } from '../road-material.ts';
 import { createMirageUniforms, roadGain } from './finish.ts';
 import { glslVector } from './glsl.ts';
-import { buildGround, DASH_END, GROUND, layStripe, LINE_VERTEX, PLATE_GRID, PLATE_SHADE } from './ground.ts';
-import { RIM_CUT } from './road-plates.ts';
+import { buildGround, DASH_END, GROUND, layStripe, LINE_VERTEX, PLATE_GRID, PLATE_SHADE, planPlates } from './ground.ts';
+import { platePhase, RIM_CUT, waveFront } from './road-plates.ts';
 import { planRoadLine } from './road-wear.ts';
 
 const track = buildTrack(MIRAGE_COAST), shared = createMirageUniforms(), ground = buildGround(track, new PlanarReflection(), shared);
@@ -24,6 +26,30 @@ test('every corner of the road knows how far it lies from the racing line', () =
     assert.ok(Math.abs(uv.getX(i) * ROAD.tileMetres - lateral - raced.getX(i)) < 1e-3, String(i));
     assert.ok(Math.abs(load - raced.getY(i)) < 1e-3, String(i));
   }
+});
+
+test('the road breaks towards the car as it leaves the tunnel, and lies flat again before the car gets there and before the city rises', () => {
+  const plates = planPlates(track), { trigger, from, rate, flipMetres } = PLATE_WAVE, breaks = ({ station, delay }: { readonly station: number; readonly delay: number }): number => trigger + (station + delay - from) / rate, flat = flipMetres / rate, rows = PLATE_GRID.count[1];
+  for (const plate of plates) {
+    const done = breaks(plate) + flat;
+    assert.ok(platePhase(waveFront(breaks(plate) - 0.01), plate) === 0 && platePhase(waveFront(done + 0.01), plate) === 1, String(plate.station));
+    assert.ok(done < plate.station - 12, `${plate.station} is still in the air ${plate.station - done} m before the car`);
+    assert.ok(done < FOLD.sweep[0] - 12, `${plate.station} is still in the air when the city rises`);
+  }
+  const rowStart = (row: number): number => plates.slice(row * GROUND.plateColumns, (row + 1) * GROUND.plateColumns).reduce((sum, plate) => sum + breaks(plate), 0) / GROUND.plateColumns;
+  for (let row = 8; row < rows; row++) assert.ok(rowStart(row) < rowStart(row - 8), `row ${row} breaks before the rows nearer to the car`);
+  const near = plates.filter(({ station }) => station < STATION.plateFrom + 12);
+  assert.ok(near.length > 20);
+  for (const plate of near) {
+    const highest = breaks(plate) + flat / 2;
+    assert.ok(highest > STATION.tunnelTo - 4 && plate.station - highest < 52, `${plate.station} is highest at ${highest}, not right in front of the exit`);
+  }
+});
+
+test('only the shoulders are thrown high, never the lanes the cars drive in', () => {
+  const plates = planPlates(track), across = ({ place: [left, , wide] }: { readonly place: readonly [number, number, number, number] }): number => Math.abs(left + wide / 2), [lane, shoulder] = [plates.filter((plate) => across(plate) < GROUND.lineLateral), plates.filter((plate) => across(plate) > WIDTH.road)];
+  assert.ok(lane.length > 200 && lane.every(({ thrown }) => thrown === 1));
+  assert.ok(shoulder.length > 60 && shoulder.every(({ thrown = 1 }) => thrown > 4 && thrown <= GROUND.plateThrow.most));
 });
 
 test('the loose plates are made of the same asphalt as the road below them, by day, at dusk and at night', () => {

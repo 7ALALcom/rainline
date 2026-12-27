@@ -15,7 +15,7 @@ export const WAVES = {
   dissolve: { trigger: STATION.spanTo - 40, from: STATION.spanTo - 54, rate: 2.2, flipMetres: 60, until: STATION.shoreFrom + 40 },
 } as const satisfies Record<string, Wave>;
 
-export const PLATE_WAVE: Wave = { trigger: STATION.tunnelTo - 78, from: STATION.plateFrom - 6, rate: 2.7, flipMetres: 40, until: STATION.shoreFrom + 40 };
+export const PLATE_WAVE: Wave = { trigger: STATION.tunnelTo - 63, from: STATION.plateFrom - 6, rate: 2.7, flipMetres: 70, until: STATION.shoreFrom + 40 };
 
 export const SKY_WAVES = {
   fork: { trigger: 1152, from: 1256, rate: 1, flipMetres: 34, until: STATION.shoreFrom + 40 },

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { COURSE_METRES, STATION } from './course.ts';
-import { duskShare, frontPhase, lateLamps, LEAD, leadAhead, lowSunWarmth, morningShare, nightPhase, nightShare, SKY_WAVES, tilePhase, tunnelShelter, worldAt, PLATE_WAVE, TURN, WAVES } from './world.ts';
+import { duskShare, frontPhase, lateLamps, LEAD, leadAhead, lowSunWarmth, morningShare, nightPhase, nightShare, SKY_WAVES, tilePhase, tunnelShelter, worldAt, TURN, WAVES } from './world.ts';
 
 test('the lap starts and ends in the same low sun', () => {
   assert.deepEqual(worldAt(0), { station: 0, night: 0, dusk: 1, shelter: 0 });
@@ -38,13 +38,6 @@ test('one lap is one whole day: a low morning sun, the tunnel, sunset, night, th
   assert.equal(nightPhase(STATION.shoreFrom + 60, 1700), 0);
   assert.equal(lowSunWarmth(STATION.tunnelTo), 1);
   for (const morning of [0, 200, STATION.shoreFrom, 2300]) assert.equal(lowSunWarmth(morning), TURN.sunriseWarmth);
-});
-
-test('the last road plate clears before the tunnel exit, leaving a flat approach to the rising city', () => {
-  for (let tile = STATION.plateFrom; tile < STATION.plateTo; tile += 1) {
-    assert.equal(tilePhase(PLATE_WAVE, STATION.tunnelTo, tile, 20), 1);
-    assert.equal(tilePhase(PLATE_WAVE, tile - 5, tile, 20), 1);
-  }
 });
 
 test('the sun swings only where nobody can see it, and its colour turns only in the tunnel and at night', () => {
