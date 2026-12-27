@@ -2,7 +2,7 @@ import { CRAFT_EXTENT } from '../../sim/mirage/craft.ts';
 import { HYDRO } from '../world/craft-hydro.ts';
 import { CRAFT, CRAFT_PLACES } from '../world/craft-pose.ts';
 import { SPINE } from '../world/craft-spine.ts';
-import { glslNumber as number } from '../world/mirage/glsl.ts';
+import { glslNumber as number, glslVector as vector } from '../world/mirage/glsl.ts';
 
 const { slide, sleeve, fore, aft } = HYDRO, { sponson } = CRAFT, tip = fore.sections[4], end = aft.sections[0];
 
@@ -17,6 +17,17 @@ export const HULLS = {
   jet: { at: CRAFT_PLACES.pump, radius: SPINE.deck.radius },
 } as const;
 
+export const FLOAT_BOXES = {
+  soft: 0.09,
+  least: 0.0001,
+  low: -0.6,
+  high: 0.5,
+  boxes: [
+    { aside: [HULLS.inner, 1.6], along: [HULLS.stern, 1.5] },
+    { aside: [0.98, 1.44], along: [1.4, 2.4] },
+  ],
+} as const;
+
 export function hullSide(widest: number, along: number): number {
   const { narrows, bow } = HULLS, forward = Math.min(1, Math.max(0, (along - narrows) / (bow[2] - narrows)));
   return widest + (bow[0] - widest) * forward * Math.sqrt(forward);
@@ -25,4 +36,17 @@ export function hullSide(widest: number, along: number): number {
 export const HULLS_GLSL = `float hullSide(float widest, float along){
   float forward = clamp((along - ${number(HULLS.narrows)}) / ${number(HULLS.bow[2] - HULLS.narrows)}, 0.0, 1.0);
   return mix(widest, ${number(HULLS.bow[0])}, forward * sqrt(forward));
+}`;
+
+export const FLOAT_GLSL = `float throughFloat(vec3 from, vec3 turn, vec3 low, vec3 high){
+  vec3 one = (low - from) * turn, two = (high - from) * turn, first = min(one, two), last = max(one, two);
+  return min(min(last.x, last.y), last.z) - max(max(max(first.x, first.y), first.z), 0.0);
+}
+float besideFloat(vec3 from, vec3 ray){
+  ray /= max(length(ray), 0.01);
+  ray.x *= from.x < 0.0 ? -1.0 : 1.0;
+  from.x = abs(from.x);
+  ray = mix(ray, vec3(${number(FLOAT_BOXES.least)}), lessThan(abs(ray), vec3(${number(FLOAT_BOXES.least)})));
+  vec3 turn = 1.0 / ray;
+  return 1.0 - smoothstep(0.0, ${number(FLOAT_BOXES.soft)}, ${FLOAT_BOXES.boxes.map(({ aside: [near, far], along: [back, front] }) => `throughFloat(from, turn, ${vector([near, FLOAT_BOXES.low, back])}, ${vector([far, FLOAT_BOXES.high, front])})`).reduce((one, two) => `max(${one}, ${two})`)});
 }`;

@@ -5,20 +5,20 @@ import { createCraft, FLOAT } from '../../sim/mirage/craft.ts';
 import { SEA_LEVEL } from '../../sim/mirage/sky-way.ts';
 import { CRAFT_LIGHT, craftUniforms, LIES_ON_WATER } from './craft-light.ts';
 import { createCraftTrail, TRAIL } from './craft-trail.ts';
-import { createSeaTextures, SEA_TEXTURES } from './sea-textures.ts';
+import { createSeaTextures } from './sea-textures.ts';
 import { RING, RING_SHADERS } from './splash-ring.ts';
 import { SPRAY_SOURCES } from './spray-shape.ts';
 import { HULLS } from './twin-hulls.ts';
 import { buildWakes, MEETS, WAKE, WAKE_SHADERS, wakeGeometry, wakeRows } from './wake.ts';
 
-test('the wake is one ribbon with close rows behind the stern and a row for every sample further back', () => {
-  const rows = wakeRows(), geometry = wakeGeometry(4, [0, 0.5, 1, 2]);
+test('the wake is one ribbon from the foremost cut of the hull on, with close rows along the boat and behind the stern and a row for every sample further back', () => {
+  const rows = wakeRows(), under = rows.indexOf(0), geometry = wakeGeometry(4, [0, 0.5, 1, 2]);
   assert.equal(geometry.getAttribute('position').count, 5 * 4);
   assert.equal(geometry.getIndex()?.count, 4 * 3 * 6);
-  assert.equal(rows[0], 0);
+  assert.ok(under > 0 && -(rows[0] ?? 0) * TRAIL.step >= HULLS.bow[2] && -(rows[0] ?? 0) * TRAIL.step < HULLS.bow[2] + 0.5);
   assert.equal(rows.at(-1), TRAIL.samples - 1);
   for (let i = 1; i < rows.length; i++) assert.ok((rows[i] ?? 0) > (rows[i - 1] ?? 0) && (rows[i] ?? 0) - (rows[i - 1] ?? 0) <= 1.01);
-  assert.ok(((rows[20] ?? 9) - (rows[19] ?? 0)) * TRAIL.step < 0.35);
+  for (const row of [1, under, under + 20]) assert.ok(((rows[row] ?? 9) - (rows[row - 1] ?? 0)) * TRAIL.step < 0.35);
 });
 
 test('when the trail grows by a sample every row takes the place of an older one, so the water does not wobble', () => {
@@ -78,36 +78,36 @@ test('close to the stern the foam is closed, further back it opens', () => {
 });
 
 test('the churned water stands in heaps: flat under the end of the jet, high some metres further back, never below the sea and gone after some seconds', () => {
-  const { churn, jets, mound } = WAKE, high = churn.high * (1 - churn.floor), pump = WAKE.stern + HULLS.jet.at[2];
-  assert.ok(high > 0.2 && high < 0.5 && high * churn.near < 0.08 && pump < 0);
-  assert.ok(churn.rises[1] > 3 && jets.rises[1] > -pump && mound.rises[0] > -pump);
+  const { heaps, jets, mound } = WAKE, high = heaps.high * (1 - heaps.floor), pump = WAKE.stern + HULLS.jet.at[2];
+  assert.ok(high > 0.2 && high < 0.5 && high * heaps.near < 0.08 && pump < 0);
+  assert.ok(heaps.rises[1] > 3 && jets.rises[1] > -pump && mound.rises[0] > -pump);
   assert.match(WAKE_SHADERS.vertex, /max\(heap - [\d.]+, 0\.0\) \* heapHigh\(/);
-  assert.ok(Math.exp(-5 / Math.max(churn.lasts, mound.lasts)) < 0.05);
+  assert.ok(Math.exp(-5 / Math.max(heaps.lasts, mound.lasts)) < 0.05);
 });
 
-test('young foam lies in long streaks that carry the light of the low sun, old foam is an even lace with slopes of its own, and five reads are enough for both', () => {
-  const { churn, lace } = WAKE, reads = (name: string): number => WAKE_SHADERS.fragment.split(`texture2D(${name},`).length - 1;
+test('foam lies in shapes as wide as they are long, broad before the camera and finer further away, so its blur finds no thin lines to draw into strokes', () => {
+  const { lace, heaps, drift } = WAKE, reads = (name: string): number => WAKE_SHADERS.fragment.split(`texture2D(${name},`).length - 1;
   assert.deepEqual([reads('tChurn'), reads('tFoam'), reads('tSpray')], [3, 2, 0]);
-  assert.ok(SEA_TEXTURES.churn[1] >= SEA_TEXTURES.churn[0] * 4 && churn.long[1] > churn.long[0] * 4);
-  assert.ok(lace.old[0] * FLOAT.speed > 10 && lace.old[1] < WAKE.core.lasts);
-  assert.ok(lace.soft > 0.25 && churn.soft > 0.25);
+  for (const [wide, long] of [lace.broad, lace.fine, heaps.tile]) assert.ok(long > wide && long < wide * 1.5, `${wide} ${long}`);
+  assert.ok(drift.tile[0] > lace.broad[0] && lace.broad[0] > lace.fine[0] * 2.5);
+  assert.ok(lace.share[0] <= 0.25 && lace.share[1] > 0.45 && lace.away[1] > lace.away[0] * 2);
+  assert.ok(lace.old[0] * FLOAT.speed > 10 && lace.old[1] < WAKE.core.lasts && lace.soft[0] >= 0.2 && lace.soft[1] > lace.soft[0]);
 });
 
-test('dense foam never closes into one even white: threads that run with the wake open it and shade it, and it stays as bright as it was', () => {
-  const { threads, churn, core } = WAKE, [wide, long] = threads.tile, lowest = -threads.order / 2, closes = 1 - threads.most - churn.soft / 2, usual = 1 - (threads.folds[0] + threads.folds[1]) / 2;
-  assert.ok(lowest < closes - 0.1, 'also where the foam is thickest some of the threads lie open');
-  assert.ok(core.foam[0] > threads.dense[1] && threads.dense[0] >= 0.5 && threads.deep < 0.5);
-  assert.ok(Math.abs((threads.deep + (1 - threads.deep) * usual) * threads.gain - 1) < 0.06);
-  assert.ok(long >= wide * 8 && long < churn.long[1] / 4, 'slim, and shorter than the streaks, so that no edge runs straight for long');
-  const shifted = wide * threads.sweeps / long;
-  assert.ok(shifted > 0.1 && shifted < 0.4, 'no thread lies beside its own repeat');
+test('thick white water lies only in the lanes of the jets and along the bow waves, beside them a third of the sea shows', () => {
+  const { core, lace, gap, light } = WAKE, open = 1 - core.beside;
+  assert.ok(core.foam[0] > 1 && open > 0.33 && open + lace.spread / 2 > 1);
+  assert.ok(core.lane[0] * 4 < core.half[0] && core.lane[0] < gap.wide * 2);
+  assert.ok(light.shade < 0.5 && light.glow > 1.5, 'its folds lie in the shade and the water full of air glows in the sun');
 });
 
-test('right behind the stern, where the picture is hardly blurred, the threads are broad soft folds and no thin grey veins', () => {
-  const { soft, folds, deep, gain } = WAKE.threads, breadth = ([from, to]: readonly [number, number]): number => to - from;
-  assert.ok(breadth(soft.folds) > breadth(folds) * 2 && soft.deep > deep && soft.until[0] > 1 && soft.until[1] < MEETS);
-  assert.ok(Math.abs((soft.deep + (1 - soft.deep) / 2) * gain - 1) < 0.15);
-  for (let share = 0; share <= 1; share += 0.1) assert.ok(THREE.MathUtils.lerp(soft.folds[0], folds[0], share) < THREE.MathUtils.lerp(soft.folds[1], folds[1], share));
+test('an uneven collar of foam runs along the hulls: it is fixed to the boat, wider than a pixel and drifts aft slowly instead of flickering', () => {
+  const { wide, waves, drifts, begins, ends, reach } = WAKE.collar;
+  assert.ok(wide[0] > 0.05 && wide[1] > wide[0] * 3 && wide[1] < 0.5 && reach > wide[0]);
+  assert.ok(waves[0] > waves[1] * 2 && drifts.every((pace) => pace > 0 && pace < FLOAT.speed / 10));
+  assert.ok(begins[0] < begins[1] && ends[0] < ends[1]);
+  assert.match(WAKE_SHADERS.fragment, /collarAt\(vBoat, side, begun\)/);
+  assert.match(WAKE_SHADERS.vertex, /vBoat = vec2\(/);
 });
 
 test('thin foam and milky water lie in the dark gaps from the stern on, and the gaps stay visible beside the lanes', () => {
@@ -118,7 +118,7 @@ test('thin foam and milky water lie in the dark gaps from the stern on, and the 
 });
 
 test('the foam in full sun stays well below white, its folds are darker, and it shares the blur of the sea it lies on', () => {
-  const { white, most, shade, dull } = WAKE.light, { sun, sky } = CRAFT_LIGHT, lit = sun.day.map((value, i) => white * WAKE.threads.gain * (value * most + (sky.day[i] ?? 0))), folds = sky.day.map((value) => white * value * shade);
+  const { white, most, shade, dull } = WAKE.light, { sun, sky } = CRAFT_LIGHT, lit = sun.day.map((value, i) => white * (value * most + (sky.day[i] ?? 0))), folds = sky.day.map((value) => white * value * shade);
   assert.ok(Math.max(...lit) < 0.6 && Math.max(...folds) < Math.min(...lit) / 5 && dull < 1);
   const [wake] = buildWakes(craftUniforms(createCraftTrail(), createSeaTextures())), material = wake?.material;
   assert.ok(material instanceof THREE.ShaderMaterial && material.blendEquationAlpha === THREE.AddEquation && material.blendAlpha === LIES_ON_WATER.blendAlpha);

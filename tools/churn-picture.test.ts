@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import sharp from 'sharp';
 import { SEA_TEXTURES } from '../src/fx/sea-textures.ts';
-import { WAKE } from '../src/fx/wake.ts';
 import { DUSK } from '../src/world/mirage/sky.ts';
 import { CHURN_PICTURE, churnPlanes, smeared, sunlit, wrappedSlopes } from './churn-picture.ts';
 
-const SIZE = 96, mean = (values: ArrayLike<number>): number => Array.from(values).reduce((sum, value) => sum + value, 0) / values.length;
+const SIZE = 96, MIDDLE = 0.24, mean = (values: ArrayLike<number>): number => Array.from(values).reduce((sum, value) => sum + value, 0) / values.length;
 
 test('the churned water repeats without a seam', () => {
   const field = wrappedSlopes(3, 6, 14);
@@ -50,11 +49,11 @@ test('the cover keeps its share at every cut, the edges meet and the light has b
   assert.ok(Math.min(...lit) >= 0 && Math.max(...lit) <= 1 && Math.max(...lit) > mean(lit) * 1.8);
 });
 
-test('the picture in the game is the one the shader counts on: its size in metres and the middle of its light', async () => {
+test('the picture in the game is the one the tool makes: its size in metres and the middle of its light, its cover and its height', async () => {
   assert.deepEqual(CHURN_PICTURE.metres, SEA_TEXTURES.churn);
   const file = `public/${SEA_TEXTURES.pictures.churn}`, { width, height, channels } = await sharp(file).metadata(), { channels: planes } = await sharp(file).stats();
   assert.deepEqual([width, height, channels], [CHURN_PICTURE.size, CHURN_PICTURE.size, 3]);
   const [light, cover, high] = planes.map(({ mean: middle }) => middle / 255);
-  assert.ok(Math.abs((light ?? 0) - WAKE.churn.mean) < 0.02, String(light));
+  assert.ok(Math.abs((light ?? 0) - MIDDLE) < 0.02, String(light));
   for (const middle of [cover, high]) assert.ok(Math.abs((middle ?? 0) - 0.5) < 0.01, String(middle));
 });

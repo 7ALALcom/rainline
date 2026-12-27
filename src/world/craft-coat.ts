@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { lerp, mod, smoothstep } from '../../sim/math.ts';
 import { freshParts, type Craft, type CraftParts } from '../../sim/mirage/craft.ts';
+import { SEA_LEVEL } from '../../sim/mirage/sky-way.ts';
 import { flameOf } from '../fx/craft-trail.ts';
 import type { Dressing } from './car-coat.ts';
 import { FACE_CODE, WRAP } from './car-livery.ts';
@@ -28,6 +29,7 @@ export const CRAFT_COAT = {
   hot: { cool: [0.74, 0.68, 0.6], burnt: [0.33, 0.265, 0.22], from: 0.25, dull: 0.07, glow: [1, 0.34, 0.09], strength: 0.9, inner: [0.25, 0.9] },
   flash: { metres: 75, beats: [0, 11], wide: 4.5 },
   lit: { wings: [0.84, 1], tail: [0.72, 1], flame: [0, 0.22] },
+  soak: { high: [0.12, 0.36], waves: [[4.3, 0.045], [11.7, 0.03], [29, 0.014]], aside: 1.7, dark: 0.62, richer: 0.8, least: 0.03, rough: 0.14, shade: 0.55 },
   skin: {
     line: { width: 0.0045, dark: 0.5, rough: 0.35, shade: 0.6 },
     sheet: { high: 0.0014 },
@@ -45,7 +47,7 @@ export const CRAFT_COAT = {
   ],
 } as const;
 
-const { aside, nearer, steel, bright, hinge, hole, lamp, fire, hot, flash, lit, skin } = CRAFT_COAT, { lamps } = CRAFT;
+const { aside, nearer, steel, bright, hinge, hole, lamp, fire, hot, flash, lit, soak, skin } = CRAFT_COAT, { lamps } = CRAFT;
 const beyond = ([x, y, z]: Point): Point => [x + aside[0], y + aside[1], z + aside[2]];
 
 export interface CraftLight {
@@ -261,6 +263,12 @@ const SETTLED = `
 #endif
 vec3 craftRay = (vec4(vViewPosition, 0.0) * viewMatrix).xyz, craftPlace = (cameraPosition - craftRay - modelMatrix[3].xyz) * mat3(modelMatrix);
 vec3 craftNormal = (vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz * mat3(modelMatrix), craftView = craftRay * mat3(modelMatrix);
+if (uCraftWear.x > 0.0) {
+  float craftRun = craftPlace.z + craftPlace.x * ${glslNumber(soak.aside)}, craftSoak = uCraftWear.x * (1.0 - smoothstep(${soak.high.map(glslNumber).join(', ')}, cameraPosition.y - craftRay.y - ${glslNumber(SEA_LEVEL)} + ${soak.waves.map(([often, high]) => `sin(craftRun * ${glslNumber(often)}) * ${glslNumber(high)}`).join(' + ')}));
+  material.diffuseColor *= mix(vec3(1.0), ${glslNumber(soak.dark)} * mix(vec3(1.0), material.diffuseColor / max(max(max(material.diffuseColor.r, material.diffuseColor.g), material.diffuseColor.b), ${glslNumber(soak.least)}), ${glslNumber(soak.richer)}), craftSoak);
+  material.roughness = mix(material.roughness, min(material.roughness, ${glslNumber(soak.rough)}), craftSoak);
+  coatShade *= mix(1.0, ${glslNumber(soak.shade)}, craftSoak);
+}
 if (uCraftLight.x > 0.0) {
   vec3 craftGap = vec3(uCraftJet.xy, clamp(craftPlace.z, uCraftJet.z - ${glslNumber(fire.long)}, uCraftJet.z)) - craftPlace;
   float craftReach = dot(craftGap, craftGap), craftLean = clamp(mix(${glslNumber(fire.lean)}, 1.0, dot(craftNormal, craftGap) / sqrt(craftReach + 0.0001)), 0.0, 1.0), craftFire = uCraftLight.x * mix(${glslNumber(fire.day)}, 1.0, uCarNight);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CRAFT_EXTENT } from '../../sim/mirage/craft.ts';
+import { SEA_LEVEL } from '../../sim/mirage/sky-way.ts';
 import { HOLDS_SHAPE } from '../render/pixel-motion.ts';
 import { glslNumber as number, glslVector as vector } from '../world/mirage/glsl.ts';
 import { DUSK } from '../world/mirage/sky.ts';
@@ -15,6 +16,7 @@ export const CRAFT_LIGHT = {
   clear: { from: 0.04, core: [0.3, 0.72], soft: [0.55, 0.5], until: [0.86, 1], least: 0.1, up: 0.6, behind: [0.45, 0.85] },
   body: { least: 0.1, rival: 0.34, up: 0.84, back: 0.25, half: [0.92, 0.46, 2.35], soft: 0.34, step: 0.45, steps: 6 },
   swept: { wide: [CRAFT_EXTENT.float, 2.2], low: [-2, -1.2], high: [1.5, 2], nose: [CRAFT_EXTENT.bow, 3.65], tail: [-13, -7] },
+  behind: { most: 3.2, stands: 0.05, share: 0.9, level: 0.02 },
 } as const;
 
 export const HOLDS_WATER = {
@@ -63,7 +65,7 @@ export function drawFor(mesh: THREE.Mesh, material: THREE.ShaderMaterial, unifor
   };
 }
 
-const { sun, sky, air, froth, veil, clear, body, swept } = CRAFT_LIGHT, pair = (values: readonly number[]): string => values.map(number).join(', ');
+const { sun, sky, air, froth, veil, clear, body, swept, behind } = CRAFT_LIGHT, pair = (values: readonly number[]): string => values.map(number).join(', ');
 
 export const LIGHT_GLSL = `uniform float uDaylight;
 uniform vec3 fogColor;
@@ -128,6 +130,13 @@ float clearView(vec3 place){
   float share = dot(away, line) / max(dot(line, line), 0.01), off = length(away - line * share), wide = mix(${pair(clear.core)}, share);
   float inside = (1.0 - smoothstep(wide, wide + mix(${pair(clear.soft)}, share), off)) * smoothstep(0.0, ${number(clear.from)}, share) * (1.0 - smoothstep(${pair(clear.until)}, share));
   return bare * mix(1.0, ${number(clear.least)}, inside * smoothstep(${pair(clear.behind)}, dot(normalize(line.xz), vec2(sin(car.w), cos(car.w))))) * sweptAway(place);
+}`;
+
+export const BEHIND_GLSL = `vec4 behindHull(vec4 seen, vec3 place, float share){
+  vec3 away = place - cameraPosition;
+  float metres = max(length(away), 0.01), free = max(place.y - ${number(SEA_LEVEL + behind.stands)}, 0.0) / max(-away.y / metres, ${number(behind.level)});
+  vec4 back = projectionMatrix * viewMatrix * vec4(place + away * (min(free * ${number(behind.share)}, ${number(behind.most)}) * share / metres), 1.0);
+  return vec4(seen.xy, seen.w > 0.0 ? back.z / max(back.w, 0.01) * seen.w : seen.z, seen.w);
 }`;
 
 export const CRAFT_GLSL = `${TRAIL_GLSL}\n${LIGHT_GLSL}`;

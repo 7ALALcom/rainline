@@ -156,3 +156,10 @@ test('a race livery writes its name on the left wing and its number on the right
   wings.follow();
   assert.equal(uMarks.value, 0);
 });
+
+test('the sides of a boat are wet just above the sea: darker, deeper in colour and shiny, in an uneven band below the deck, and a car on the road stays dry', () => {
+  const { high, waves, dark, richer, rough, shade } = CRAFT_COAT.soak, swell = waves.reduce((sum, [, metres]) => sum + metres, 0);
+  assert.ok(high[0] > swell && high[1] + swell < 0.5 && swell > 0.05);
+  assert.ok(dark > 0.5 && dark < 0.75 && richer > 0.5 && rough < 0.2 && shade < 0.7);
+  for (const name of ['Paint', 'Accent']) assert.match(coatFragment(fragmentShader, craftDressing(cutFor(name), createCraftLight())), /if \(uCraftWear\.x > 0\.0\) \{\s+float craftRun = /);
+});

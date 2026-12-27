@@ -11,7 +11,7 @@ import { EMBERS } from '../world/exhaust-embers.ts';
 import { seededRandom } from '../world/random.ts';
 import { FULL_OUTLINE, outlineCorners, PUFF_OUTLINES } from './puff-outlines.ts';
 import { createPuffSheets } from './puff-sheets.ts';
-import { smokeBillows } from './smoke-billows.ts';
+import { SMOKE_WISPS, smokeWisps } from './smoke-wisps.ts';
 import { CLEARS_SHADE, createTyreSmoke, dustShare, gustAt, pictureAt, puffAlpha, puffSize, rearSmoke, stretchAt, TYRE_SMOKE, type TyrePuff, type TyreSmoke, type TyreSmokeFrame, wetShare } from './tyre-smoke.ts';
 import { SPRAY } from './water-spray.ts';
 
@@ -261,20 +261,20 @@ test('by day the upper and sunward puffs take the warm sun and the others keep t
 
 test('a cloud by day is torn and lit through, never one solid white wall: dim where it is thick, bright at its thin rims and thinner the higher it hangs', () => {
   const { back: { least, most, thick }, thinning } = TYRE_SMOKE, through = (cover: number): number => least + most * Math.exp(-cover * thick.day), left = (above: number): number => thinning.least + (1 - thinning.least) * Math.exp(-above * thinning.per);
-  assert.ok(through(1) < through(0.1) * 0.2 && left(0) === 1 && left(2) < 0.65 && left(9) >= thinning.least);
+  assert.ok(through(1) < through(0.1) * 0.2 && left(0) === 1 && left(0.6) < 0.5 && left(9) >= thinning.least);
   assert.ok(dry.wisps >= 0.3 && dry.stretch[0] > 1.2 && thick.dark < thick.day);
 });
 
-test('the billows belong to the trail and not to one puff: neighbours share them wherever they drift, and each billow is bright towards the sun, dark on the other side and never glows', ({ mock }) => {
+test('the wisps belong to the trail and not to one puff: neighbours share them wherever they drift, and each wisp is bright towards the sun, dark on the other side and never glows', ({ mock }) => {
   mock.method(Math, 'random', seededRandom(5));
-  const { billow: { across, along, calms, crease, held, least, relief, round, sky, skyward, small, smooth, tear, thin, under, up, warp }, side: { sunlit }, day: { key } } = TYRE_SMOKE, smoke = smokeOf(), { vertexShader, fragmentShader } = smoke.object.material;
-  assert.equal(uniform(smoke, 'tLumps'), smokeBillows());
-  assert.ok(relief > 1 && round > 0.2 && least > 0 && least < 0.5 && tear > 0.2 && warp > 0 && thin.born - TYRE_SMOKE.worn * thin.opens < thin.born * 0.5 && thin.most > thin.least * 3 && along < Math.min(across, up));
+  const { billow: { across, along, calms, crease, held, least, relief, round, sky, skyward, small, smooth, tear, thin, under, warp }, side: { sunlit }, day: { key } } = TYRE_SMOKE, smoke = smokeOf(), { vertexShader, fragmentShader } = smoke.object.material;
+  assert.equal(uniform(smoke, 'tLumps'), smokeWisps());
+  assert.ok(relief > 1 && round > 0.05 && round < 0.2 && least > 0 && least < 0.5 && tear > 0.2 && warp > 0 && thin.born - TYRE_SMOKE.worn * thin.opens < thin.born * 0.5 && thin.most > thin.least * 3 && along * 3 < across);
   assert.ok(under[0] < 0.75 && under[0] > under[1] && under[1] > under[2] && skyward[0] + skyward[1] < 1.2 && [calms.old * TYRE_SMOKE.worn, calms.wet].every((calm) => calm > 0.3 && calm < 0.7) && calms.dark < calms.wet, 'an underside is dim and takes the warm road, a top the cool sky, and old or wet smoke is softer');
-  assert.ok(vertexShader.includes('aTrail.x + dot(off, ahead) * aTrail.y') && fragmentShader.includes(`max(1.0 + dot(bump, vLump.zw) * ${glslNumber(relief)} + dot(vAt.zw, vKey.xy) * ${glslNumber(round)}, ${glslNumber(least)})`));
-  assert.ok(small.times > 2 && small.born > small.old * 2 && small.born < 0.3 && fragmentShader.includes(`texture2D(tLumps, lies * ${glslNumber(small.times)} + ${glslNumber(small.apart)}`), 'at the tyre the billows are small, further back they are big');
-  assert.ok(thin.wet < thin.born * 0.6 && smooth.wet > 0.5 && fragmentShader.includes(`vKind.x * ${glslNumber(smooth.wet)}`), 'spray has no hard billows');
-  const brightest = (1 + relief + round) * crease[1] * sunlit * key[0], seen = brightest / (1 + brightest * held);
+  assert.ok(vertexShader.includes('runs = ahead * aTrail.y + beside * ') && fragmentShader.includes(`max(1.0 + dot(bump, vLump.zw) * ${glslNumber(relief)} + dot(vAt.zw, vKey.xy) * ${glslNumber(round)}, ${glslNumber(least)})`));
+  assert.ok(small.times > 2 && small.born > small.old && small.born < 0.65 && fragmentShader.includes(`texture2D(tLumps, lies * ${glslNumber(small.times)} + ${glslNumber(small.apart)}`), 'at the tyre the threads are finer than further back');
+  assert.ok(thin.wet < thin.born * 0.75 && smooth.wet > 0.5 && fragmentShader.includes(`vKind.x * ${glslNumber(smooth.wet)}`), 'spray has no hard threads');
+  const brightest = ((1 + relief + round) * crease[1] * sunlit + TYRE_SMOKE.through.strength) * key[0], seen = brightest / (1 + brightest * held);
   assert.ok(seen < 2.4 && brightest > seen * 2 && fragmentShader.includes(`light /= 1.0 + light.r * ${glslNumber(held)} * (1.0 - uDark) * (1.0 - drop);`), `${brightest} held to ${seen}`);
   const [places, froms, trails] = ['aPlace', 'aFrom', 'aTrail'].map((name) => smoke.object.geometry.getAttribute(name));
   let gone = 0;
@@ -292,9 +292,9 @@ test('the billows belong to the trail and not to one puff: neighbours share them
 });
 
 test('smoke by day is soft and never looks like crumpled paper: a crease keeps more than half of the light beside it, and no puff covers what is behind it, not even in the strongest gust', () => {
-  const { crease, relief, sky, soft, thin } = TYRE_SMOKE.billow, strongest = Math.max(...Array.from({ length: 20_000 }, (_, i) => gustAt(i / 1000, dry.gust)));
+  const { across, crease, relief, sky, soft, thin } = TYRE_SMOKE.billow, strongest = Math.max(...Array.from({ length: 20_000 }, (_, i) => gustAt(i / 1000, dry.gust)));
   for (const [deep, high] of [crease, sky]) assert.ok(deep > 0.5 && deep * 2 > high && deep * 1.5 < high, `${deep} to ${high}`);
-  assert.ok(relief < 1.5 && soft >= 1, 'the finest folds are left out');
+  assert.ok(relief < 1.5 && 2 ** soft / SMOKE_WISPS.size / across > 0.02, 'no thread is finer than two centimetres');
   assert.ok(Math.max(thin.born, thin.most) <= 1.3, 'a picture that is made much denser than it is loses its feathered rim');
   assert.ok(strongest > 1.25 && strongest <= 1 + dry.gust && dry.alpha[1] * strongest < 0.9 && dry.alpha[0] > 0.3, `${dry.alpha[1] * strongest} at most`);
 });
@@ -329,6 +329,7 @@ test('under a cloud the smoke loses the same sun as the land and throws a fainte
 
 test('no puff has an outline of its own: each one, young or old, fades from its middle to its rim', () => {
   const { feather: { born, old }, rim } = TYRE_SMOKE.soft, left = (outward: number, over: number): number => smoothstep(0, over, 1 - outward * outward) * (1 - smoothstep(rim, 1, outward));
+  assert.ok(born > old * 1.5 && TYRE_SMOKE.billow.thin.born < 1 && TYRE_SMOKE.billow.tears.born > 0.5, 'fresh smoke at the tyre is torn and soft, never a white ribbon with an edge');
   for (const over of [born, old]) assert.ok(over > 0.3 && over <= 1 && left(0, over) === 1 && left(0.35, over) === 1 && left(0.85, over) < 0.7 && left(0.95, over) < 0.1, `a rim over ${over}`);
   assert.ok(smokeOf().object.material.fragmentShader.includes(`smoothstep(0.0, mix(${glslNumber(born)}, ${glslNumber(old)}, min(vPuff.y * ${glslNumber(TYRE_SMOKE.billow.thin.opens)}, 1.0)), bead)`));
 });
@@ -461,7 +462,7 @@ test('the tail lamps light the smoke from the back of the car, brighter at night
   assert.ok(lamp instanceof THREE.Vector3 && lamp.distanceTo(new THREE.Vector3(10 + TYRE_SMOKE.tail.at[2], 2 + TYRE_SMOKE.tail.at[1], -30)) < 1e-9);
 });
 
-test('smoke is drawn out along the way only while the car moves, and gathers into billows as it grows older', () => {
+test('smoke is drawn out along the way only while the car moves, and stays a long wisp as it grows older', () => {
   const smoke = smokeOf(), flows = smoke.object.geometry.getAttribute('aFlow'), length = (speed: number, frames: number): number => {
     smoke.clear();
     smoke.puff({ ...puffAt(0), vz: speed });
@@ -470,7 +471,37 @@ test('smoke is drawn out along the way only while the car moves, and gathers int
   };
   assert.equal(length(0, 1), 0);
   assert.ok(Math.abs(length(SPEED, 1) - dry.stretch[0]) < 1e-5);
-  assert.ok(length(SPEED, 30) < dry.stretch[0] * 0.4);
+  assert.ok(length(SPEED, 30) > dry.stretch[0] * 0.6 && length(SPEED, 30) < dry.stretch[0]);
+});
+
+test('every puff faces the eye and is drawn out only as far as it is seen from the side, so none is ever seen edge on as a line', () => {
+  const { vertexShader } = smokeOf().object.material, eye = new THREE.Vector3(0, 1.3, -5.6), way = new THREE.Vector3(0, 0, 1);
+  assert.ok(vertexShader.includes('vec2 drawn = (seen * flow).xy;') && vertexShader.includes('sight = centre - cameraPosition;') && vertexShader.includes('place = centre + (right * corner.x + over * corner.y) * size * 0.5;'));
+  const seen = (x: number, z: number): number => new THREE.Vector3(x, 0.4, z).sub(eye).normalize().cross(way).length() * dry.stretch[0];
+  assert.ok(seen(1, -1.5) < seen(1.2, -3) && seen(1.2, -3) < seen(1.4, -4.6) && seen(1.4, -4.6) > dry.stretch[0] * 0.8, 'short at the tyre, long beside the lens');
+});
+
+test('all puffs of a trail show the wisps of the one sheet that holds its way, so their layers agree along every line of sight and the threads run along the way', () => {
+  const { billow: { along, aside, across, axis, slant } } = TYRE_SMOKE, { vertexShader, fragmentShader } = smokeOf().object.material, eye = new THREE.Vector3(0, 1.5, -5), ahead = new THREE.Vector3(0, 0, 1), runs = new THREE.Vector3(aside, 0, along), tyre = 1;
+  const wispAt = (puff: THREE.Vector3, to: THREE.Vector3, side = 1): readonly [number, number] => {
+    const off = puff.x - tyre * side, way = new THREE.Vector2(tyre * side - eye.x, axis - eye.y).normalize(), rises = new THREE.Vector3(-way.y, way.x, 0).multiplyScalar(across), seat = puff.clone().sub(eye), ray = to.clone().sub(eye), face = seat.clone().addScaledVector(ahead, -seat.dot(ahead)), sheet = ray.dot(face) / face.dot(face), reach = Math.max(sheet, slant);
+    return [(sheet * (puff.z * along + off * aside - seat.dot(runs)) + ray.dot(runs)) / reach, (sheet * ((puff.y * way.x - off * way.y) * across - seat.dot(rises)) + ray.dot(rises)) / reach];
+  };
+  for (const [x, y, z] of [[0.9, 0.2, -1.6], [1.3, 0.5, -2.4], [0.7, 0, -3]] as const) {
+    const to = new THREE.Vector3(x, y, z), [one, two, three] = [-1.5, -2.6, -3.4].map((back) => wispAt(new THREE.Vector3(1, 0.35, back), to));
+    for (const other of [two, three]) other?.forEach((value, i) => assert.ok(Math.abs(value - (one?.[i] ?? NaN)) < 1e-9, `${value} ${one?.[i]}`));
+  }
+  for (const side of [-1, 1]) {
+    const puff = new THREE.Vector3(side, 0.35, -2), [here, further, higher] = [puff, puff.clone().add(new THREE.Vector3(0, 0, 0.5)), puff.clone().add(new THREE.Vector3(0, 0.3, 0))].map((to) => wispAt(puff, to, side));
+    assert.ok(Math.abs((further?.[1] ?? NaN) - (here?.[1] ?? NaN)) < 1e-9 && Math.abs((higher?.[1] ?? NaN) - (here?.[1] ?? NaN)) > 0.05, 'along the way a thread keeps its place in the picture, across it the next one follows, behind either tyre');
+  }
+  assert.ok(vertexShader.includes('sheet = dot(vRay, face) / max(dot(face, face), ') && vertexShader.includes('vLump = vec4(sheet * (aTrail.x + ') && fragmentShader.includes(`lies = vLump.xy / max(vKind.w, ${glslNumber(slant)})`));
+});
+
+test('smoke is torn from its edge inwards, least at the tyre and in long wisps further back, and the low sun shines through where it is thin', () => {
+  const { billow: { full, tear, tears }, wear, through } = TYRE_SMOKE, bites = (rough: number, worn: number): number => worn + (full - rough) * tear * (tears.born + (1 - tears.born) * Math.min(worn * tears.opens, 1));
+  assert.ok(bites(0.1, 0.4) > bites(0.9, 0.4) + 0.4 && bites(0.1, 0.4) > bites(0.1, 0.05) * 1.8 && wear[0] + wear[1] > 0.4);
+  assert.ok(through.ahead > 3 && through.strength > 1 && through.strength < 2.5 && Math.exp(-0.1 * through.dims) > Math.exp(-0.9 * through.dims) * 5);
 });
 
 const area = (edges: readonly number[]): number => outlineCorners(edges).reduce((sum, [x, y], i, corners) => {

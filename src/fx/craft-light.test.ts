@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { CRAFT_EXTENT } from '../../sim/mirage/craft.ts';
 import { RIVAL_WAY } from '../../sim/mirage/rival-way.ts';
 import { CHASE } from '../camera/chase-camera.ts';
 import { CRAFT_PLACES } from '../world/craft-pose.ts';
-import { CLEAR_GLSL, CRAFT_GLSL, CRAFT_LIGHT, craftUniforms, drawFor, HASH_GLSL, HOLDS_VEIL, HOLDS_WATER, LIES_ON_WATER } from './craft-light.ts';
+import { BEHIND_GLSL, CLEAR_GLSL, CRAFT_GLSL, CRAFT_LIGHT, craftUniforms, drawFor, HASH_GLSL, HOLDS_VEIL, HOLDS_WATER, LIES_ON_WATER } from './craft-light.ts';
 import { createCraftTrail, TRAIL } from './craft-trail.ts';
 import { createSeaTextures } from './sea-textures.ts';
 
@@ -17,7 +18,18 @@ test('foam in the sun is warm and stays below white, in the shade it is bluish a
 
 test('spray and foam keep their shape in the blur of the camera: they take the alpha of the picture down', () => {
   assert.deepEqual([HOLDS_WATER.blendSrc, HOLDS_WATER.blendDst, HOLDS_WATER.blendEquationAlpha, HOLDS_WATER.blendSrcAlpha], [THREE.OneFactor, THREE.OneMinusSrcAlphaFactor, THREE.ReverseSubtractEquation, THREE.OneFactor]);
-  for (const text of [CRAFT_GLSL, HASH_GLSL, CLEAR_GLSL]) assert.doesNotMatch(text, /undefined|NaN|\[object/);
+  for (const text of [CRAFT_GLSL, HASH_GLSL, CLEAR_GLSL, BEHIND_GLSL]) assert.doesNotMatch(text, /undefined|NaN|\[object/);
+});
+
+test('spray beside a hull is sorted behind it, only in depth, across a whole float and never below the sea', () => {
+  const { most, stands, share, level } = CRAFT_LIGHT.behind, eye = 1.9, pushed = (high: number, metres: number): number => {
+    const down = Math.max((eye - high) / Math.hypot(eye - high, metres), level);
+    return Math.min(Math.max(high - stands, 0) / down * share, most);
+  };
+  assert.ok(most > CRAFT_EXTENT.float * 1.5 && share < 1 && stands > 0);
+  for (const high of [0, 0.03, 0.2, 0.5, 0.9]) for (const metres of [2, 5, 12]) assert.ok(high - pushed(high, metres) * (eye - high) / Math.hypot(eye - high, metres) >= Math.min(high, stands) - 1e-9, `${high} ${metres}`);
+  assert.ok(pushed(0.5, 5) > 1.2, 'enough to clear a float seen from the camera behind it');
+  assert.match(BEHIND_GLSL, /return vec4\(seen\.xy, seen\.w > 0\.0 \? .* : seen\.z, seen\.w\);/);
 });
 
 test('a thin veil leaves the blur of what is behind it alone, foam on the water shares the blur of the sea', () => {

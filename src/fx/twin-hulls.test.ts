@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HYDRO } from '../world/craft-hydro.ts';
 import { CRAFT, CRAFT_PLACES } from '../world/craft-pose.ts';
-import { HULLS, HULLS_GLSL, hullSide } from './twin-hulls.ts';
+import { FLOAT_BOXES, FLOAT_GLSL, HULLS, HULLS_GLSL, hullSide } from './twin-hulls.ts';
 
 test('the water knows two hulls with a gap between them, each as wide and as long as the model', () => {
   const { inner, middle, outer, bow, stern } = HULLS, { sleeve, fore, aft } = HYDRO;
@@ -28,4 +28,16 @@ test('the twin jets lie in the gap, above the running bottoms and behind the ste
   const { jet: { at: [x, y, z], radius }, inner, deep, stern } = HULLS;
   assert.deepEqual([x, y, z], [...CRAFT_PLACES.pump]);
   assert.ok(x + radius < inner && x > radius && y - radius > deep && z < stern);
+});
+
+test('no mist is drawn before a float: the boxes that clear it fill each float and never reach past its sides', () => {
+  const { boxes, low, high, soft } = FLOAT_BOXES;
+  for (const { aside: [near, far], along: [back, front] } of boxes) for (let along: number = back; along <= front; along += 0.1) {
+    assert.ok(near >= hullSide(HULLS.inner, along) - 0.09 && far <= hullSide(HULLS.outer, along) + 0.02, `${along}`);
+  }
+  assert.deepEqual([Math.min(...boxes.map(({ along }) => along[0])), boxes[0]?.aside[0]], [HULLS.stern, HULLS.inner]);
+  assert.ok(boxes.every(({ along }, nth) => nth === 0 || along[0] < (boxes[nth - 1]?.along[1] ?? 0)), 'no gap between them');
+  const sections = [...HYDRO.sleeve, ...HYDRO.aft.sections, ...HYDRO.fore.sections.filter(([along]) => along < 2.4)];
+  assert.ok(sections.every(([, , , keel, side, deck]) => low < keel - 0.5 && high <= deck && high > side - 0.1) && soft < 0.15);
+  assert.doesNotMatch(FLOAT_GLSL, /undefined|NaN|\[object/);
 });
