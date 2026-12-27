@@ -41,7 +41,7 @@ for (const kept of ['LICENSE', 'ASSETS.md', 'credits', 'licenses']) cpSync(kept,
 npx tsc -p tsconfig.json && npx vite build --mode portal && node tools/remix-pack.ts
 ```
 
-The finished game is in `dist/remix/`, about 91 MB zipped, so about 59 MB are left for your own files. `npm run build` empties `dist/`, so pack last. Put your own files in `public/remix/`; they are always copied. For more room take songs out of `RADIO_STATIONS` in `src/audio/radio.ts` and their files, 5 MB each, out of `public/audio/radio/`.
+The finished game is in `dist/remix/`, about 111 MB zipped, so about 39 MB are left for your own files. `npm run build` empties `dist/`, so pack last. Put your own files in `public/remix/`; they are always copied. For more room take songs out of `RADIO_STATIONS` in `src/audio/radio.ts` and their files, 5 MB each, out of `public/audio/radio/`.
 
 To publish, open `https://openwebarcade.com/games/rainline/remix.md`.
 

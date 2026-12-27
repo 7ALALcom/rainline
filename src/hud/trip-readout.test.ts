@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { MARK, VOYAGE } from '../../sim/mirage/voyage.ts';
 import { fake, withFakeDom } from '../../test/fake-dom.ts';
 import { levelText } from '../units.ts';
-import { createTripReadout } from './trip-readout.ts';
+import { createTripReadout, outOfTheRace } from './trip-readout.ts';
 
 test('the readout names the depth on the way down and the altitude on the way up', () => {
   withFakeDom(() => {
@@ -27,4 +27,8 @@ test('short distances are told in feet or metres, long ones in miles or kilometr
   assert.equal(levelText('kmh', 30), '30 m');
   assert.equal(levelText('mph', 3200), '2.0 mi');
   assert.equal(levelText('kmh', 24000), '24 km');
+});
+
+test('the place and the gaps to the rivals rest from the dive until the car is home', () => {
+  assert.deepEqual([null, 0, MARK.sinks, MARK.sinks + 1, VOYAGE.centre, VOYAGE.metres].map(outOfTheRace), [false, false, false, true, true, true]);
 });

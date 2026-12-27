@@ -1,4 +1,5 @@
 import { tripLevel, tripShown } from '../../sim/mirage/voyage-log.ts';
+import { MARK } from '../../sim/mirage/voyage.ts';
 import { levelText, type Units } from '../units.ts';
 import { make } from './dom.ts';
 import { createSwapText } from './swap-text.ts';
@@ -7,6 +8,8 @@ export interface TripReadout {
   readonly element: HTMLElement;
   write(v: number | null, units: Units): void;
 }
+
+export const outOfTheRace = (v: number | null): boolean => v !== null && v > MARK.sinks;
 
 export const levelLabel = (metres: number): string => (metres <= 0 ? 'Depth' : 'Altitude');
 

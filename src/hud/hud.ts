@@ -1,6 +1,5 @@
 import { lowerStation, onFold } from '../../sim/mirage/fold-ride.ts';
 import { createCraftCalls, forkSide, headedFor } from '../../sim/mirage/craft-calls.ts';
-import { MARK } from '../../sim/mirage/voyage.ts';
 import { voyageAlong } from '../../sim/mirage/voyage-path.ts';
 import type { TrackLayout } from '../../sim/track.ts';
 import type { ChaseView } from '../camera/chase-camera.ts';
@@ -30,7 +29,7 @@ import { createSpeedCluster, type ClusterView } from './speed-cluster.ts';
 import type { Route } from '../road-route.ts';
 import { inWhite } from '../world/voyage/seam-plan.ts';
 import type { TrackOption } from './track-picker.ts';
-import { createTripReadout } from './trip-readout.ts';
+import { createTripReadout, outOfTheRace } from './trip-readout.ts';
 import { createWayHints } from './way-hints.ts';
 
 export type { ToastTone } from './callouts.ts';
@@ -305,9 +304,10 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       jump.update(view.route && headedFor(view.route) === 'left' ? null : view.jumpStation, view.speedKmh, UNITS.current, elapsed);
       elapsed = 0;
       const tripAt = mode === 'racing' && view.route?.way === 'voyage' ? voyageAlong(view.route.along) : null;
-      gap.write(tripAt !== null && tripAt > MARK.sinks ? [] : view.rivals, view.place?.now ?? 1, view.distance, UNITS.current);
+      const away = outOfTheRace(tripAt);
+      gap.write(away ? [] : view.rivals, view.place?.now ?? 1, view.distance, UNITS.current);
       cluster.write(view);
-      lap.write(view);
+      lap.write(away ? { ...view, place: null } : view);
       trip.write(tripAt, UNITS.current);
       root.classList.toggle('in-white', inWhite(tripAt));
       score.write(view);
