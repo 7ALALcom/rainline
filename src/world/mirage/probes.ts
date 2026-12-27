@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { fetchParcel } from '../../render/parcel.ts';
 import { SHADOW_COVER } from '../../render/stable-shadows.ts';
+import { FAR_SUN_PARS } from './far-land.ts';
 import type { MirageUniforms } from './finish.ts';
 
 export const PROBES = {
@@ -68,23 +69,25 @@ float probeSun(vec3 place, float dusk){
   return mix(texture(tProbe, vec3(at, 0.0)).a, texture(tProbe, vec3(at, 1.0)).a, dusk);
 }`;
 
-const probeShadow = (open: string, leafy: boolean): string => {
+export const probePars = (distant: boolean): string => (distant ? `${PROBE_PARS}\n${FAR_SUN_PARS}` : PROBE_PARS);
+
+const probeShadow = (open: string, leafy: boolean, distant: boolean): string => {
   if (open === '1.0') return 'float probeShade = 1.0, probeSeen = 1.0;';
-  const sun = 'probeSun(probeSpot, uDusk)';
+  const near = 'probeSun(probeSpot, uDusk)', sun = distant ? `farSun(probeSpot, ${near}, length(vViewPosition))` : near;
   return `float probeShade = ${open === '0.0' ? sun : `mix(${sun}, 1.0, ${open})`}, probeSeen = mix(1.0, probeShade, probed * (1.0 - probeCast));
 reflectedLight.directDiffuse *= probeSeen;
 reflectedLight.directSpecular *= probeSeen;
 ${leafy ? 'totalEmissiveRadiance *= mix(1.0, probeShade, probed);' : ''}`;
 };
 
-export const probeLights = (open: string, leafy: boolean): string => `float probed = uProbed * (1.0 - uTurn), probeCast = 0.0;
+export const probeLights = (open: string, leafy: boolean, distant = false): string => `float probed = uProbed * (1.0 - uTurn), probeCast = 0.0;
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0 && defined( SHADOWMAP_TYPE_PCF )
   probeCast = receiveShadow ? ${SHADOW_COVER}(vDirectionalShadowCoord[0]) : 0.0;
 #endif
 vec3 probeWay = normalize((vec4(normal, 0.0) * viewMatrix).xyz), probeRise = normalize((vec4(nonPerturbedNormal, 0.0) * viewMatrix).xyz);
 vec3 probeSpot = vMirage + probeRise * 3.0;
 vec3 probeGlow = probeLight(probeSpot, probeWay) * uProbeTint;
-${probeShadow(open, leafy)}
+${probeShadow(open, leafy, distant)}
 #if defined( RE_IndirectDiffuse )
   irradiance = mix(irradiance, probeGlow * PI, probed);
   iblIrradiance *= 1.0 - probed;

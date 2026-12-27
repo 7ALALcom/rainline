@@ -6,6 +6,7 @@ import { fetchParcel } from '../../render/parcel.ts';
 import { fillTexture } from '../../render/pictures.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
 import { DRAW_ORDER } from './draw-order.ts';
+import { evenly, FAR_HILLS_GLSL, FAR_LAND } from './far-land.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { HILLSIDE_GLSL } from './hillside.ts';
 import { bored, HORIZON, Horizon, reliefsOf, type Gap, type Spot } from './horizon.ts';
@@ -75,6 +76,7 @@ export interface LandAssets {
   readonly note: LandNote;
   readonly normal: THREE.Texture;
   readonly mask: THREE.Texture;
+  readonly far: THREE.Texture;
   readonly ground: Readonly<Record<string, THREE.IUniform>>;
 }
 
@@ -135,7 +137,7 @@ export function settleSpikes(positions: Float32Array, triangles: ArrayLike<numbe
   return settled;
 }
 
-function landGeometry(buffer: ArrayBuffer): { readonly geometry: THREE.BufferGeometry; readonly shore: Uint8Array; readonly note: LandNote } {
+export function landGeometry(buffer: ArrayBuffer): { readonly geometry: THREE.BufferGeometry; readonly shore: Uint8Array; readonly note: LandNote } {
   const pack = openPack<LandNote>(buffer, MeshoptDecoder), { note } = pack, packed = pack.part('vertices'), triangles = pack.part('triangles'), count = packed.length / 4;
   const positions = new Float32Array(count * 3), cut = new Uint8Array(count), side = new Float32Array(count), scale = note.half * 2 / note.cells;
   for (let i = 0; i < count; i++) {
@@ -179,13 +181,14 @@ async function loadGround(read: typeof plainTexture): Promise<Record<string, THR
 
 export async function loadLand(read = plainTexture): Promise<LandAssets> {
   const { file, folder } = LAND_LOOK;
-  const [shape, normal, mask, ground] = await Promise.all([
+  const [shape, normal, mask, far, ground] = await Promise.all([
     Promise.all([fetchParcel(file), MeshoptDecoder.ready]).then(([buffer]) => landGeometry(buffer)),
     read(`${folder}/normal.webp`, false, false),
     read(`${folder}/mask.webp`, false, false),
+    read(FAR_LAND.file, false, false).then(evenly),
     loadGround(read),
   ]);
-  return { ...shape, normal, mask, ground };
+  return { ...shape, normal, mask, far, ground };
 }
 
 const float = (value: number): string => (Number.isInteger(value) ? value.toFixed(1) : String(value));
@@ -267,7 +270,7 @@ Ground groundAt(vec3 place, vec3 up, vec3 mask, float metres){
 }`;
 
 const LAID = {
-  bare: 'vec3 groundUp = vec3(0.0, 1.0, 0.0), groundMask = vec3(0.0);\nfloat groundMetres = length(vViewPosition), groundPrint = 0.0;',
+  bare: 'vec3 groundUp = vec3(0.0, 1.0, 0.0), groundMask = vec3(0.0);\nfloat groundMetres = length(vViewPosition), groundPrint = 0.0, groundFar = 0.0;\nvec3 groundStory = vec3(1.0, 0.5, 0.0);',
   read: 'Ground ground = groundAt(vMirage, groundUp, groundMask, groundMetres);',
   worn: `diffuseColor.rgb = ground.colour;
 normal = normalize((viewMatrix * vec4(ground.up, 0.0)).xyz);
@@ -303,11 +306,12 @@ export function buildLand(assets: LandAssets, shared: MirageUniforms, mouth: Tun
   const material = finish(new THREE.MeshStandardMaterial({ roughness: LAND_LOOK.roughness }), shared, 'land', {
     family: 'grounds',
     probes: true,
+    distant: true,
     world: 'both',
     holds: `aSide > 0.0 ? min(${float(TURNING.streetLevel)} - vMirage.y, 0.0) : ${float(-TURNING.sink.metres)}`,
     vertex: { declare: 'attribute float aSide;\nvarying float vSide;', body: 'vSide = aSide;' },
     uniforms: { ...assets.ground, tLandNormal: { value: assets.normal }, tLandMask: { value: assets.mask } },
-    declare: `varying float vSide;\nuniform sampler2D tLandNormal; uniform sampler2D tLandMask;\n${GROUND_PARS}\n${HILLSIDE_GLSL}\n${TORN_GLSL}`,
+    declare: `varying float vSide;\nuniform sampler2D tLandNormal; uniform sampler2D tLandMask;\n${GROUND_PARS}\n${HILLSIDE_GLSL}\n${FAR_HILLS_GLSL}\n${TORN_GLSL}`,
     normal: groundLaid({ found: `if (vSide > ${float(LAND_LOOK.road[0])} && vSide < ${float(LAND_LOOK.road[1])}) discard;
 vec2 landOut = vMirage.xz - vec2(${mouth.x.toFixed(3)}, ${mouth.z.toFixed(3)});
 float landBefore = dot(landOut, vec2(${(-mouth.tx).toFixed(5)}, ${(-mouth.tz).toFixed(5)})), landLeft = dot(landOut, vec2(${mouth.tz.toFixed(5)}, ${(-mouth.tx).toFixed(5)}));
@@ -318,7 +322,11 @@ float landRagged = smoothstep(${ragged.steep.map(float).join(', ')}, length(land
 landAt += (textureLod(tRockRelief, vec2(vMirage.x + vMirage.z, vMirage.y) / ${float(ragged.metres)}, max(${float(ragged.level)}, log2(max(groundPrint * ${float(ragged.texels / ragged.metres)}, 1.0)))).rg - 0.5) * landRagged;
 landLean = texture2DGradEXT(tLandNormal, landAt, landX, landY).rg * 2.0 - 1.0;
 groundUp = normalize(vec3(landLean.x, sqrt(max(1.0 - dot(landLean, landLean), 0.02)), landLean.y));
-groundMask = texture2DGradEXT(tLandMask, landAt, landX, landY).rgb;`, dressed: `if (uTurn < 1.0) clothe(ground.colour, ground.up, vMirage, groundUp, groundMask, uDayWay, groundMetres, groundPrint);
+groundMask = texture2DGradEXT(tLandMask, landAt, landX, landY).rgb;
+groundFar = farShare(groundMetres);
+groundStory = farLand(vMirage);
+if (groundFar > 0.0) farForm(groundUp, groundMask, groundStory, vMirage, groundFar);`, dressed: `if (uTurn < 1.0) clothe(ground.colour, ground.up, vMirage, groundUp, groundMask, uDayWay, groundMetres, groundPrint);
+if (groundFar > 0.0) farDressed(ground.colour, ground.up, groundStory, groundFar);
 tearGround(ground.colour, ground.up, vMirage, groundPrint);` }),
   });
   const mesh = new THREE.Mesh(assets.geometry, material);

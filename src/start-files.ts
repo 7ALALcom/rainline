@@ -31,6 +31,7 @@ export const START_FILES: readonly EarlyFile[] = [
   ['mirage/landmarks/fishing-boat.glb', 42],
   ['mirage/land/normal.webp', 729],
   ['mirage/land/mask.webp', 878],
+  ['mirage/land/far.webp', 81],
   ['textures/field_soil_nor_gl.jpg', 514],
   ['textures/field_soil_diff.jpg', 1029],
   ['textures/hill_grass_diff.jpg', 2294],

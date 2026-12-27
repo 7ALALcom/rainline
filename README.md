@@ -221,9 +221,10 @@ node tools/coast/rock-levels.ts "$scans" public/mirage/rocks/rocks.bin
 node tools/coast/plants.ts "$scans"
 node tools/coast/poles.ts "$scans"
 node tools/coast/dress-up.ts "$work"
+node tools/coast/far-land.ts
 ```
 
-`$scans` is a directory with one folder per downloaded Poly Haven model. `tools/coast/dress-up.ts` runs last: it sets every rock, plant, house and pole on the terrain and writes `public/mirage/coast/dress.bin`. The sources of each scan are in `credits/mirage-coast.md`.
+`$scans` is a directory with one folder per downloaded Poly Haven model. `tools/coast/dress-up.ts` sets every rock, plant, house and pole on the terrain and writes `public/mirage/coast/dress.bin`. `tools/coast/far-land.ts` runs last: it follows the low sun over the finished terrain and paints `public/mirage/land/far.webp`, which holds the great shades, the growth and the bare rock of hills beyond the reach of the live shadows. The sources of each scan are in `credits/mirage-coast.md`.
 
 Then bake the light. The bake reads the scene from the game, and lights it with the same photographed sky the game shows: the HDR file of [Evening Road 01 (Pure Sky)](https://polyhaven.com/a/evening_road_01_puresky).
 

@@ -3,11 +3,12 @@ import { eyeOf, keepSunPlace, keepViewPlace, PIXEL_PLACE, sendUvOnce, sunPlaces,
 import { BEAM_LIT, BEAM_PARS, blankBeam, type BeamUniforms } from '../road-pool.ts';
 import { CLOUD_SHADE_GLSL } from './cloud-shade.ts';
 import { FADE_GLSL, type FadeMeasure } from './crossfade.ts';
+import { blankFarLand } from './far-land.ts';
 import { blanks, FAMILIES, gathered, KIND, oneOf, whole, type Family, type Text } from './finish-kin.ts';
 import { shareFinishLight } from './finish-light.ts';
 import { blankFoldLight, FOLD_LIGHT_PARS, FOLD_ROAD_LIT, type FoldLightUniforms } from './fold-light.ts';
 import { launchLight, lightFall } from './launch-light.ts';
-import { blankProbes, PROBE_PARS, probeLights } from './probes.ts';
+import { blankProbes, probeLights, probePars } from './probes.ts';
 import { cutFragment, LIFT_GLSL, liftVertex, TURN_GLSL, type Belongs } from './turning.ts';
 import { COURSE_METRES, roadLift, STATION, TUNNEL_FALL } from '../../../sim/mirage/course.ts';
 
@@ -63,6 +64,7 @@ export interface MirageUniforms extends FoldLightUniforms, BeamUniforms {
   readonly uSunWay: THREE.IUniform<THREE.Vector3>;
   readonly uDayWay: THREE.IUniform<THREE.Vector3>;
   readonly tProbe: THREE.IUniform<THREE.DataArrayTexture>;
+  readonly tFarLand: THREE.IUniform<THREE.Texture>;
   readonly uProbed: THREE.IUniform<number>;
   readonly uProbeTint: THREE.IUniform<THREE.Color>;
   readonly uBlaze: THREE.IUniform<THREE.Color>;
@@ -78,7 +80,7 @@ export function createMirageUniforms(): MirageUniforms {
     ...blankBeam(),
     uTurn: { value: 0 }, uOutdoor: { value: 1 }, uIndoor: { value: 0.05 }, uShade: { value: 0 }, uFront: { value: FRONT_AWAY }, uFlipMetres: { value: 1 }, uTime: { value: 0 }, uTall: { value: 1080 },
     uBaked: { value: 0 }, uDusk: { value: 0 }, uMorning: { value: 0 }, uDayTint: { value: new THREE.Color(1, 1, 1) }, uSunWay: { value: new THREE.Vector3(0, 1, 0) }, uDayWay: { value: new THREE.Vector3(0, 1, 0) },
-    tProbe: { value: blankProbes() }, uProbed: { value: 0 }, uProbeTint: { value: new THREE.Color(1, 1, 1) }, uWatch: { value: new THREE.Vector4(0, 0, 1, -1) }, uEye: { value: new THREE.Vector4() },
+    tProbe: { value: blankProbes() }, tFarLand: { value: blankFarLand() }, uProbed: { value: 0 }, uProbeTint: { value: new THREE.Color(1, 1, 1) }, uWatch: { value: new THREE.Vector4(0, 0, 1, -1) }, uEye: { value: new THREE.Vector4() },
     uBlaze: { value: new THREE.Color(0, 0, 0) }, uBlazeAt: { value: new THREE.Vector3(0, 0, 0) }, uCloud: { value: new THREE.Vector2(1, 0) },
   };
 }
@@ -252,6 +254,7 @@ export interface FinishOptions {
   readonly probes?: boolean;
   readonly open?: number;
   readonly leafy?: boolean;
+  readonly distant?: boolean;
   readonly vertex?: { readonly declare: string; readonly body: Text };
   readonly lean?: boolean;
   readonly indoor?: boolean;
@@ -317,7 +320,7 @@ ${UNIFORM_GLSL}
 ${one.lamps ? LAMP_GLSL : ''}
 ${one.headlights ? BEAM_PARS : ''}
 ${one.baked ? BAKE.fragment : ''}
-${one.probes ? `${one.baked ? '' : 'uniform float uDusk; uniform float uMorning;'}\n${PROBE_PARS}` : ''}
+${one.probes ? `${one.baked ? '' : 'uniform float uDusk; uniform float uMorning;'}\n${probePars(one.distant === true)}` : ''}
 ${TURN_GLSL}
 ${one.declare ?? ''}`;
 
@@ -364,7 +367,7 @@ export function finish<T extends THREE.MeshStandardMaterial>(material: T, shared
     const backGlow = colour('uKinGlow', (one) => one.turnGlow ?? LAMPS.turnGlow), lampGlow = pick((one) => (one.lamps ? `float lampShade = 0.45 + 0.55 * max(abs(vMirageNormal.x), abs(vMirageNormal.z));
 float turning = sin(lampTurn() * 3.14159265);
 totalEmissiveRadiance += diffuseColor.rgb * (lampLight(vMirage.y - roadLift(vStation.x)) * lampShade + ${backGlow} * turning * turning);` : ''));
-    const baked = (one: FinishOptions): string => (one.baked ? BAKE.lights(turned, 'uBaked') : ''), probed = (one: FinishOptions): string => (one.probes ? probeLights(open, one.leafy === true) : ''), apart = kin.some(({ lit = '' }) => BAKED_NAMES.test(whole(lit))) && !kin.every((one) => one.baked);
+    const baked = (one: FinishOptions): string => (one.baked ? BAKE.lights(turned, 'uBaked') : ''), probed = (one: FinishOptions): string => (one.probes ? probeLights(open, one.leafy === true, one.distant === true) : ''), apart = kin.some(({ lit = '' }) => BAKED_NAMES.test(whole(lit))) && !kin.every((one) => one.baked);
     Object.assign(shader.uniforms, shared, ...kin.map((one) => strangers(one.uniforms)), options.uniforms ?? {}, own);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${header(vertexHeader)}`)

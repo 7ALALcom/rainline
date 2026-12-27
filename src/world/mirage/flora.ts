@@ -190,6 +190,7 @@ function plantMaterial(name: SpeciesName, sheet: string, maps: Sheet, shared: Mi
     family: leafy ? 'leaves' : 'wood',
     probes: true,
     leafy: true,
+    distant: true,
     world: 'both',
     lean: true,
     fade: 'detail',

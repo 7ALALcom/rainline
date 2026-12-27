@@ -3,7 +3,7 @@ import { SCRUB_SHEET } from './scrub-sheet.ts';
 export const HILLSIDE = {
   land: 3072,
   vast: [110, 420],
-  bend: { metres: 13, blur: 2.6, gain: 3.2 },
+  bend: { metres: 13, blur: 2.6, gain: 3.2, from: [170, 520], left: 0.4 },
   bulk: { share: 0.55, from: [60, 260] },
   grove: { metres: [152, 49], shares: [0.62, 0.38], apart: [7, 3], gully: 0.3, sunny: [1.6, 0.3], mask: 0.22, from: [0.4, 0.62], high: [120, 260], thin: 0.12, shore: [4, 24] },
   grown: { share: [0.72, 1.35], more: 0.25, near: 0.3, crowns: [0.12, 0.62], tone: [1.12, 0.8] },
@@ -56,7 +56,7 @@ void clothe(inout vec3 colour, inout vec3 up, vec3 place, vec3 level, vec3 mask,
   vec2 spot = plan / sheet, spotX = planX / sheet, spotY = planY / sheet, sunny = spot + toSun / ${glsl(SCRUB_SHEET.metres)};
   vec4 low = big ? texture2DGradEXT(tScrub, spot.yx, spotX.yx, spotY.yx).grba : texture2DGradEXT(tScrub, spot, spotX, spotY);
   vec2 bendAt = place.xz / ${glsl(HILLSIDE.land)} + 0.5, bendX = vec2(${glsl(+(bend.metres / HILLSIDE.land).toFixed(6))}, 0.0), bendZ = bendX.yx;
-  float curve = clamp((textureLod(tLandNormal, bendAt + bendX, ${glsl(bend.blur)}).r - textureLod(tLandNormal, bendAt - bendX, ${glsl(bend.blur)}).r + textureLod(tLandNormal, bendAt + bendZ, ${glsl(bend.blur)}).g - textureLod(tLandNormal, bendAt - bendZ, ${glsl(bend.blur)}).g) * ${glsl(bend.gain)}, -1.0, 1.0), gully = max(-curve, 0.0), crest = max(curve, 0.0);
+  float curve = clamp((textureLod(tLandNormal, bendAt + bendX, ${glsl(bend.blur)}).r - textureLod(tLandNormal, bendAt - bendX, ${glsl(bend.blur)}).r + textureLod(tLandNormal, bendAt + bendZ, ${glsl(bend.blur)}).g - textureLod(tLandNormal, bendAt - bendZ, ${glsl(bend.blur)}).g) * ${glsl(bend.gain)}, -1.0, 1.0) * mix(1.0, ${glsl(bend.left)}, ${step(bend.from, 'metres')}), gully = max(-curve, 0.0), crest = max(curve, 0.0);
   vec2 rolls = vec2(massNoise(turned / ${glsl(grove.metres[0])}), massNoise(turned / ${glsl(grove.metres[1])} + vec2(${list(grove.apart)})));
   float rough = dot(rolls, vec2(${list(grove.shares)})), faces = clamp(dot(level.xz, sunWay.xz) * ${glsl(grove.sunny[0])}, -1.0, 1.0), vast = ${step(HILLSIDE.vast, 'metres')};
   float grove = ${step(grove.from, `rough - curve * ${glsl(grove.gully)} - faces * ${glsl(grove.sunny[1])} + (mask.b - 0.5) * ${glsl(grove.mask)} - ${step(grove.high, 'place.y')} * ${glsl(grove.thin)}`)} * ${step(grove.shore, 'place.y')} * ${step(steep.gone, 'level.y')};

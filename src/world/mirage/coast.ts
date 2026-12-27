@@ -122,6 +122,7 @@ export function* assembleCoast(track: Track, shared: MirageUniforms, assets: Mir
     return mesh;
   };
   const add = (mesh: THREE.Mesh, key: string, shadow = true): THREE.Mesh => show(takesLight(mesh, { key }), shadow);
+  shared.tFarLand.value = assets.land.far;
   const slopes = mouthSlopes(track, assets.land.geometry), dress = withMouthDress(track, slopes, assets.dress);
   const mouth = { ...frameAlong(track, STATION.tunnelFrom, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), lift: roadLift(STATION.tunnelFrom) }, horizon = horizonOf(track, assets.land.geometry, mouth);
   const land = buildLand(assets.land, shared, mouth), rocks = buildRocks(assets.rocks, assets.land, dress, shared, horizon), barrier = buildBarrier(track, shared);
@@ -173,7 +174,7 @@ ${DAY_FILL_GLSL}`,
     return made.setAttribute('aAcross', new THREE.BufferAttribute(across, 1));
   };
   const { gravel, lip } = verge, soil = finish(new THREE.MeshStandardMaterial({ roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), shared, 'verge', {
-    family: 'grounds', world: 'both', probes: true, uniforms: assets.land.ground, vertex: { declare: 'attribute float aAcross;\nvarying float vAcross;', body: 'vAcross = aAcross;' }, declare: `varying float vAcross;\n${GROUND_PARS}`,
+    family: 'grounds', world: 'both', probes: true, distant: true, uniforms: assets.land.ground, vertex: { declare: 'attribute float aAcross;\nvarying float vAcross;', body: 'vAcross = aAcross;' }, declare: `varying float vAcross;\n${GROUND_PARS}`,
     normal: groundLaid({ found: `groundMask = mix(${glslVector(gravel.mask)}, ${glslVector(gravel.ground)}, smoothstep(${gravel.until.map(float).join(', ')}, vAcross - ${float(verge.from)}));`, dressed: `float edgeGrain = groundLuma(texture2D(tGrass, vMirage.xz / 2.1).rgb) * 2.2 + groundLuma(texture2D(tSoil, vMirage.xz / 9.0).rgb) * 1.6;
 float edgeOver = vAcross - ${float(verge.from)} - edgeGrain * ${float(verge.ragged)}, edgePrint = max(fwidth(vAcross), ${float(lip.least)});
 if (edgeOver < 0.0) discard;

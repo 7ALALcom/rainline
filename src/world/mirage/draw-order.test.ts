@@ -12,7 +12,7 @@ import { buildWater, WATER } from './water.ts';
 
 test('plants, hills and sea are drawn in that order, after everything solid in front of them and before the overlays', () => {
   const shared = createMirageUniforms(), map = new THREE.Texture(), none = new Float32Array();
-  const land = buildLand({ geometry: new THREE.BufferGeometry(), shore: new Uint8Array(), note: { half: 10, cells: 1, low: 0, high: 1, side: 20 }, normal: map, mask: map, ground: {} }, shared, { x: 0, z: 0, tx: 0, tz: 1, lift: 0 });
+  const land = buildLand({ geometry: new THREE.BufferGeometry(), shore: new Uint8Array(), note: { half: 10, cells: 1, low: 0, high: 1, side: 20 }, normal: map, mask: map, far: map, ground: {} }, shared, { x: 0, z: 0, tx: 0, tz: 1, lift: 0 });
   const plants = new Float32Array(Object.keys(PLANT_ROW).length).fill(1);
   plants[PLANT_ROW.piece] = 0;
   const flora = buildFlora(
