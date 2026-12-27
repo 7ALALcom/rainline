@@ -97,7 +97,7 @@ totalEmissiveRadiance += vColor.rgb * lensGlow * deckLit * mix(${n(day)}, 1.0, u
 export function markSkin(shared: MirageUniforms, clock: DeckClock, name: string): THREE.MeshStandardMaterial {
   const { colour, night, rough, worn, comes, offset } = DECK_LOOK.paint;
   return finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('asphalt', 1), color: new THREE.Color().setRGB(...colour), roughness: rough, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: offset, polygonOffsetUnits: offset }), shared, name, {
-    uniforms: { ...clock }, vertex: DECK_LOCK, declare: DECK_LOCKED,
+    headlights: true, uniforms: { ...clock }, vertex: DECK_LOCK, declare: DECK_LOCKED,
     fragment: `float markFine = texture2D(map, vMirage.xz * 0.41).g, markBroad = texture2D(map, vMirage.xz * 0.09).g;
 diffuseColor.rgb = diffuse * (0.8 + 2.0 * markFine) * mix(1.0, ${n(night)}, uTurn);
 diffuseColor.a *= smoothstep(vLock - ${n(comes)}, vLock, uStation) * mix(1.0, 0.62, smoothstep(${n(worn[0])}, ${n(worn[1])}, markFine * 0.6 + markBroad * 0.4));

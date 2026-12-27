@@ -25,6 +25,7 @@ html, body {
   inset: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   object-fit: cover;
   pointer-events: none;
   opacity: 0;
@@ -38,6 +39,7 @@ body[data-scene='shown'] .first-picture { visibility: hidden; }
   inset: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   display: block;
   transition: opacity var(--fade);
 }
@@ -47,6 +49,7 @@ body:not([data-scene='shown']) #game { opacity: 0; }
 .hud {
   position: fixed;
   inset: 0;
+  height: 100dvh;
   overflow: hidden;
   pointer-events: none;
   font: var(--small);

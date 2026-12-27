@@ -150,11 +150,6 @@
   .shade { background: linear-gradient(0deg, rgba(7, 9, 11, 0.96), rgba(7, 9, 11, 0.9) 34%, rgba(7, 9, 11, 0.52) 48%, transparent 64%); }
 }
 
-@media (pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 520px) {
-  .settings-head { grid-template-columns: 30px 1fr; }
-  .settings-head .segmented { display: none; }
-}
-
 @media (max-height: 520px) {
   .menu { max-height: calc(100vh - 28px); bottom: 14px; }
   .menu.settings { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
@@ -175,4 +170,49 @@
 
 @media (max-height: 250px) {
   .maker { display: none; }
+}
+
+@media (pointer: coarse) {
+  .hud .menu {
+    left: var(--side);
+    bottom: var(--floor);
+    max-height: calc(100dvh - var(--floor) - var(--roof));
+    max-width: min(420px, 100vw - 2 * var(--side));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    scrollbar-width: none;
+  }
+  .hud .menu:not(.settings) { padding: 4px; }
+  .hud .title { margin-left: 0; }
+  .menu.settings { padding: 0 12px 12px; }
+  .settings-head { position: sticky; top: 0; z-index: 1; grid-template-columns: 44px 1fr minmax(110px, 40%); gap: 6px; padding: 8px 0; background: var(--sheet); }
+  .settings-head .icon-button { width: 44px; height: 44px; }
+  .settings-pages { margin-top: 4px; min-width: 0; }
+  .settings-page { min-width: 0; }
+  .settings-page[inert] { height: 0; overflow: hidden; }
+  .settings :is(.segmented, .field, .audio, .volume) { height: 40px; }
+  .settings .segment { padding: 0 2px; }
+  .settings .mute { width: 40px; height: 40px; }
+  .audio { grid-template-columns: 40px minmax(0, 1fr) 24px; }
+  .touch-list { grid-template-columns: 1fr; }
+  .touch-list .key-chip { min-height: 28px; min-width: 28px; }
+  .runs .segment { height: 40px; }
+}
+
+@media (pointer: coarse) and (min-height: 521px) {
+  .hud .title { font-size: min(92px, 24vw); }
+}
+
+@media (pointer: coarse) and (max-width: 420px) {
+  .menu.settings { padding-inline: 9px; }
+  .setting { grid-template-columns: 68px minmax(0, 1fr); }
+  .setting:has(.segmented[aria-label='Graphics']) { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .settings-head .menu-title { font-size: 22px; }
+  .menu-actions .secondary { padding-inline: 10px; }
+}
+
+@media (pointer: coarse) and (max-height: 320px) {
+  .menu.pause { width: 300px; }
+  .pause-list { grid-template-columns: 1fr 1fr; margin-top: 10px; }
 }

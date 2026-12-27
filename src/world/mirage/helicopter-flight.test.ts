@@ -20,7 +20,7 @@ import { DRESS, HOUSE_ROW, PLANT_ROW, POLE_ROW, ROCK_ROW, type DressNote } from 
 import { streetlight } from './fold.ts';
 import { DECK } from './fold-deck.ts';
 import { foldHouse } from './fold-houses.ts';
-import { foldMatrix, foldVerge } from './fold-layout.ts';
+import { foldMatrix, foldSideFrame } from './fold-layout.ts';
 import { STREET } from './fold-street.ts';
 import { coarseLocator, LAND, type Bearing } from './ground-plan.ts';
 import { HELICOPTER } from './helicopter.ts';
@@ -232,15 +232,17 @@ test('the helicopter and both swept rotors keep a metre clear of the curling roa
     if (station < FOLD.rise[0] || station > FOLD.sink[1]) return;
     const lift = foldLift(station), rotation = new THREE.Euler(pitch, yaw, roll, 'YXZ'), origin = new THREE.Vector3(x, y - lift, z);
     swept.forEach((sphere, i) => poses[i]?.center.copy(sphere.center).applyEuler(rotation).add(origin));
-    for (const row of rows) {
-      const { point, right, forward, normal } = foldStreetFrame(track, row, 0, station);
-      const sea = foldVerge(-1, point.y + lift, station), land = foldVerge(1, point.y + lift, station);
+    for (const row of rows) for (const side of [-1, 0, 1]) {
+      const { point, right, forward, normal, width } = side
+        ? foldSideFrame(track, row, 0, station, side)
+        : { ...foldStreetFrame(track, row, 0, station), width: track.wallOffset + DECK.curb };
       for (const sphere of poses) {
         offset.subVectors(sphere.center, point);
         const along = Math.max(0, Math.abs(offset.dot(forward)) - DECK.segment);
         if (along >= nearest + sphere.radius) continue;
         const across = offset.dot(right), up = offset.dot(normal);
-        const gap = Math.hypot(along, Math.max(0, across - land, -sea - across), Math.max(0, up - DECK.height, -STREET.depth - up)) - sphere.radius;
+        const outside = side ? Math.max(0, across * side - width, STREET.join - across * side) : Math.max(0, Math.abs(across) - width);
+        const gap = Math.hypot(along, outside, Math.max(0, up - DECK.height, -STREET.depth - up)) - sphere.radius;
         if (gap < nearest) { nearest = gap; at = where; }
       }
     }

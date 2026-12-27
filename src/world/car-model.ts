@@ -38,8 +38,8 @@ import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
 import { createOverrun, OVERRUN } from './overrun.ts';
 import { UNHARMED, wear, wearKind } from './rival-damage.ts';
 import { FOOT_SHADOW, footMaterial, footShadow, layFoot, sunShare } from './rival-shadow.ts';
-import { layPool, poolShape } from './road-pool.ts';
-import { headlightBeamTexture, radialGlowTexture, tailGlowTexture } from './textures.ts';
+import { aimBeam, layPool, poolShape, type BeamUniforms } from './road-pool.ts';
+import { HEADLIGHT, headlightBeamTexture, radialGlowTexture, tailGlowTexture } from './textures.ts';
 import { HEADLIGHT_ON_WATER, headlightOnRoad } from './road-water.ts';
 import { roomPools } from './tunnel-room.ts';
 import { createTyreLoads, pressTyre, softWheel, tyreSink, type TyreSkin } from './tyre-squash.ts';
@@ -117,7 +117,7 @@ export const CAR_LOOK = {
   headlampPenumbra: 0.82,
   headlampAim: [0.6, 0.5, 34],
   shellHalfLength: 2.25,
-  headlampX: 0.69,
+  headlampX: HEADLIGHT.lamp,
   headlampY: 0.59,
   headlampZ: 2.14,
   headlampNearWallMetres: 6,
@@ -138,7 +138,7 @@ export const CAR_LOOK = {
   shadowOpacity: 0.88,
   shadowGone: 2.6,
   aloftRate: 9,
-  beamSize: [7.6, 24],
+  beamSize: HEADLIGHT.size,
   beamColour: [1, 0.94, 0.84],
   beamOpacity: 0.34,
   beamStartZ: 2.25,
@@ -207,6 +207,7 @@ export interface CarVisual {
   setEnvironmentLight?(intensity: number): void;
   setReflectionProbe?(texture: THREE.Texture | null): void;
   setCoastFallback?(enabled: boolean): void;
+  setBeamReceiver?(receiver: BeamUniforms | undefined): void;
   setDaylight?(day: number): void;
   setGlintCeiling?(ceiling: number | null): void;
   fitCraft?(settleIn: (part: THREE.Object3D) => Promise<void>): Promise<void>;
@@ -460,6 +461,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
 
   let brakeLevel = 0, reverseLevel = 0, lightInCargo = false;
   let lampScale = 1, beamAlpha = 1, poolLevel = 1, beamLengthScale = 1, coneLengthScale = 1, daylightBeam = 1;
+  let receiver: BeamUniforms | undefined;
   let lastGear = 0, shiftSquat = 0, aloft = 0, rained = false;
 
   return {
@@ -480,6 +482,10 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     },
     setPaint(id) {
       applyPaint(id);
+    },
+    setBeamReceiver(next) {
+      if (receiver) receiver.uBeamFrame.value.w = 0;
+      receiver = next;
     },
     setDaylight(day) {
       daylightBeam = headlightShare(day, HEADLIGHT_DAY.beamShare);
@@ -537,11 +543,12 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       coneLengthScale = Math.min(damp(coneLengthScale, targetConeScale, CAR_LOOK.beamDampRate, dt), targetConeScale);
       for (const lamp of lamps) lamp.intensity = CAR_LOOK.headlampIntensity * lampScale * daylightBeam;
       poolLevel = damp(poolLevel, ride?.grounded === false ? 0 : 1, CAR_LOOK.poolFadeRate, dt);
-      beam.visible = beamLengthScale > CAR_LOOK.beamHideThreshold;
+      beam.visible = !receiver && beamLengthScale > CAR_LOOK.beamHideThreshold;
       beam.scale.z = beamLengthScale;
       beam.position.z = CAR_LOOK.beamStartZ + (CAR_LOOK.beamSize[1] * beamLengthScale) / 2;
-      if (ride?.ahead) layPool(beam, ride.ahead);
-      beamMaterial.opacity = CAR_LOOK.beamOpacity * beamAlpha * daylightBeam * poolLevel * headlightOnRoad.share * roomPools();
+      beamMaterial.opacity = CAR_LOOK.beamOpacity * beamAlpha * daylightBeam * poolLevel * headlightOnRoad.share * roomPools() * smoothstep(0, CAR_LOOK.beamHideThreshold, beamLengthScale);
+      if (receiver) aimBeam(receiver, root, beam, ride?.ahead);
+      else if (ride?.ahead) layPool(beam, ride.ahead);
       const wet = clamp((1 - headlightOnRoad.share) / (1 - HEADLIGHT_ON_WATER.share), 0, 1);
       rain.value = rained ? damp(rain.value, wet, CAR_LOOK.rainRate, dt) : wet;
       rained = true;

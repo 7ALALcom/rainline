@@ -7,6 +7,7 @@ import type { Sky } from '../render/sky.ts';
 import type { FarVoice } from '../audio/far-voices.ts';
 import type { Route } from '../road-route.ts';
 import type { RoadSurface } from './road-material.ts';
+import type { BeamUniforms } from './road-pool.ts';
 
 export type VenueId = 'world' | 'coast' | 'city' | 'beaver' | 'mirage';
 
@@ -55,6 +56,7 @@ export interface Venue {
   readonly track: Track;
   readonly sky: Sky;
   readonly road: RoadSurface;
+  readonly beamReceiver?: BeamUniforms;
   readonly group: THREE.Group;
   readonly overlays: THREE.Object3D[];
   readonly rainColour: readonly [number, number, number];

@@ -1,28 +1,29 @@
 import * as THREE from 'three';
 import { mod, smoothstep } from '../../../sim/math.ts';
-import { FOLD, foldLift, foldRise } from '../../../sim/mirage/fold.ts';
+import { FOLD } from '../../../sim/mirage/fold.ts';
 import { BLOCKS } from '../../../sim/mirage/fold-blocks.ts';
-import { foldAt, foldStreetFrame } from '../../../sim/mirage/fold-ride.ts';
-import { frameAlong, type Track, type TrackFrame } from '../../../sim/track.ts';
+import { CROSSING, foldAt, foldLength, foldStreetFrame } from '../../../sim/mirage/fold-ride.ts';
+import { frameAlong, type Track } from '../../../sim/track.ts';
+import { blankFrame } from '../../../sim/mirage/road-place.ts';
 import { loadModel } from '../../render/models.ts';
 import { GROUND_SHADOW, groundShadowTexture } from '../ground-shadow.ts';
 import { dressStreet, openStreetCar, streetMaterial, streetUniforms } from '../street-car.ts';
 import { meltAt, spun, turnWith } from '../street-fleet.ts';
 import { PARKED_CAR, TRAFFIC_LAMPS } from '../traffic-lamps.ts';
 import { finish, type MirageUniforms } from './finish.ts';
-import { foldVerge } from './fold-layout.ts';
+import { foldPresence, foldSideFrame } from './fold-layout.ts';
 import { glslNumber as n, glslVector as v } from './glsl.ts';
 
 type Trip = readonly [side: 1 | -1, facing: 1 | -1, speed: number, phase: number, paint: number];
 type ReadCar = (file: string) => Promise<{ readonly scene: THREE.Object3D }>;
 
 export const FOLD_TRAFFIC = {
-  lane: 1.45, sea: 124, fade: 18, arrive: 0.7, lift: 0.014, rise: 3, reveal: 11,
+  lane: 1.45, sea: 124, fade: 18, arrive: 0.7, lift: 0.014,
   lower: {
-    from: FOLD.lower, to: FOLD.entry[0], lane: 1.3, fade: 15, show: [0.34, 0.74],
+    lane: 1.3, fade: 32, clearance: 36, reveal: 18,
     runs: [
-      [1, 19.4, 0.08, 0x90422f], [1, 19.4, 0.29, 0xcac9c1], [1, 19.4, 0.64, 0x416581], [1, 19.4, 0.87, 0xb4914d],
-      [-1, 16.8, 0.19, 0xd4cdbb], [-1, 16.8, 0.47, 0x324d4e], [-1, 16.8, 0.79, 0x61758e],
+      [1, 19.4, 0.08, 0x90422f], [1, 19.4, 0.29, 0xcac9c1], [1, 19.4, 0.46, 0x416581], [1, 19.4, 0.64, 0x587279], [1, 19.4, 0.87, 0xb4914d],
+      [-1, 16.8, 0.05, 0xa6aaab], [-1, 16.8, 0.19, 0xd4cdbb], [-1, 16.8, 0.47, 0x324d4e], [-1, 16.8, 0.66, 0x98513a], [-1, 16.8, 0.79, 0x61758e],
     ],
   },
   pool: { ahead: 7, behind: 4, half: 2, slices: 12, lift: 0.05, anisotropy: 16, head: [0.16, 0.135, 0.095], tail: [0.11, 0.009, 0.003] },
@@ -37,9 +38,9 @@ export const FOLD_TRAFFIC = {
 
 const { trips, lane, fade, pool, beam, lower } = FOLD_TRAFFIC;
 const { head, tail } = TRAFFIC_LAMPS.lido;
-const count = trips.length + lower.runs.length, span = lower.to - lower.from - 2 * pool.ahead;
+const count = trips.length + lower.runs.length, climb = CROSSING.arc - pool.ahead, span = CROSSING.roof + 2 * climb;
 const { parked, rim } = GROUND_SHADOW;
-const CROSSING = 'attribute vec3 aCrossing;';
+const ATTRIBUTE = 'attribute vec3 aCrossing;';
 
 function lightPools(changes: THREE.InstancedBufferAttribute, night: THREE.IUniform<number>) {
   const shadow = groundShadowTexture(), geometry = new THREE.PlaneGeometry(pool.half * 2, pool.ahead + pool.behind, 1, pool.slices);
@@ -48,7 +49,7 @@ function lightPools(changes: THREE.InstancedBufferAttribute, night: THREE.IUnifo
   const material = new THREE.ShaderMaterial({
     transparent: true, premultipliedAlpha: true, depthWrite: false,
     uniforms: { tFoot: { value: shadow }, uNight: night },
-    vertexShader: `${CROSSING}
+    vertexShader: `${ATTRIBUTE}
 varying vec3 vPool;
 void main() {
   float bend = position.z > 0.0 ? aCrossing.y : aCrossing.x;
@@ -78,10 +79,17 @@ export const localReach = (side: number): number => (side > 0 ? BLOCKS.land : FO
 function roadPose(track: Track) {
   const centre = new THREE.Vector3(), before = new THREE.Vector3(), after = new THREE.Vector3();
   const x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(), offset = new THREE.Vector3();
-  const pose = { body: new THREE.Matrix4(), road: new THREE.Matrix4(), back: 0, front: 0, pavement: 0 };
-  return (station: number, at: number, across: number, facing: number, axles: THREE.Vector3) => {
-    const sample = (distance: number) => foldStreetFrame(track, foldAt(at + facing * distance), across, station).point;
-    const { point, right } = foldStreetFrame(track, foldAt(at), across, station);
+  const pose = { body: new THREE.Matrix4(), road: new THREE.Matrix4(), back: 0, front: 0 }, frame = blankFrame();
+  return (route: 'side' | 'lower', station: number, at: number, across: number, facing: number, axles: THREE.Vector3) => {
+    const surface = (metres: number) => {
+      if (route === 'side') return foldSideFrame(track, foldAt(metres), across, station);
+      if (metres < 0) return foldStreetFrame(track, foldAt(CROSSING.length + metres), across, station);
+      if (metres > CROSSING.roof) return foldStreetFrame(track, foldAt(metres - CROSSING.roof), across, station);
+      const { x, z, nx, nz } = frameAlong(track, FOLD.lower + metres, frame);
+      return { point: { x: x + nx * across, y: 0, z: z + nz * across }, right: { x: nx, y: 0, z: nz } };
+    };
+    const sample = (distance: number) => surface(at + facing * distance).point;
+    const { point, right } = surface(at);
     x.copy(right).multiplyScalar(facing);
     centre.copy(point);
     before.copy(sample(axles.z));
@@ -93,17 +101,12 @@ function roadPose(track: Track) {
     y.crossVectors(z, x).normalize();
     x.crossVectors(y, z);
     pose.road.makeBasis(x, y, z).setPosition(centre);
-    let low = point.y;
     const bend = (distance: number): number => {
-      offset.copy(sample(distance));
-      low = Math.min(low, offset.y);
-      offset.sub(centre);
+      offset.copy(sample(distance)).sub(centre);
       return offset.dot(y) / Math.max(1, offset.dot(z) ** 2);
     };
     pose.back = bend(-pool.behind);
     pose.front = bend(pool.ahead);
-    const room = foldVerge(across, low + foldLift(station), station) - Math.abs(across) - pool.half;
-    pose.pavement = smoothstep(0, FOLD_TRAFFIC.reveal, room);
     centre.lerpVectors(before, after, -axles.z / (axles.y - axles.z)).addScaledVector(y, FOLD_TRAFFIC.lift);
     pose.body.makeBasis(x, y, z).setPosition(centre);
     return pose;
@@ -112,7 +115,6 @@ function roadPose(track: Track) {
 
 export function buildFoldTraffic(track: Track, shared: MirageUniforms, read?: ReadCar) {
   const group = new THREE.Group(), night = { value: 0 }, pose = roadPose(track);
-  const frame: TrackFrame = { x: 0, z: 0, tx: 1, tz: 0, nx: 0, nz: -1 }, flat = new THREE.Matrix4();
   const moving = (size: number) => new THREE.InstancedBufferAttribute(new Float32Array(count * size), size).setUsage(THREE.DynamicDrawUsage);
   const states = moving(4), changes = moving(3), pools = lightPools(changes, night);
   const show = (mesh: THREE.InstancedMesh, name: string): void => {
@@ -125,7 +127,7 @@ export function buildFoldTraffic(track: Track, shared: MirageUniforms, read?: Re
   group.name = 'fold-traffic';
   group.visible = false;
   show(pools, 'fold-traffic-pools');
-  let disposed = false, drive: ((station: number, seconds: number) => void) | undefined;
+  let disposed = false, clock = 0, drive: ((station: number, seconds: number) => void) | undefined;
   pools.geometry.addEventListener('dispose', () => { disposed = true; });
   const load = async (): Promise<void> => {
     if (!read && typeof window === 'undefined') return;
@@ -134,7 +136,7 @@ export function buildFoldTraffic(track: Track, shared: MirageUniforms, read?: Re
     const car = openStreetCar(scene), geometry = car?.parts.get('Far');
     if (!car || !geometry) throw new Error('Missing Lido traffic mesh');
     const { axles } = car, uniforms = streetUniforms(axles, true), material = finish(streetMaterial('Far'), shared, 'fold-lido', {
-      vertex: { declare: `${CROSSING}\nvarying float vShown;`, body: 'vShown = aCrossing.z;' },
+      vertex: { declare: `${ATTRIBUTE}\nvarying float vShown;`, body: 'vShown = aCrossing.z;' },
       declare: 'varying float vShown;',
       cutout: 'if (vShown < 1.0 && shardHash(floor(gl_FragCoord.xy)) >= vShown) discard;',
     });
@@ -144,43 +146,46 @@ export function buildFoldTraffic(track: Track, shared: MirageUniforms, read?: Re
     trips.forEach((trip, i) => cars.setColorAt(i, new THREE.Color(trip[4])));
     lower.runs.forEach((run, i) => cars.setColorAt(i + trips.length, new THREE.Color(run[3])));
     show(cars, 'fold-traffic-lido');
-    const arrived = shared.uTime.value;
+    const arrived = clock;
     drive = (station, seconds) => {
-      const ready = smoothstep(0, FOLD_TRAFFIC.arrive, seconds - arrived) * smoothstep(-FOLD_TRAFFIC.rise, 0, foldLift(station));
+      const ready = smoothstep(0, FOLD_TRAFFIC.arrive, seconds - arrived) * foldPresence(station);
       uniforms.uStreet.value.x = night.value;
       let visible = false;
-      trips.forEach(([side, facing, speed, phase], i) => {
-        const reach = localReach(side), length = 2 * reach, run = mod(seconds * speed + length * phase, length);
-        const at = BLOCKS.middle + facing * (run - reach), across = side * BLOCKS.side - facing * lane;
-        const { road, body, back, front, pavement } = pose(station, at, across, facing, axles);
-        const shown = ready * pavement * smoothstep(0, fade, Math.min(run, length - run));
+      const place = (route: 'side' | 'lower', i: number, at: number, across: number, facing: number, speed: number, shown: number) => {
+        const { road, body, back, front } = pose(route, station, at, across, facing, axles);
         changes.setXYZ(i, back, front, shown);
         visible ||= shown > 0;
         states.setXYZW(i, i, 0, 0, turnWith(spun(0, speed, axles.x, seconds), meltAt(speed, axles.x)));
         cars.setMatrixAt(i, body);
         pools.setMatrixAt(i, road);
+      };
+      trips.forEach(([side, facing, speed, phase], i) => {
+        const reach = localReach(side), length = 2 * reach, run = mod(seconds * speed + length * phase, length);
+        const at = BLOCKS.middle + facing * (run - reach), across = side * BLOCKS.side - facing * lane;
+        const shown = ready * smoothstep(0, fade, Math.min(run, length - run));
+        place('side', i, at, across, facing, speed, shown);
       });
-      const below = ready * smoothstep(...lower.show, foldRise(station));
-      lower.runs.forEach(([facing, speed, phase], j) => {
+      const below = ready * smoothstep(0, lower.reveal, Math.min(station - FOLD.close[1], FOLD.open[0] - station));
+      const player = foldLength(station);
+      cars.count = pools.count = below > 0 ? count : trips.length;
+      if (below > 0) lower.runs.forEach(([facing, speed, phase], j) => {
         const i = j + trips.length, run = mod(seconds * speed + span * phase, span);
-        const at = lower.from + pool.ahead + (facing > 0 ? run : span - run), lateral = -facing * lower.lane;
-        const { x, z, tx, tz, nx, nz } = frameAlong(track, at, frame);
-        flat.makeRotationY(Math.atan2(tx * facing, tz * facing)).setPosition(x + nx * lateral, 0, z + nz * lateral);
-        changes.setXYZ(i, 0, 0, below * smoothstep(0, lower.fade, Math.min(run, span - run)));
-        states.setXYZW(i, i, 0, 0, turnWith(spun(0, speed, axles.x, seconds), meltAt(speed, axles.x)));
-        cars.setMatrixAt(i, flat);
-        pools.setMatrixAt(i, flat);
+        const at = (facing > 0 ? run : span - run) - climb;
+        const gap = Math.min(player + CROSSING.roof - at, CROSSING.length - player + at);
+        const shown = below * smoothstep(0, lower.fade, Math.min(run, span - run, gap - lower.clearance));
+        place('lower', i, at, -facing * lower.lane, facing, speed, shown);
       });
       cars.instanceMatrix.needsUpdate = pools.instanceMatrix.needsUpdate = changes.needsUpdate = states.needsUpdate = true;
-      group.visible = visible || below > 0;
+      group.visible = visible;
     };
   };
   const loaded = load().catch((error: unknown) => { if (!disposed) console.error(error); });
   return {
     group, loaded,
-    update(station: number, light: number): void {
+    update(station: number, light: number, seconds: number): void {
       night.value = light;
-      if (!disposed) drive?.(station, shared.uTime.value);
+      clock = seconds;
+      if (!disposed) drive?.(station, seconds);
     },
   };
 }

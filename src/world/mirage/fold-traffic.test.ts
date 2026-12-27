@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { mod } from '../../../sim/math.ts';
 import { MIRAGE_COAST, WIDTH } from '../../../sim/mirage/course.ts';
 import { FOLD } from '../../../sim/mirage/fold.ts';
-import { BLOCKS, foldWidth } from '../../../sim/mirage/fold-blocks.ts';
-import { foldAt, foldStreetFrame } from '../../../sim/mirage/fold-ride.ts';
+import { BLOCKS } from '../../../sim/mirage/fold-blocks.ts';
+import { CROSSING, foldAt, foldLength, foldStreetFrame } from '../../../sim/mirage/fold-ride.ts';
 import { blankFrame } from '../../../sim/mirage/road-place.ts';
 import { ROAD_TRAFFIC } from '../../../sim/mirage/road-traffic.ts';
 import { buildTrack, frameAlong } from '../../../sim/track.ts';
@@ -13,7 +13,7 @@ import { bareModel } from '../../../test/bare-model.ts';
 import { axlesOf } from '../street-car.ts';
 import { PARKED_CAR } from '../traffic-lamps.ts';
 import { createMirageUniforms } from './finish.ts';
-import { foldVerge } from './fold-layout.ts';
+import { foldPresence, foldSideFrame } from './fold-layout.ts';
 import { STREET } from './fold-street.ts';
 import { buildFoldTraffic, FOLD_TRAFFIC, localReach } from './fold-traffic.ts';
 
@@ -35,28 +35,25 @@ test('both lanes on both sides follow the rising street and inverted roof with t
   const geometry: THREE.BufferGeometry = cars.geometry, bounds = geometry.boundingBox;
   assert.ok(bounds);
   const axles = axlesOf(trim.geometry), road = new THREE.Matrix4(), body = new THREE.Matrix4(), inverted = new Set<number>();
-  for (const station of [FOLD.sweep[0], 704, 720, 760, FOLD.from, FOLD.closed, FOLD.exit[1], FOLD.release[1]]) for (let frame = 0; frame < 165; frame++) {
+  for (const station of [FOLD.rise[0], FOLD.rise[1], FOLD.sweep[0], 704, 720, 760, FOLD.from, FOLD.closed, FOLD.exit[1], FOLD.release[1]]) for (let frame = 0; frame < 165; frame++) {
     shared.uTime.value = 1 + frame / 10;
-    traffic.update(station, 1);
-    if (station === FOLD.sweep[0]) assert.ok(!traffic.group.visible);
-    if (station >= 760) assert.ok(traffic.group.visible);
+    traffic.update(station, 1, shared.uTime.value);
+    assert.equal(traffic.group.visible, foldPresence(station) > 0);
     const centres: THREE.Vector3[] = [];
     trips.forEach(([side, facing, speed, phase], i) => {
       cars.getMatrixAt(i, body);
       pools.getMatrixAt(i, road);
       const reach = localReach(side), run = mod(shared.uTime.value * speed + 2 * reach * phase, 2 * reach);
       const at = BLOCKS.middle + facing * (run - reach), across = side * BLOCKS.side - facing * lane;
-      const { point } = foldStreetFrame(track, foldAt(at), across, station);
+      const { point } = foldSideFrame(track, foldAt(at), across, station);
       assert.ok(Math.abs(across) - pool.half > WIDTH.wall);
-      if (station === FOLD.sweep[0]) assert.equal(changes.getZ(i), 0);
-      if (station >= 760 || changes.getZ(i) > 0) assert.ok(Math.abs(across) + pool.half < foldWidth(side, point.y));
-      if (Math.abs(across) + pool.half >= foldWidth(side, point.y)) assert.equal(changes.getZ(i), 0);
+      if (run > FOLD_TRAFFIC.fade && 2 * reach - run > FOLD_TRAFFIC.fade) assert.equal(changes.getZ(i), foldPresence(station));
       assert.ok(Math.max(-bounds.min.x, bounds.max.x) + lane < STREET.edge);
       assert.ok(new THREE.Vector3().setFromMatrixPosition(road).distanceTo(new THREE.Vector3(point.x, point.y, point.z)) < 0.001);
       assert.ok(Math.abs(body.determinant() - 1) < 1e-5 && Math.abs(road.determinant() - 1) < 1e-5);
-      const sample = (offset: number) => foldStreetFrame(track, foldAt(at + offset * facing), across, station).point;
+      const sample = (offset: number) => foldSideFrame(track, foldAt(at + offset * facing), across, station).point;
       for (const offset of [-pool.behind, 0, pool.ahead]) {
-        const verge = foldVerge(side, sample(offset).y, station);
+        const verge = foldSideFrame(track, foldAt(at + offset * facing), across, station).width;
         if (changes.getZ(i) > 0) assert.ok(Math.abs(across) + pool.half < verge);
       }
       const front = sample(axles.y), back = sample(axles.z);
@@ -76,34 +73,79 @@ test('both lanes on both sides follow the rising street and inverted roof with t
   assert.equal(inverted.size, trips.length);
 });
 
-test('two lanes run on the lower asphalt only when the player is above them, disappearing before the player returns', async () => {
-  const { shared, traffic, cars, pools, changes } = await crossing(), span = lower.to - lower.from - 2 * pool.ahead;
+test('the lower stream drives through both joins at full opacity with tyres, light pools and shadows on the curved pavement', async () => {
+  const { shared, traffic, cars, pools, changes } = await crossing();
   const body = new THREE.Matrix4(), shadow = new THREE.Matrix4(), frame = blankFrame();
-  assert.equal(cars.count, trips.length + lower.runs.length);
+  const climb = CROSSING.arc - pool.ahead, span = CROSSING.roof + 2 * climb;
+  const trim = scene.getObjectByName('Trim');
+  assert.ok(trim instanceof THREE.Mesh);
+  const axles = axlesOf(trim.geometry), joined = new Set<string>();
   assert.ok(ROAD_TRAFFIC.lane - lower.lane > 3);
-  for (let tick = 0; tick < 150; tick++) {
-    shared.uTime.value = 1 + tick / 10;
-    traffic.update(FOLD.entry[1], 1);
+  const previous = new Map<number, THREE.Vector3>();
+  for (let tick = 0; tick < 1200; tick++) {
+    shared.uTime.value = 1 + tick / 60;
+    traffic.update(FOLD.closed, 1, shared.uTime.value);
+    assert.equal(cars.count, trips.length + lower.runs.length);
+    assert.equal(pools.count, cars.count);
     const visible = new Set<number>(), centres: { point: THREE.Vector3; direction: number }[] = [];
     lower.runs.forEach(([facing, speed, phase], j) => {
       const i = trips.length + j, run = mod(shared.uTime.value * speed + span * phase, span);
-      const at = lower.from + pool.ahead + (facing > 0 ? run : span - run), lateral = -facing * lower.lane;
+      const at = (facing > 0 ? run : span - run) - climb, lateral = -facing * lower.lane;
+      const sample = (d: number) => {
+        if (d < 0 || d > CROSSING.roof) {
+          const path = d < 0 ? CROSSING.length + d : d - CROSSING.roof;
+          const { point } = foldStreetFrame(track, foldAt(path), lateral, FOLD.closed);
+          return new THREE.Vector3(point.x, point.y, point.z);
+        }
+        const { x, z, nx, nz } = frameAlong(track, FOLD.lower + d, frame);
+        return new THREE.Vector3(x + nx * lateral, 0, z + nz * lateral);
+      };
       cars.getMatrixAt(i, body);
       pools.getMatrixAt(i, shadow);
-      const centre = new THREE.Vector3().setFromMatrixPosition(body), forward = new THREE.Vector3().setFromMatrixColumn(body, 2);
-      const { x, z, nx, nz, tx, tz } = frameAlong(track, at, frame);
-      assert.ok(centre.distanceTo(new THREE.Vector3(x + lateral * nx, 0, z + lateral * nz)) < 0.001);
-      assert.ok(facing * (forward.x * tx + forward.z * tz) > 0.999);
-      assert.ok(body.equals(shadow) && body.elements[5] === 1);
+      const centre = new THREE.Vector3().setFromMatrixPosition(body);
+      assert.ok(new THREE.Vector3().setFromMatrixPosition(shadow).distanceTo(sample(at)) < 0.001);
+      const up = new THREE.Vector3().setFromMatrixColumn(body, 1);
+      for (const axle of [axles.y, axles.z]) {
+        const tread = new THREE.Vector3(0, 0, axle).applyMatrix4(body);
+        const lift = tread.sub(sample(at + axle * facing)).dot(up);
+        assert.ok(Math.abs(lift - FOLD_TRAFFIC.lift) < 0.002);
+      }
+      const last = previous.get(i);
+      if (last && changes.getZ(i) > 0.01) assert.ok(centre.distanceTo(last) < speed / 60 * 1.08);
+      if (changes.getZ(i) > 0.01) previous.set(i, centre);
+      else previous.delete(i);
       assert.ok(centres.every(({ point, direction }) => centre.distanceTo(point) > (direction === facing ? PARKED_CAR.length : 2.1)));
       centres.push({ point: centre, direction: facing });
+      for (const seam of [0, CROSSING.roof]) if (Math.abs(at - seam) < pool.ahead) {
+        assert.equal(changes.getZ(i), 1);
+        joined.add(`${i}-${seam}`);
+      }
       if (changes.getZ(i) === 1) visible.add(facing);
     });
     assert.deepEqual(visible, new Set([-1, 1]));
   }
-  for (const at of [FOLD.from, FOLD.from + 5, FOLD.to - 5, FOLD.to, FOLD.sink[0]]) {
-    traffic.update(at, 1);
-    lower.runs.forEach((_, j) => assert.equal(changes.getZ(trips.length + j), 0));
+  assert.equal(joined.size, 2 * lower.runs.length);
+});
+
+test('both seams lock before the opposite stream appears and no decorative car reaches the player', async () => {
+  const { shared, traffic, cars, pools, changes } = await crossing();
+  const climb = CROSSING.arc - pool.ahead, span = CROSSING.roof + 2 * climb;
+  for (let station: number = FOLD.from; station <= FOLD.to; station++) {
+    shared.uTime.value = station;
+    traffic.update(station, 1, shared.uTime.value);
+    assert.equal(pools.count, cars.count);
+    if (station <= FOLD.close[1] || station >= FOLD.open[0]) {
+      assert.equal(cars.count, trips.length);
+      continue;
+    }
+    const player = foldLength(station);
+    lower.runs.forEach(([facing, speed, phase], j) => {
+      if (changes.getZ(trips.length + j) === 0) return;
+      const run = mod(shared.uTime.value * speed + span * phase, span);
+      const at = (facing > 0 ? run : span - run) - climb;
+      assert.ok(player + CROSSING.roof - at > lower.clearance);
+      assert.ok(CROSSING.length - player + at > lower.clearance);
+    });
   }
 });
 
@@ -121,19 +163,32 @@ test('the lights and contact patches share each car’s fade and its wheels turn
   assert.ok(light instanceof THREE.Vector4 && light.z === 1);
   const [side, , speed, phase] = trips[0], wrap = 2 * localReach(side) * (1 - phase) / speed;
   shared.uTime.value = wrap - 0.5;
-  traffic.update(FOLD.entry[1], 0);
+  traffic.update(FOLD.entry[1], 0, shared.uTime.value);
   assert.ok(changes.getZ(0) > 0 && changes.getZ(0) < 1);
   const spinBefore = spin.getW(0);
   assert.equal(light.x, 0);
   shared.uTime.value = wrap;
-  traffic.update(FOLD.entry[1], 1);
+  traffic.update(FOLD.entry[1], 1, shared.uTime.value);
   assert.ok(changes.getZ(0) < 1e-6);
   assert.equal(light.x, 1);
   assert.equal(pools.material.uniforms.uNight?.value, 1);
   assert.notEqual(spin.getW(0), spinBefore);
   shared.uTime.value += 0.5;
-  traffic.update(FOLD.entry[1], 1);
+  traffic.update(FOLD.entry[1], 1, shared.uTime.value);
   assert.ok(changes.getZ(0) > 0 && changes.getZ(0) < 1);
+});
+
+test('pausing or waiting on a recorded frame does not launch cars ahead of the drive clock', async () => {
+  const { shared, traffic, cars, pools, spin } = await crossing();
+  shared.uTime.value = 1;
+  traffic.update(FOLD.closed, 1, 8);
+  const snapshot = () => [cars.instanceMatrix, pools.instanceMatrix, spin].map((part) => Array.from(part.array));
+  const still = snapshot();
+  shared.uTime.value += 30;
+  traffic.update(FOLD.closed, 1, 8);
+  assert.deepEqual(snapshot(), still);
+  traffic.update(FOLD.closed, 1, 8 + 1 / 60);
+  assert.notDeepEqual(snapshot(), still);
 });
 
 test('leaving the coast during a load releases the contact texture and prevents a late car from joining the scene', async () => {

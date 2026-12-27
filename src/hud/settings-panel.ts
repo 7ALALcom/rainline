@@ -1,7 +1,7 @@
 import type { ChaseView } from '../camera/chase-camera.ts';
 import { UNIT_CHOICES, UNITS, speedUnit, type Units } from '../units.ts';
 import { createAudioControl, type AudioControl } from './audio-control.ts';
-import { controlLines, drawControls, type CourseMoves } from './controls-list.ts';
+import { controlLines, drawControls, touchLines, type CourseMoves } from './controls-list.ts';
 import { make, makeButton } from './dom.ts';
 import { FRAME_RATE_STORAGE_KEY, frameRateWanted } from './frame-rate.ts';
 import { createQualityControl, defaultQuality, type QualityControl } from './quality-control.ts';
@@ -95,7 +95,8 @@ export function createSettingsPanel({ storage, tiers, touch, moves }: SettingsOp
     row('Radio', station), row('Song', song), row('Graphics', quality.element), row('Frame rate', frames.element),
   );
   const controls = make('div', 'settings-page');
-  let list = drawControls('controls-list', controlLines(moves));
+  const instructions = (moves: CourseMoves) => touch ? drawControls('controls-list touch-list', touchLines(moves)) : drawControls('controls-list', controlLines(moves));
+  let list = instructions(moves);
   controls.append(list);
   const pages = make('div', 'settings-pages');
   pages.append(game, controls);
@@ -105,6 +106,7 @@ export function createSettingsPanel({ storage, tiers, touch, moves }: SettingsOp
     element.dataset['page'] = page;
     game.inert = page !== 'game';
     controls.inert = page !== 'controls';
+    if (touch) element.scrollTop = 0;
   };
   tabs.onPick(turnTo);
   turnTo('game');
@@ -113,7 +115,7 @@ export function createSettingsPanel({ storage, tiers, touch, moves }: SettingsOp
     element, audio, quality,
     get frameRate() { return frameRate; },
     setMoves(next) {
-      const fresh = drawControls('controls-list', controlLines(next));
+      const fresh = instructions(next);
       list.remove();
       list = fresh;
       controls.append(fresh);

@@ -5,7 +5,7 @@ import { FOLD, foldLift } from '../../../sim/mirage/fold.ts';
 import { CROSSING, foldAt, foldPoint, foldStreetFrame } from '../../../sim/mirage/fold-ride.ts';
 import { buildTrack, frameAlong } from '../../../sim/track.ts';
 import { DECK } from './fold-deck.ts';
-import { foldVerge } from './fold-layout.ts';
+import { foldSideFrame } from './fold-layout.ts';
 import { STREET } from './fold-street.ts';
 import { coarseLocator } from './ground-plan.ts';
 import { MONORAIL, SHELL, SHELL_NOISE, windowBand } from './monorail.ts';
@@ -28,10 +28,14 @@ test('the moving waterfront, loop and lower return clear the elevated train and 
   for (let progress: number = FOLD.rise[0]; progress <= FOLD.sink[1]; progress += CLEARANCE.step) {
     const lift = foldLift(progress);
     for (let d = 0; d <= CROSSING.length; d += DECK.segment) {
-      const { point, normal, right } = foldStreetFrame(track, foldAt(d), 0, progress), y = point.y + lift;
-      if (y > roof + STREET.depth + CLEARANCE.gap) continue;
-      const width = foldVerge(-1, y, progress), x = point.x - right.x * width, z = point.z - right.z * width;
-      for (const up of [-STREET.depth, 0, DECK.height]) measure(x + up * normal.x, y + up * normal.y, z + up * normal.z);
+      const at = foldAt(d);
+      const deck = foldStreetFrame(track, at, 0, progress), verge = foldSideFrame(track, at, 0, progress, -1);
+      for (const { point, normal, right, width } of [{ ...deck, width: WIDTH.wall + DECK.curb }, verge]) {
+        const y = point.y + lift;
+        if (y > roof + STREET.depth + CLEARANCE.gap) continue;
+        const x = point.x - right.x * width, z = point.z - right.z * width;
+        for (const up of [-STREET.depth, 0, DECK.height]) measure(x + up * normal.x, y + up * normal.y, z + up * normal.z);
+      }
     }
   }
   for (let s: number = FOLD.to; s <= FOLD.recover; s += CLEARANCE.step) {

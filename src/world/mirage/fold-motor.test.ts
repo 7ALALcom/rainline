@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { FOLD } from '../../../sim/mirage/fold.ts';
-import { CROSSING, foldContact, foldStreetFrame, onCrossing } from '../../../sim/mirage/fold-ride.ts';
+import { CROSSING, foldContact, foldCross, foldStreetFrame, lowerStation, onCrossing } from '../../../sim/mirage/fold-ride.ts';
 import { ROAD_TRAFFIC } from '../../../sim/mirage/road-traffic.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { foldMotor } from './fold-motor.ts';
@@ -42,6 +42,21 @@ test('other drivers stay on the moving surface, and the lower street never shows
       assert.ok(ground.position.distanceTo(point) < 1e-5);
     }
   }
+});
+
+test('opposite traffic cannot take a flat shortcut through a lifted ramp or use both passes of an overlapping lane', () => {
+  for (let progress: number = FOLD.sweep[0]; progress <= FOLD.open[1]; progress++) {
+    for (let exit: number = FOLD.to; exit <= FOLD.recover; exit++) {
+      const along = lowerStation(exit);
+      if (along <= FOLD.from) assert.notEqual(foldMotor.visible(exit, progress), foldMotor.visible(along, progress));
+      else if (along <= FOLD.from + CROSSING.length && foldMotor.visible(exit, progress)) {
+        assert.ok(progress > FOLD.open[0] && foldCross(FOLD.from, progress).y > 5);
+      }
+    }
+    if (progress > FOLD.close[0]) assert.ok(!foldMotor.visible(FOLD.lower - 1, progress));
+    for (let distance = -24; distance <= 24; distance++) assert.ok(foldMotor.visible(progress + distance, progress));
+  }
+  for (let exit: number = FOLD.to; exit <= FOLD.recover; exit++) assert.ok(foldMotor.visible(exit, FOLD.to));
 });
 
 test('an inverted tailpipe stays on its own side of the car and below the asphalt', () => {

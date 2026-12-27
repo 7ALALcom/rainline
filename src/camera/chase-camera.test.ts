@@ -465,6 +465,36 @@ test('the camera keeps its lateral axis level relative to the driver through the
   }
 });
 
+test('far chase leaves room for the pedals when turning the phone during a slide or the fold', () => {
+  const corner = new THREE.Vector3();
+  for (const station of [190, 700, FOLD.closed, 1100, 2340]) for (const slip of [0, -0.44, 0.44]) {
+    const car = onCoast(station, slip ? 35 : 0), rig = new ChaseCamera(), camera = new THREE.PerspectiveCamera();
+    car.drifting = slip !== 0;
+    car.slip = slip;
+    car.yaw -= slip;
+    car.forwardSpeed *= Math.cos(slip);
+    rig.course = coast;
+    rig.route = { way: 'bridge', along: station, station, index: car.trackIndex, lateral: 0, height: 0, craft: null, ahead: 0, split: 0 };
+    rig.film('?view=far', true);
+    rig.setMode('chase', car);
+    for (let frame = 0; frame < 90; frame++) rig.update(camera, car, car.x, car.z, car.yaw, DT);
+    for (const aspect of [320 / 740, 740 / 320, 390 / 844, 3 / 4]) {
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+      rig.update(camera, car, car.x, car.z, car.yaw, DT);
+      camera.updateMatrixWorld();
+      for (const x of [-1, 1]) for (const z of [-2.25, 2.25]) {
+        corner.set(x, 0.12, z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, car.yaw);
+        corner.x += car.x;
+        corner.z += car.z;
+        corner.project(camera);
+        const clear = aspect < 1 ? Math.abs(corner.x) < 0.9 && corner.y > -0.46 : Math.abs(corner.x) < 0.4 && corner.y > -0.95;
+        assert.ok(clear, `station ${station}, slip ${slip}, aspect ${aspect}, corner ${corner.toArray()}`);
+      }
+    }
+  }
+});
+
 test('wide and upright screens keep the whole rear of the car in frame as the houses swing overhead', () => {
   const corner = new THREE.Vector3();
   for (const view of ['far', 'chase'] as const) for (const aspect of [2, 16 / 9, 1, 9 / 16, 0.45]) for (const speed of [0, 55]) {

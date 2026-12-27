@@ -123,7 +123,7 @@ normal = normalize(normal + vec3(0.0, deckTilt, 0.0));`;
 
 export function slipSkin(shared: MirageUniforms, clock: DeckClock, from: number, long: number, light = false): THREE.MeshStandardMaterial {
   return finish(new THREE.MeshStandardMaterial({ ...broomMaps(), color: broomColour(albedo), roughness: 1, normalScale: new THREE.Vector2(relief, relief) }), shared, 'slip-deck', {
-    probes: true, uniforms: { ...clock },
+    probes: true, headlights: true, uniforms: { ...clock },
     vertex: { declare: `${DECK_LOCK.declare}\nattribute vec2 aRails;\nattribute float aEdge;\nvarying vec2 vDeck;\nvarying vec2 vRails;\nvarying float vEdge;`, body: `${DECK_LOCK.body}\nvDeck = uv;\nvRails = aRails;\nvEdge = aEdge;` },
     declare: `${DECK_LOCKED}\nvarying vec2 vDeck;\nvarying vec2 vRails;\nvarying float vEdge;\n${DECK_BANDS}\n${DECK_NOISE}\n${BROOM_PARS}`,
     fragment: `${surface(from, long, light)}\n${PAINT}\n${runsOff(light)}\n${JOINT_STEEL}\n${FILM}

@@ -55,7 +55,7 @@ ${DAY_FILL_GLSL}`;
 export function slabSkin(shared: MirageUniforms): THREE.MeshStandardMaterial {
   const { albedo, relief } = SWELL_LOOK;
   return finish(new THREE.MeshStandardMaterial({ ...broomMaps(), color: broomColour(albedo), roughness: 1, normalScale: new THREE.Vector2(relief, relief), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), shared, 'swell-slab', {
-    probes: true,
+    probes: true, headlights: true,
     vertex: { declare: 'varying vec2 vSwell;', body: 'vSwell = uv;' },
     declare: `varying vec2 vSwell;\n${BROOM_PARS}`,
     fragment: slabBody(),

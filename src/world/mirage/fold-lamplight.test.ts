@@ -4,10 +4,10 @@ import * as THREE from 'three';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { FOLD, foldLift } from '../../../sim/mirage/fold.ts';
 import { BLOCKS } from '../../../sim/mirage/fold-blocks.ts';
-import { CROSSING, foldLength, foldStreetFrame } from '../../../sim/mirage/fold-ride.ts';
+import { CROSSING, foldLength } from '../../../sim/mirage/fold-ride.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { createLampHeads, LAMP_HEADS, LAMP_ROW, LAMPLIGHT, LAMPLIGHT_PARS, lampRow, lampShare } from './fold-lamplight.ts';
-import { foldScale } from './fold-layout.ts';
+import { foldPresence, foldSideFrame } from './fold-layout.ts';
 
 const track = buildTrack(MIRAGE_COAST);
 
@@ -26,16 +26,16 @@ test('every lamp shines from its lens over the road, wherever the curl has got t
     place(progress);
     let lit = 0;
     LAMP_HEADS.forEach((site, i) => {
-      const { station, across } = site, head = heads[i], { point, right, normal } = foldStreetFrame(track, station, 0, progress);
-      assert.ok(head && Math.abs(head.w - foldScale(site, progress)) < 1e-6, 'a lamp that is still rising shines as far as it has risen');
+      const { station, across } = site, head = heads[i], { point, right, normal } = foldSideFrame(track, station, across, progress);
+      assert.ok(head && Math.abs(head.w - foldPresence(progress)) < 1e-6, 'lamp strength follows the whole district');
       if (head.w < 0.999) return;
       lit++;
       spot.set(head.x - point.x, head.y - foldLift(progress) - point.y, head.z - point.z);
       assert.ok(Math.abs(spot.dot(normal as THREE.Vector3) - BLOCKS.walk - height + LAMPLIGHT.inside) < 1e-3, `${spot.dot(normal as THREE.Vector3)}`);
-      assert.ok(Math.abs(spot.dot(right as THREE.Vector3) - Math.sign(across) * (offset - reach)) < 1e-3);
+      assert.ok(Math.abs(spot.dot(right as THREE.Vector3) + Math.sign(across) * reach) < 1e-3);
+      assert.equal(Math.abs(across), offset);
     });
-    if (progress <= FOLD.sweep[0]) assert.equal(lit, 0, 'no lamp stands on the flat road');
-    else if (progress >= 760) assert.ok(lit >= LAMP_ROW, `${lit} lamps are lit at ${progress}`);
+    assert.equal(lit, foldPresence(progress) >= 0.999 ? LAMP_ROW * 2 : 0);
   }
 });
 

@@ -104,7 +104,7 @@ export interface RampSite {
 
 export function rampSkin(shared: MirageUniforms, clock: DeckClock, { from, long, step, mirror: seen, probes = 1, light = false }: RampSite): THREE.MeshStandardMaterial {
   return finish(new THREE.MeshStandardMaterial({ ...broomMaps(), color: broomColour(albedo), roughness: 1, normalScale: new THREE.Vector2(relief, relief) }), shared, 'ramp-deck', {
-    probes: true,
+    probes: true, headlights: true,
     keepsHue: true,
     uniforms: { ...clock, tReflection: { value: seen?.target.texture ?? null }, uReflectionMatrix: { value: seen?.textureMatrix ?? new THREE.Matrix4() }, uMirror: seen?.strength ?? { value: 0 }, uMirrorGain: { value: mirror.gain }, uMirrorStretch: { value: light ? 1 : Math.max(1, Math.min(mirror.probes, probes)) } },
     vertex: { declare: `${DECK_LOCK.declare}\nattribute vec2 aRails;\nattribute float aEdge;\nvarying vec2 vDeck;\nvarying vec2 vRails;\nvarying float vEdge;`, body: `${DECK_LOCK.body}\nvDeck = uv;\nvRails = aRails;\nvEdge = aEdge;` },

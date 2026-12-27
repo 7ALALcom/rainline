@@ -12,7 +12,7 @@
   transition: opacity var(--fade), transform var(--move), visibility var(--fade);
 }
 
-.hud:is([data-mode='boot'], [data-mode='lobby']):not([data-loading='on']) .owa-account:not([data-state='loading']) {
+.hud:is([data-mode='boot'], [data-mode='lobby']):not([data-loading='on'], [data-panel]) .owa-account:not([data-state='loading']) {
   opacity: 1;
   visibility: visible;
   transform: none;

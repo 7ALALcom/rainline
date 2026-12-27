@@ -57,6 +57,21 @@ test('the car knows the shape of the road in front of it, over a crest, through 
   }
 });
 
+test('when the car crosses a slope at an angle both edges of the light follow the grade', () => {
+  const pose = createRidePose(), { root, index } = carAt(HILL), ride = rideOf(wheelSurface(track, index, root.position.x, root.position.z), true);
+  root.rotation.y += 0.62;
+  pose.reset(ride);
+  for (let i = 0; i < 60; i++) pose.pose(root, track, index, ride, 40, 1, DT);
+  const { ahead } = pose.sample(track, index, root, WHEELS, ride);
+  assert.ok(ahead);
+  const left = ahead(8, -3.8), right = ahead(8, 3.8);
+  assert.ok(Math.abs(left - right) > 0.08);
+  for (const side of [-3.8, 3.8]) {
+    const at = root.localToWorld(new THREE.Vector3(side, ahead(8, side), 8));
+    assert.ok(Math.abs(at.y - wheelSurface(track, locate(track, at.x, at.z, index).index, at.x, at.z)) < 0.03);
+  }
+});
+
 test('on the curl the light in front of the car asks for the road along the bend, the wheels for the road under them', () => {
   const pose = createRidePose(), { root, index } = carAt(FLAT), ride = rideOf(0, true), asked: (readonly [dx: number, dz: number])[] = [];
   const patch = { ...ON_CURL, wheel: () => 0, ahead: (dx: number, dz: number) => { asked.push([dx, dz]); return 0.4; } };

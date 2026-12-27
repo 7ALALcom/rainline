@@ -86,7 +86,7 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
 
   return {
     info, track: drivenTrack(info.layout), sky, group,
-    road: ground.road,
+    road: ground.road, beamReceiver: shared,
     overlays: [water.mesh, glimmer.points, ...ground.overlays, ...ground.glowing, ...tunnel.glowing, ...coast.unshaded, harbour.group, ...city.glowing, monorail.group, ...bridge.glowing, distant, ...landmarks.overlays],
     voices: [...landmarks.voices, ...RIVAL_VOICES.all],
     get jolt() { return landmarks.jolt; },

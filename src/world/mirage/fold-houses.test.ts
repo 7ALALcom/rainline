@@ -95,10 +95,7 @@ test('the same lots turn with the fold and retain their colours through the refl
         if (fadeKeeps(fadeOf(fade.getX(i), fade.getY(i), away), 0.5)) seen[index] = (seen[index] ?? 0) + 1;
       }
     }
-    assert.ok(seen.every((copies, i) => copies === (sites[i]?.determinant() ? 1 : 0)));
-    if (station === FOLD.sweep[0]) assert.ok(seen.every((copies) => copies === 0));
-    if (station === 705) assert.ok(seen.includes(1) && seen.includes(0));
-    if (station >= 800) assert.ok(seen.every((copies) => copies === 1));
+    assert.ok(seen.every((copies) => copies === 1));
   }
 });
 

@@ -10,6 +10,16 @@ const press = (panel: SettingsPanel, label: string, choice: string): void => {
   setting(panel, label)?.byClass('segment').find((segment) => segment.textContent === choice)?.fire('click');
 };
 
+test('phone settings explain one-thumb boost and the flight gesture for Mirage', () => withFakeDom(() => {
+  const panel = createSettingsPanel({ storage: null, tiers: ['Ultra'], touch: true, moves: { kicks: false, flies: true } });
+  const help = () => fake(panel.element).byClass('touch-list')[0]?.textContent ?? '';
+  assert.match(help(), /NitroAccelerate with boost/);
+  assert.match(help(), /Drift←→Roll in flight/);
+  assert.doesNotMatch(help(), /Mouse|Shift|Space/);
+  panel.setMoves({ kicks: false, flies: false });
+  assert.doesNotMatch(help(), /Roll in flight/);
+}));
+
 test('every option has a row, and none is a control the browser draws', () => {
   withFakeDom(() => {
     const panel = open();

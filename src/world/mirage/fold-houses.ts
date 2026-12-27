@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { seededRandom } from '../random.ts';
 import { fadedDepth, fadeHolds } from './crossfade.ts';
 import { finish, type MirageUniforms } from './finish.ts';
-import { FOLD_LOT } from './fold-layout.ts';
+import { FOLD_LOT, FOLD_VIEW } from './fold-layout.ts';
 import { FOLD_LIGHT_LIT, FOLD_LIGHT_PARS } from './fold-light.ts';
 import { glslNumber, glslVector } from './glsl.ts';
 import { HERD, shellOf } from './herd.ts';
@@ -62,17 +62,19 @@ export function foldFoundation(source: THREE.BufferGeometry): THREE.BufferGeomet
   return geometry;
 }
 
-function houseSkin(assets: TownAssets, level: Level, shared: MirageUniforms, bays: THREE.Texture): THREE.MeshStandardMaterial {
+function houseSkin(assets: TownAssets, level: Level, shared: MirageUniforms, bays: THREE.Texture, uFoldPresence: THREE.IUniform<number>): THREE.MeshStandardMaterial {
   const near = level.name === 'near', { map, normalMap } = assets[level.name];
   const material = new THREE.MeshStandardMaterial({ map, normalMap, roughness: near ? 1 : TOWN.farRough, metalness: near ? 1 : 0 });
   return finish(material, shared, `fold-houses-${level.name}`, {
     fade: 'detail',
     uniforms: {
+      uFoldPresence,
       tTownMask: { value: assets.mask }, tTownSurface: { value: assets.near.surface },
       tTownBays: { value: bays }, uTownLevel: { value: new THREE.Vector3(...townLevel(near)) },
     },
     vertex: TOWN_VERTEX,
-    declare: `uniform float uDusk;\n${TOWN_PARS}\n${FOLD_LIGHT_PARS}`,
+    declare: `${FOLD_VIEW.declare}\nuniform float uDusk;\n${TOWN_PARS}\n${FOLD_LIGHT_PARS}`,
+    cutout: FOLD_VIEW.cutout,
     normal: TOWN_NORMAL,
     fragment: townFragment('', SPILL),
     lit: FOLD_LIGHT_LIT,
@@ -90,7 +92,7 @@ interface FoldHouses {
   update(): void;
 }
 
-export function buildFoldHouses(assets: TownAssets, shared: MirageUniforms, sites: readonly THREE.Matrix4[]): FoldHouses {
+export function buildFoldHouses(assets: TownAssets, shared: MirageUniforms, sites: readonly THREE.Matrix4[], uFoldPresence = { value: 1 }): FoldHouses {
   const group = new THREE.Group(), batches: (() => void)[] = [];
   group.name = 'fold-houses';
   const lots = sites.map((site, i): Lot => ({ site, house: foldHouse(i, sites.length) }));
@@ -102,9 +104,9 @@ export function buildFoldHouses(assets: TownAssets, shared: MirageUniforms, site
   const [near, far] = TOWN.levels, models = { near: shapes(near), far: shapes(far) };
   const bays = baySheet(models.near, models.far), pose = new THREE.Matrix4();
   for (const level of TOWN.levels) {
-    const material = houseSkin(assets, level, shared, bays);
+    const material = houseSkin(assets, level, shared, bays, uFoldPresence);
     if (level === near) material.addEventListener('dispose', () => bays.dispose());
-    const depth = fadedDepth(material, shared, { fade: 'detail' });
+    const depth = fadedDepth(material, shared, { fade: 'detail', pars: FOLD_VIEW.declare, uniforms: { uFoldPresence }, cutout: 'if (shadeNoise >= uFoldPresence) discard;' });
     models[level.name].forEach((source, piece) => {
       const rows = lots.filter(({ house }) => house.piece === piece), first = rows[0];
       if (!first) return;
@@ -128,7 +130,6 @@ export function buildFoldHouses(assets: TownAssets, shared: MirageUniforms, site
         let count = 0;
         for (const { site, house } of rows) {
           const e = site.elements, away = Math.hypot(e[12] - watch.x, e[14] - watch.y);
-          if (e[8] === 0 && e[10] === 0) continue;
           if (!fadeHolds(level.from, level.until, away, watch.z, 0)) continue;
           mesh.setMatrixAt(count, pose.copy(site).scale(scale));
           paints.setXYZW(count, ...house.colour, house.seed);

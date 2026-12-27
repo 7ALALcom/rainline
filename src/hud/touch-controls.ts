@@ -21,8 +21,8 @@ export interface TouchTarget {
 const DRIVING: readonly TouchButton[] = [
   { label: 'Steer left', code: 'ArrowLeft', action: 'hold', cluster: 'steer', size: 'big', icon: 'left' },
   { label: 'Steer right', code: 'ArrowRight', action: 'hold', cluster: 'steer', size: 'big', icon: 'right' },
-  { label: 'Nitro', code: 'ShiftLeft', action: 'hold', cluster: 'drive', size: 'small' },
   { label: 'Drift', code: 'Space', action: 'hold', cluster: 'drive', size: 'small' },
+  { label: 'Nitro', code: 'ShiftLeft', action: 'hold', cluster: 'drive', size: 'small' },
   { label: 'Brake', code: 'ArrowDown', action: 'hold', cluster: 'drive', size: 'small' },
   { label: 'Gas', code: 'ArrowUp', action: 'hold', cluster: 'drive', size: 'big' },
   { label: 'Reset the car', code: 'KeyR', action: 'tap', cluster: 'system', size: 'small', icon: 'reset' },
@@ -45,7 +45,7 @@ interface TouchPad {
   readonly pointers: Set<number>;
 }
 
-export function createTouchControls(target: TouchTarget, kicks: boolean): HTMLElement {
+export function createTouchControls(target: TouchTarget, kicks: boolean) {
   const root = document.createElement('div');
   root.className = 'touch';
   const clusters = new Map<TouchCluster, HTMLElement>();
@@ -55,27 +55,55 @@ export function createTouchControls(target: TouchTarget, kicks: boolean): HTMLEl
     clusters.set(name, cluster);
     root.append(cluster);
   }
-  const steering = new Map<HTMLButtonElement, TouchPad>(), active = new Map<number, TouchPad>();
+  const pads = new Map<HTMLButtonElement, TouchPad>(), active = new Map<number, TouchPad>();
+  const held = new Set<string>();
+  function syncHolds(): void {
+    const wanted = new Set<string>();
+    for (const { spec } of active.values()) if (spec.action === 'hold') {
+      wanted.add(spec.code);
+      if (spec.code === 'ShiftLeft') wanted.add('ArrowUp');
+    }
+    for (const code of held) if (!wanted.has(code)) {
+      held.delete(code);
+      target.release(code);
+    }
+    for (const code of wanted) if (!held.has(code)) {
+      held.add(code);
+      target.hold(code);
+    }
+  }
   function movePointer(id: number, next?: TouchPad): void {
     const prior = active.get(id);
     if (prior === next) return;
     if (prior) {
       active.delete(id);
       prior.pointers.delete(id);
-      if (prior.pointers.size === 0) {
-        if (prior.spec.action === 'hold') target.release(prior.spec.code);
-        prior.button.classList.remove('down');
+      if (prior.pointers.size === 0) prior.button.classList.remove('down');
+    }
+    if (next) {
+      active.set(id, next);
+      if (next.pointers.size === 0) {
+        if (next.spec.action === 'tap') target.tap(next.spec.code);
+        next.button.classList.add('down');
       }
+      next.pointers.add(id);
     }
-    if (!next) return;
-    active.set(id, next);
-    if (next.pointers.size === 0) {
-      if (next.spec.action === 'hold') target.hold(next.spec.code);
-      else target.tap(next.spec.code);
-      next.button.classList.add('down');
-    }
-    next.pointers.add(id);
+    syncHolds();
   }
+  const clear = (): void => {
+    for (const id of active.keys()) movePointer(id);
+  };
+  const life = new AbortController(), { signal } = life;
+  let portrait = window.innerHeight >= window.innerWidth;
+  window.addEventListener('resize', () => {
+    const upright = window.innerHeight >= window.innerWidth;
+    if (portrait !== upright) clear();
+    portrait = upright;
+  }, { signal });
+  window.addEventListener('orientationchange', clear, { signal });
+  window.addEventListener('blur', clear, { signal });
+  window.addEventListener('pagehide', clear, { signal });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); }, { signal });
   for (const spec of touchLayout(kicks)) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -86,17 +114,18 @@ export function createTouchControls(target: TouchTarget, kicks: boolean): HTMLEl
     const pad: TouchPad = { spec, button, pointers: new Set() };
     const press = (event: PointerEvent): void => {
       event.preventDefault();
+      if (spec.code === 'Escape' && !pad.pointers.size) clear();
       button.setPointerCapture(event.pointerId);
       movePointer(event.pointerId, pad);
     };
     const lift = (event: PointerEvent): void => movePointer(event.pointerId);
-    if (spec.cluster === 'steer') {
-      steering.set(button, pad);
+    if (spec.action === 'hold') {
+      pads.set(button, pad);
       button.addEventListener('pointermove', (event) => {
         if (!active.has(event.pointerId)) return;
         const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest('button');
-        const next = hit && steering.get(hit);
-        if (next) movePointer(event.pointerId, next);
+        const next = hit && pads.get(hit);
+        if (next && next.spec.cluster === spec.cluster) movePointer(event.pointerId, next);
       });
     }
     button.addEventListener('pointerdown', press);
@@ -106,5 +135,12 @@ export function createTouchControls(target: TouchTarget, kicks: boolean): HTMLEl
     button.addEventListener('contextmenu', (event) => event.preventDefault());
     clusters.get(spec.cluster)?.append(button);
   }
-  return root;
+  return {
+    element: root,
+    dispose() {
+      clear();
+      life.abort();
+      root.remove();
+    },
+  };
 }

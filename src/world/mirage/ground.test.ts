@@ -7,6 +7,7 @@ import { PLATE_WAVE } from '../../../sim/mirage/world.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { PlanarReflection } from '../../render/reflection.ts';
 import { ROAD } from '../road-material.ts';
+import { BEAM_LIT, BEAM_PARS } from '../road-pool.ts';
 import { createMirageUniforms, roadGain } from './finish.ts';
 import { glslVector } from './glsl.ts';
 import { buildGround, DASH_END, GROUND, layStripe, LINE_VERTEX, PLATE_GRID, PLATE_SHADE, planPlates } from './ground.ts';
@@ -69,7 +70,8 @@ test('the loose plates are made of the same asphalt as the road below them, by d
   assert.ok(lampGain.road[0] > lampGain.road[1] && lampGain.road[1] >= lampGain.road[2] && lampGain.road[2] > lampGain.paint[0], 'warm lamps lift the asphalt more than the white lines on it');
   assert.equal(top.color.clone().multiply(new THREE.Color(...PLATE_SHADE)).getHex(), ROAD.tint);
   for (const look of ['textureGrad( map, vMapUv, roadAcross, roadAlong )', 'textureGrad( roughnessMap,', 'textureGrad( normalMap,']) assert.ok(shader.fragmentShader.includes(look) && below.fragmentShader.includes(look), look);
-  for (const name of ['uGrain', 'uSmear', 'uStreaks']) assert.ok(Reflect.has(shader.uniforms, name) && Reflect.get(shader.uniforms, name) === Reflect.get(below.uniforms, name), `${name} is one for both, so nothing switches when a plate settles`);
+  for (const surface of [shader, below]) assert.ok(surface.fragmentShader.includes(BEAM_PARS) && surface.fragmentShader.includes(BEAM_LIT));
+  for (const name of ['uGrain', 'uSmear', 'uStreaks', 'uBeamCar', 'uBeamRoad', 'tBeam']) assert.ok(Reflect.has(shader.uniforms, name) && Reflect.get(shader.uniforms, name) === Reflect.get(below.uniforms, name), `${name} is one for both, so nothing switches when a plate settles`);
 });
 
 test('a loose plate lies in the same shade as the road below it, so it is not seen before it turns', () => {

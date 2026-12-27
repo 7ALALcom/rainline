@@ -8,7 +8,7 @@ import { CROSSING, foldAt, foldLength, foldStreetFrame } from '../../../sim/mira
 import { buildTrack } from '../../../sim/track.ts';
 import { planCity } from './city.ts';
 import { createMirageUniforms } from './finish.ts';
-import { foldMatrix, foldVerge } from './fold-layout.ts';
+import { foldMatrix, foldSideFrame } from './fold-layout.ts';
 import { buildFoldStreet, foldSheet, STREET } from './fold-street.ts';
 import { partMatrix } from './parts.ts';
 import { planRetaining } from './retaining.ts';
@@ -39,11 +39,11 @@ test('the rising street and returning overhang clear the existing city walls and
   }
   let checked = 0;
   const margin = STREET.run + STREET.depth;
-  for (let s: number = FOLD.sweep[0]; s <= FOLD.sink[1]; s += 2) for (let length = 0; length < CROSSING.length; length += STREET.run) {
-    const { point, forward, normal, right } = foldStreetFrame(track, foldAt(length), 0, s);
+  for (let s: number = FOLD.rise[1]; s <= FOLD.sink[0]; s += 2) for (let length = 0; length < CROSSING.length; length += STREET.run) for (const side of [-1, 0, 1]) {
+    const at = foldAt(length);
+    const { point, forward, normal, right, width: wide } = side ? foldSideFrame(track, at, 0, s, side) : { ...foldStreetFrame(track, at, 0, s), width: STREET.join };
     const y = point.y + foldLift(s);
     if (y < -margin) continue;
-    const sea = foldVerge(-1, y, s), land = foldVerge(1, y, s), wide = Math.max(sea, land);
     const dx = wide * Math.abs(right.x) + margin, dz = wide * Math.abs(right.z) + margin;
     for (let ix = bin(point.x - dx); ix <= bin(point.x + dx); ix++) for (let iz = bin(point.z - dz); iz <= bin(point.z + dz); iz++) for (let iy = bin(y - margin); iy <= bin(y + margin); iy++) {
       const cell = grid.get(key(ix, iy, iz));
@@ -52,7 +52,7 @@ test('the rising street and returning overhang clear the existing city walls and
       for (const p of cell) {
         vertex.set(p.x - point.x, p.y - y, p.z - point.z);
         const across = vertex.dot(right);
-        if (across < -sea || across > land || Math.abs(vertex.dot(forward)) > STREET.run) continue;
+        if (Math.abs(across) > wide || side && across * side < STREET.join || Math.abs(vertex.dot(forward)) > STREET.run) continue;
         const up = vertex.dot(normal);
         assert.ok(up > BLOCKS.walk || up < -STREET.depth, `city at ${p.toArray()} touches street ${length} at progress ${s}`);
       }
@@ -61,11 +61,15 @@ test('the rising street and returning overhang clear the existing city walls and
   assert.ok(checked > 0);
 });
 
-test('the paving blends a full concrete scan into the asphalt and releases its three textures', async (t) => {
+test('the paving and retaining walls use the city scans, release them and light occupied windows only after dusk', async (t) => {
   t.mock.method(THREE.ImageLoader.prototype, 'loadAsync', async (src: string) => ({ src }));
-  const { mesh } = buildFoldStreet(track, createMirageUniforms());
+  const town = new THREE.Texture(), { mesh } = buildFoldStreet(track, createMirageUniforms(), town);
+  let released = false;
+  town.addEventListener('dispose', () => { released = true; });
   const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
   Reflect.apply(mesh.material.onBeforeCompile, mesh.material, [shader, null]);
+  assert.equal(shader.uniforms['tWallTown']?.value, town);
+  assert.match(shader.fragmentShader, /textureGrad\(tWallTown,/);
   assert.match(shader.vertexShader, /vFoldGlow = aFoldGlow/);
   assert.match(shader.fragmentShader, /dot\(vFoldGlow,/);
   await Promise.resolve();
@@ -78,12 +82,55 @@ test('the paving blends a full concrete scan into the asphalt and releases its t
     assert.ok(shader.fragmentShader.includes(`textureGrad(${slot}, slabUv`));
     texture.addEventListener('dispose', () => { disposed++; });
   }
+  for (const [slot, channel] of Object.entries({ tWallStone: 'colour', tWallRelief: 'normal' })) {
+    const texture: unknown = shader.uniforms[slot]?.value;
+    assert.ok(texture instanceof THREE.Texture);
+    assert.deepEqual(texture.image, { src: `mirage/city/blocks-${channel}.webp` });
+    assert.equal(texture.colorSpace, channel === 'colour' ? THREE.SRGBColorSpace : THREE.NoColorSpace);
+    assert.equal(texture.anisotropy, 16);
+    assert.ok(shader.fragmentShader.includes(`textureGrad(${slot}, stoneUv`));
+    texture.addEventListener('dispose', () => { disposed++; });
+  }
+  assert.match(shader.fragmentShader, /float evening = smoothstep\([^)]*uTurn\)/);
+  assert.match(shader.fragmentShader, /\* evening \* occupied \* glass/);
+  assert.doesNotMatch(shader.fragmentShader, /NaN|undefined|Infinity/);
   mesh.geometry.dispose();
   mesh.material.dispose();
-  assert.equal(disposed, 3);
+  assert.equal(disposed, 5);
+  assert.equal(released, false);
+  town.dispose();
 });
 
-test('the pools of light appear with their own lanterns and leave no glow on the empty street', () => {
+test('both retaining walls retreat into their kerbs as the street climbs and return on rewind', () => {
+  const { geometry, update } = foldSheet(track);
+  const wall = geometry.getAttribute('aGallery'), skirt = geometry.getAttribute('aSkirt'), uv = geometry.getAttribute('uv');
+  const heights = (s: number): number[] => {
+    update(s);
+    let sea = 0, land = 0;
+    for (let i = 0; i < wall.count; i++) {
+      const size = wall.getX(i);
+      if (!size) continue;
+      assert.equal(skirt.getX(i), 1);
+      assert.ok(!uv.getX(i) || uv.getX(i) === Math.abs(size));
+      sea = Math.max(sea, -size);
+      land = Math.max(land, size);
+    }
+    return [sea - STREET.depth, land - STREET.depth];
+  };
+  const initial = heights(FOLD.sweep[0]);
+  assert.ok(initial.every((height, i) => height >= (i === 0 ? BLOCKS.seaRise[1] : BLOCKS.landRise[1])));
+  let previous = initial;
+  for (let s: number = FOLD.sweep[0]; s <= FOLD.sweep[1]; s++) {
+    const current = heights(s);
+    assert.ok(current.every((value, i) => value <= (previous[i] ?? 0) + 0.001));
+    previous = current;
+  }
+  assert.ok(heights(FOLD.closed).every((height) => height < STREET.gallery.reveal[0]));
+  assert.deepEqual(heights(FOLD.sweep[0]), initial);
+  geometry.dispose();
+});
+
+test('the pools of light stay under every lantern on the approach, curl and return', () => {
   const { geometry, update } = foldSheet(track);
   const uv = geometry.getAttribute('uv'), apron = geometry.getAttribute('aSkirt'), glow = geometry.getAttribute('aFoldGlow');
   const lights = foldLamps().map((site) => {
@@ -118,8 +165,7 @@ test('the flanking streets curl up and back with the main road, exposing the sam
     for (let i = 0; i < uv.count; i++) {
       if (skirt.getX(i)) continue;
       const lateral = uv.getX(i), at = foldAt(uv.getY(i));
-      const { point, normal } = foldStreetFrame(track, at, lateral, progress);
-      const width = foldVerge(lateral, point.y + foldLift(progress), progress);
+      const { point, normal, width } = foldSideFrame(track, at, lateral, progress);
       assert.ok(width <= foldWidth(lateral, point.y + foldLift(progress)) + 1e-6);
       if (width === BLOCKS.width) expected.add(Math.sign(lateral));
       const height = (position.getX(i) - point.x) * normal.x + (position.getY(i) - point.y) * normal.y + (position.getZ(i) - point.z) * normal.z;
@@ -130,8 +176,7 @@ test('the flanking streets curl up and back with the main road, exposing the sam
         assert.ok(normals.getX(i) * normal.x + normals.getY(i) * normal.y + normals.getZ(i) * normal.z > 0);
       }
     }
-    if (progress === FOLD.sweep[0]) assert.equal(sides.size, 0);
-    if (progress >= 710) assert.deepEqual(sides, new Set([-1, 1]));
+    assert.deepEqual(sides, new Set([-1, 1]));
     assert.deepEqual(sides, expected);
     if (progress === FOLD.closed) assert.deepEqual(Array.from(position.array), saved);
   }

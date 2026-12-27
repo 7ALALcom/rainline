@@ -27,6 +27,8 @@ test('steering, throttle and brake are held, menu actions are tapped', () => {
 });
 
 function touchRig() {
+  const screen = new EventTarget();
+  Object.assign(window, { addEventListener: screen.addEventListener.bind(screen), innerWidth: 375, innerHeight: 740 });
   const controls = createControls(window), buttons = new Map<FakeElement, EventTarget>();
   let hit: FakeElement | null = null;
   Object.assign(document, {
@@ -43,7 +45,7 @@ function touchRig() {
       });
     },
   });
-  createTouchControls(controls, false);
+  const touch = createTouchControls(controls, false);
   function button(label: string) {
     for (const [element, events] of buttons) if (element.getAttribute('aria-label') === label) return { element, events };
     throw new Error(`Missing touch button ${label}`);
@@ -53,8 +55,72 @@ function touchRig() {
     button(label).events.dispatchEvent(Object.assign(new Event(type), { pointerId }));
   }
   const down = () => [...buttons.keys()].filter((element) => element.classes.has('down')).map((element) => element.getAttribute('aria-label'));
-  return { controls, down, fire };
+  return { controls, down, fire, screen, touch };
 }
+
+test('a steering thumb stays independent while one thumb slides from gas to nitro and brake', () => withFakeDom(() => {
+  const { controls, down, fire } = touchRig();
+  fire('Steer left', 'pointerdown', 1);
+  fire('Gas', 'pointerdown', 2);
+  assert.ok(controls.consume('ArrowUp'));
+  fire('Gas', 'pointermove', 2, 'Nitro');
+  assert.deepEqual(down(), ['Steer left', 'Nitro']);
+  assert.deepEqual(controls.read(), { throttle: 1, brake: 0, steer: 1, handbrake: false, boost: true });
+  assert.equal(controls.consume('ArrowUp'), false);
+  fire('Gas', 'pointermove', 2, 'Brake');
+  assert.deepEqual(controls.read(), { throttle: 0, brake: 1, steer: 1, handbrake: false, boost: false });
+  fire('Gas', 'pointermove', 2, 'Steer right');
+  fire('Gas', 'pointermove', 2, 'Pause');
+  assert.deepEqual(down(), ['Steer left', 'Brake']);
+  assert.equal(controls.consume('Escape'), false);
+  fire('Gas', 'pointercancel', 2);
+  assert.deepEqual(down(), ['Steer left']);
+}));
+
+test('Nitro supplies throttle alone and leaves a separately held gas pedal down', () => withFakeDom(() => {
+  const { controls, fire } = touchRig();
+  fire('Nitro', 'pointerdown', 1);
+  assert.equal(controls.read().throttle, 1);
+  fire('Gas', 'pointerdown', 2);
+  fire('Nitro', 'pointerup', 1);
+  assert.equal(controls.read().boost, false);
+  assert.equal(controls.read().throttle, 1);
+  fire('Gas', 'pointerup', 2);
+  assert.equal(controls.read().throttle, 0);
+}));
+
+test('rotation, focus loss, pause and changing venues release the thumbs but toolbar resizing keeps a hold', () => withFakeDom(() => {
+  const { controls, down, fire, screen, touch } = touchRig();
+  const drive = () => { fire('Steer right', 'pointerdown', 1); fire('Nitro', 'pointerdown', 2); };
+  const neutral = () => {
+    assert.deepEqual(controls.read(), { throttle: 0, brake: 0, steer: 0, handbrake: false, boost: false });
+    assert.deepEqual(down(), []);
+  };
+  drive();
+  Object.assign(window, { innerHeight: 680 });
+  screen.dispatchEvent(new Event('resize'));
+  assert.equal(controls.read().boost, true);
+  Object.assign(window, { innerWidth: 740, innerHeight: 375 });
+  screen.dispatchEvent(new Event('resize'));
+  fire('Nitro', 'pointermove', 2, 'Gas');
+  neutral();
+  for (const type of ['blur', 'pagehide', 'orientationchange']) {
+    drive();
+    screen.dispatchEvent(new Event(type));
+    neutral();
+  }
+  drive();
+  fire('Pause', 'pointerdown', 3);
+  assert.ok(controls.consume('Escape'));
+  fire('Pause', 'pointerdown', 4);
+  assert.equal(controls.consume('Escape'), false);
+  fire('Pause', 'pointerup', 3);
+  fire('Pause', 'pointerup', 4);
+  neutral();
+  drive();
+  touch.dispose();
+  neutral();
+}));
 
 test('two thumbs on Drift and an arrow turn the plane over, each arrow to its own side', () => withFakeDom(() => {
   for (const [arrow, side] of [['Steer left', 1], ['Steer right', -1]] as const) {

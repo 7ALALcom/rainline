@@ -3,7 +3,7 @@ import { smoothstep } from '../../../sim/math.ts';
 import { FOLD, foldLift } from '../../../sim/mirage/fold.ts';
 import { BLOCKS, foldLamps, type FoldSite } from '../../../sim/mirage/fold-blocks.ts';
 import type { Track } from '../../../sim/track.ts';
-import { foldMatrix } from './fold-layout.ts';
+import { foldMatrix, foldPresence } from './fold-layout.ts';
 import { glslNumber as n, glslVector as v } from './glsl.ts';
 import { NIGHT } from './night.ts';
 import { ROAD_WEAR } from './road-wear.ts';
@@ -61,13 +61,13 @@ export const lampStreaks = (metres: string, mirrored: string): string => `if (uT
 }`;
 
 export function createLampHeads(track: Track) {
-  const heads = LAMP_HEADS.map(() => new THREE.Vector4()), matrix = new THREE.Matrix4(), head = new THREE.Vector3(), away = new THREE.Vector3();
+  const heads = LAMP_HEADS.map(() => new THREE.Vector4()), matrix = new THREE.Matrix4(), head = new THREE.Vector3();
   const place = (station: number): void => {
-    const lift = foldLift(station);
+    const lift = foldLift(station), presence = foldPresence(station);
     LAMP_HEADS.forEach((site, i) => {
       foldMatrix(track, site, station, matrix);
       head.set(0, lamp.height - inside, lamp.reach).applyMatrix4(matrix);
-      heads[i]?.set(head.x, head.y + lift, head.z, away.setFromMatrixColumn(matrix, 2).length());
+      heads[i]?.set(head.x, head.y + lift, head.z, presence);
     });
   };
   place(FOLD.closed);

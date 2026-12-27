@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../sim/math.ts';
 import { FOLD } from '../../../sim/mirage/fold.ts';
-import { lowerStation, onFold } from '../../../sim/mirage/fold-ride.ts';
+import { CROSSING, foldCross, foldLength, lowerStation, onFold } from '../../../sim/mirage/fold-ride.ts';
 import type { Track } from '../../../sim/track.ts';
 import type { ExhaustKey, OfferExhaust, Tailpipe } from '../../fx/near-exhaust.ts';
 import { foldTransform } from './fold-pose.ts';
 
-const MOTOR = { fade: 10, origin: [0, 0, 0] } as const;
+const MOTOR = { fade: 10, origin: [0, 0, 0], headroom: 6, halfLap: (CROSSING.length + CROSSING.roof) / 2 } as const;
 
 type Pose = Pick<THREE.Object3D, 'position' | 'quaternion'>;
 type Foot = { readonly position?: THREE.Vector3; readonly quaternion: THREE.Quaternion };
@@ -15,10 +15,14 @@ const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), pipe = new TH
 
 export const foldMotor = {
   visible(station: number, progress: number): boolean {
-    if (onFold(station)) return progress > FOLD.rise[0] && progress < FOLD.sink[1];
-    if (station >= FOLD.to && lowerStation(station) <= FOLD.from + FOLD.radius) return progress > FOLD.entry[1];
-    if (station >= FOLD.lower - FOLD.radius && station <= FOLD.from) return progress < FOLD.exit[0];
-    return true;
+    if (onFold(station)) return progress >= FOLD.rise[1] && progress < FOLD.sink[0];
+    const exit = station >= FOLD.to, along = lowerStation(station);
+    if (along < FOLD.lower - FOLD.radius || along > FOLD.from + CROSSING.length) return true;
+    if (progress < FOLD.close[1]) return !exit && (along >= FOLD.lower || progress <= FOLD.close[0]);
+    if (progress > FOLD.open[0]) return exit && (along <= FOLD.from || progress >= FOLD.open[1] || foldCross(FOLD.from, progress).y > MOTOR.headroom);
+    if (along < FOLD.lower || along > FOLD.from) return false;
+    const behind = foldLength(progress) + FOLD.from - along;
+    return exit ? behind > MOTOR.halfLap : behind <= MOTOR.halfLap;
   },
   place(track: Track, station: number, lateral: number, body: Pose, ground: Foot, progress?: number): boolean {
     if (!foldTransform(track, station, lateral, matrix, progress)) return false;

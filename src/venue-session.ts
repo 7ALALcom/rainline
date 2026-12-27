@@ -243,11 +243,15 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
       stage.renderer.toneMapping = id === 'coast' || id === 'world' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
       backdrop.vehicleProbe.invalidate();
 
-      if (loadedCar && loadedCar !== carVisual) loadedCar.root.visible = false;
+      if (loadedCar && loadedCar !== carVisual) {
+        loadedCar.root.visible = false;
+        loadedCar.setBeamReceiver?.(undefined);
+      }
       if (loadedRider && loadedRider !== carVisual) loadedRider.root.visible = false;
       carVisual.root.visible = true;
       carVisual.damage.repair();
       carVisual.setCoastFallback?.(usesCoastReflections(id));
+      carVisual.setBeamReceiver?.(venue.beamReceiver);
       carVisual.setPaint?.(paint);
       loadedCockpit?.setPaint(paint);
       carVisual.setCarbonSpoiler?.(carbonSpoiler);
@@ -265,8 +269,8 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
         roam = backdrop.roam;
       }
 
-      const touchElement = createTouchControls(controls, info.id === 'beaver');
-      hudRoot.append(touchElement);
+      const touch = createTouchControls(controls, info.id === 'beaver');
+      hudRoot.append(touch.element);
       const arcade = createArcadeScores(captureActive ? null : readArcade(window), info.id);
       const vehicleProbe = carVisual.setReflectionProbe ? backdrop.vehicleProbe : null;
 
@@ -311,7 +315,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
         roam,
         vehicleProbe,
         arcade,
-        touchElement,
+        touchElement: touch.element,
         trafficView: null,
         dispose() {
           alive = false;
@@ -322,7 +326,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
           stage.reflection.height = 0;
           leaveRoom();
           if (active.trafficView) active.trafficView.group.visible = false;
-          touchElement.remove();
+          touch.dispose();
           stage.clearAoHidden();
           skids.clear();
           smoke.clear();

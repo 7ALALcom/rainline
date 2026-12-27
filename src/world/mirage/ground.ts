@@ -195,6 +195,7 @@ export function buildGround(track: Track, reflection: PlanarReflection, shared: 
 
   const half = GROUND.lineWidth / 2, front = { value: waveFront(0) }, broken = { plates: true, vertex: RIM_VERTEX, cutout: RIM_CUT }, laidLight = plateLight(PLATE_GRID);
   const top = finish(new THREE.MeshStandardMaterial({ ...surfaceMaps('asphalt', 1 / ROAD.tileMetres), color: GROUND.plateBaked, roughness: 1 }), shared, 'plate-top', {
+    headlights: true,
     ...broken, keepsHue: true, uniforms: { uPlateFront: front, tPlateLight: { value: laidLight } }, declare: `${plateWearPars(track.length)}\n${PLATE_LIGHT_PARS}\n${RIM_FRAGMENT}`, lit: `${PLATE_LIT}\n${plateLit(PLATE_GRID, PLATE_HELD, glslVector(GROUND.lampGain.road))}`,
     fragment: `diffuseColor.rgb *= ${glslVector(PLATE_SHADE)} * ${roadGain(GROUND.dayGain.road, GROUND.lampGain.road)};
 ${ROAD_WEAR_BODY}

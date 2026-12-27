@@ -89,7 +89,20 @@
 }
 
 @media (pointer: coarse) and (orientation: portrait) {
-  .bottom-right :is(.jump-guide, .damage) { position: relative; bottom: 58px; }
+  .bottom-right .damage { position: relative; bottom: calc(var(--aux) + 8px); }
+}
+
+@media (pointer: coarse) and (orientation: portrait), (pointer: coarse) and (max-width: 500px) {
+  .bottom-right .jump-guide { position: fixed; top: calc(var(--roof) + 52px); right: var(--side); }
+  .hud:has(.jump-guide.on)[data-mode='racing'] :is(.score.on, .radio.on, .rival-gap.on) { opacity: 0; visibility: hidden; }
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (max-width: 500px) {
+  .hud:has(.jump-guide.on)[data-mode='racing'] .drift.on { opacity: 0; visibility: hidden; }
+  .bottom-right .jump-guide { top: calc(var(--roof) + 72px); padding: 3px 6px; gap: 2px 4px; }
+  .jump-guide svg { width: 18px; }
+  .jump-words { display: flex; align-items: center; gap: 6px; }
+  .jump-target { font-size: 18px; }
 }
 
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 390px) {
@@ -100,4 +113,10 @@
   .hud .bottom-left { left: calc(var(--side) + var(--dial) + 12px); column-gap: 0; }
   .hud .course-map { display: none; }
   .hud:has(.jump-guide.on)[data-mode='racing'] .rival-gap.on { opacity: 0; visibility: hidden; }
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 300px) {
+  :root { --dial: clamp(64px, 26dvh, 78px); }
+  .hud .bottom-right { row-gap: 2px; }
+  .hud:has(.jump-guide.on)[data-mode='racing'] .radio.on { opacity: 0; visibility: hidden; }
 }

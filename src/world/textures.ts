@@ -144,35 +144,33 @@ export function smokeTexture(): THREE.CanvasTexture {
   return textureOf(canvas, false);
 }
 
-export function headlightBeamTexture(): THREE.CanvasTexture {
-  const width = 128, height = 256;
-  const { canvas, context } = canvasOf(width, height);
-  for (const centre of [0.36, 0.64]) {
-    context.save();
-    context.translate(width * centre, height * 0.98);
-    context.scale(0.2, 1);
-    const gradient = context.createRadialGradient(0, 0, 0, 0, 0, height * 0.95);
-    gradient.addColorStop(0, 'rgba(255,255,255,0.6)');
-    gradient.addColorStop(0.3, 'rgba(255,255,255,0.28)');
-    gradient.addColorStop(1, 'rgba(255,255,255,0)');
-    context.fillStyle = gradient;
-    context.fillRect(-width * 4, -height, width * 8, height);
-    context.restore();
+export const HEADLIGHT = {
+  size: [7.6, 24], lamp: 0.69, pixels: [128, 256],
+  spread: 0.055, radius: 0.28, scatter: 0.23, halo: 2.6,
+  near: [0.01, 0.16], side: [0.56, 0.98], end: [0.43, 0.98],
+  bend: 0.68, fall: 0.42, strength: 0.55,
+} as const;
+
+export function headlightBeamTexture(): THREE.DataTexture {
+  const { pixels: [width, height], size, lamp, spread, radius, scatter, halo, near, side, end, bend, fall, strength } = HEADLIGHT;
+  const data = new Uint8Array(width * height * 4).fill(255);
+  const lobe = (off: number): number => lerp(Math.exp(-0.5 * off * off), Math.exp(-0.5 * off * off / (halo * halo)), scatter);
+  for (let y = 0; y < height; y++) {
+    const along = (y + 0.5) / height, beam = radius + along * size[1] * spread;
+    const reach = strength * smoothstep(...near, along) / (1 + (along / fall) ** 2);
+    for (let x = 0; x < width; x++) {
+      const across = (x + 0.5) / width * 2 - 1, offset = across * size[0] / 2;
+      const skirt = (1 - smoothstep(...side, Math.abs(across))) * (1 - smoothstep(...end, Math.hypot(along, across * bend)));
+      const a = lobe((offset - lamp) / beam), b = lobe((offset + lamp) / beam);
+      data[(y * width + x) * 4 + 3] = Math.round(255 * reach * skirt * (a + b - a * b));
+    }
   }
-  context.globalCompositeOperation = 'destination-in';
-  const start = context.createLinearGradient(0, height, 0, height * 0.86);
-  start.addColorStop(0, 'rgba(255,255,255,0)');
-  start.addColorStop(1, 'rgba(255,255,255,1)');
-  context.fillStyle = start;
-  context.fillRect(0, 0, width, height);
-  const sides = context.createLinearGradient(0, 0, width, 0);
-  sides.addColorStop(0, 'rgba(255,255,255,0)');
-  sides.addColorStop(0.2, 'rgba(255,255,255,1)');
-  sides.addColorStop(0.8, 'rgba(255,255,255,1)');
-  sides.addColorStop(1, 'rgba(255,255,255,0)');
-  context.fillStyle = sides;
-  context.fillRect(0, 0, width, height);
-  return textureOf(canvas, false);
+  const texture = new THREE.DataTexture(data, width, height);
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 export function edgeGlowTexture(): THREE.CanvasTexture {

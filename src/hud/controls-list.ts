@@ -25,6 +25,16 @@ const KICKS: readonly ControlLine[] = [line('Bump left', 'Z'), line('Bump right'
 
 export const controlLines = ({ kicks, flies }: CourseMoves): readonly ControlLine[] => [...DRIVING, ...VIEWING, ...kicks ? KICKS : LOOK_BACK, ...flies ? FLYING : []];
 
+export const touchLines = ({ kicks, flies }: CourseMoves): readonly ControlLine[] => [
+  line('Slide to steer', '←', '→'),
+  line('Accelerate', 'Gas'),
+  line('Accelerate with boost', 'Nitro'),
+  line('Brake or reverse', 'Brake'),
+  line('Slide through turns', 'Drift', '←', '→'),
+  ...flies ? [line('Roll in flight', 'Drift', '←', '→')] : [],
+  ...kicks ? [line('Bump sideways', 'Bump left', 'Bump right')] : [],
+];
+
 export function drawControls(className: string, lines: readonly ControlLine[]): HTMLUListElement {
   const list = make('ul', className);
   list.append(...lines.map(({ keys, action }) => {

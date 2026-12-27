@@ -50,10 +50,10 @@ export const NIGHT = {
   concrete: [0.74, 0.72, 0.69],
   gantries: [770, 868, 1066, 1236],
   clearances: [
-    { fixtures: [663, 689], withdraw: [FOLD.entry[0], 876], restore: [FOLD.sink[1], FOLD.recover] },
+    { fixtures: [663, 689], withdraw: [FOLD.close[0], 848], restore: [FOLD.sink[1], FOLD.recover] },
     { fixtures: [770, 771], withdraw: null, restore: [FOLD.entry[0], 876] },
-    { fixtures: [845, 845], withdraw: null, restore: [960, FOLD.open[1]] },
-    { fixtures: [868, 871], withdraw: [FOLD.closed, 938], restore: [960, FOLD.open[1]] },
+    { fixtures: [845, 845], withdraw: null, restore: [1011, FOLD.open[1]] },
+    { fixtures: [868, 871], withdraw: [FOLD.exit[0], FOLD.open[0]], restore: [1011, FOLD.open[1]] },
   ],
   streetLight: [1, 0.76, 0.52],
   dusk: { over: [0.28, 0.72], glass: [0.17, 0.165, 0.155] },
