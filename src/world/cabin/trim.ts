@@ -22,10 +22,13 @@ export const TRIM = {
   vinyl: 0.55,
   enamel: { fade: [0.52, 0.8, 0.9], chroma: [0.7, 0.92] },
   close: 0.36,
+  over: { above: 0.1, behind: -0.45, near: 0.04, share: 0.05, lining: 0.37, lift: 0.0005 },
   lamps: { colours: [[1, 0.5, 0.1], [1, 0.4, 0.06], [1, 0.17, 0.03], [1, 0.05, 0.02]], off: 0.004, cap: 0.35 },
   lifted: { factor: -1, units: -4 },
   code: 255,
 } as const;
+
+export const overDepth = (away: number, lining = false): number => TRIM.over.share - 1 - TRIM.over.share * TRIM.over.near / away - (lining ? 0 : TRIM.over.lift);
 
 export interface SheetMarks {
   readonly cells: readonly THREE.Vector4[];
@@ -96,7 +99,8 @@ if (${isKind('lamp')}) {
   vGlow = tint * mix(${glsl(lamps.off)}, uGlow.x, lit);
 }
 if (${isKind('needle')}) vGlow = vTone * uGlow.y;
-if (${isKind('sleeve')} && gl_Position.w < ${glsl(TRIM.close)}) gl_Position.z = gl_Position.w * mix(-1.0, projectionMatrix[ 3 ][ 2 ] / ${glsl(TRIM.close)} - projectionMatrix[ 2 ][ 2 ], gl_Position.w / ${glsl(TRIM.close)});`,
+if (${isKind('sleeve')} && gl_Position.w < ${glsl(TRIM.close)}) gl_Position.z = gl_Position.w * mix(-1.0, projectionMatrix[ 3 ][ 2 ] / ${glsl(TRIM.close)} - projectionMatrix[ 2 ][ 2 ], gl_Position.w / ${glsl(TRIM.close)});
+if (vCabinPlace.y > ${glsl(TRIM.over.above)} && vCabinPlace.z > ${glsl(TRIM.over.behind)}) gl_Position.z = ${glsl(TRIM.over.share - 1)} * gl_Position.w - ${glsl(TRIM.over.share * TRIM.over.near)} - (_tint.g < ${glsl(TRIM.over.lining)} ? ${glsl(TRIM.over.lift)} * gl_Position.w : 0.0);`,
 });
 
 const DECLARE = `

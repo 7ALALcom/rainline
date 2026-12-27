@@ -9,10 +9,13 @@ import { readModel } from '../../render/models.ts';
 import { RENDER } from '../../render/stage.ts';
 import { drawnOutside, keepDry, withinHull } from './dry.ts';
 import { createLining, LINING } from './hull.ts';
+import { overDepth, TRIM } from './trim.ts';
 
 const VIEW = { fov: 100, drop: 14, across: 14, down: 8, aspect: 16 / 9, step: 0.02 }, SEAS = [[0.39, 0, 0], [0.39, 0.12, 0], [0.5, 0.05, 0.05], [0.3, -0.05, -0.12]] as const, DASH = { x: -0.35, z: 0.62, y: [0.66, 0.86], rays: 60 } as const;
 
 const TILT = { fov: 68, aspect: 16 / 9, leans: [-0.36, -0.2, 0.2, 0.36], across: 13, down: 9 };
+
+const VISOR = { middles: [0, 0.68], half: 0.17, step: 0.01, ahead: [0.33, 0.415], low: 0.21, high: 0.14 } as const;
 
 const plain = (): THREE.ShaderMaterial => new THREE.ShaderMaterial({ vertexShader: 'void main(){ gl_Position = vec4(0.0); }', fragmentShader: 'void main() {\n  gl_FragColor = vec4(1.0);\n}' });
 
@@ -93,6 +96,33 @@ test('a head that tilts in a steep bank sees the dark ceiling where the roof is 
     }
   }
   assert.ok(cut > 0, 'no part of the roof is cut away, the ceiling is no longer needed');
+});
+
+test('the visors hang whole in front of the low lining, also where their ends sink into it', async () => {
+  const { walls } = await fittedCabin(), trim = walls.find(({ name }) => name === 'CabinTrim'), cast = new THREE.Raycaster(), eye = new THREE.Vector3(...CABIN.eye), ahead = new THREE.Vector3(0, 0, CABIN.lookAhead).normalize(), spot = new THREE.Vector3();
+  assert.ok(trim);
+  const { geometry } = trim, index = geometry.getIndex(), tint = geometry.getAttribute('_tint'), split = { lining: new Array<number>(), visors: new Array<number>() };
+  for (let i = 0; index && i < index.count; i += 3) {
+    const corners = [index.getX(i), index.getX(i + 1), index.getX(i + 2)], tone = tint.getY(corners[0] ?? 0);
+    spot.fromBufferAttribute(geometry.getAttribute('position'), corners[0] ?? 0).applyMatrix4(trim.matrix);
+    if (spot.y > VISOR.high) (tone < TRIM.over.lining ? split.visors : split.lining).push(...corners);
+  }
+  const part = (corners: readonly number[]): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geometry.clone().setIndex([...corners]), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    mesh.matrixAutoUpdate = false;
+    mesh.matrixWorld.copy(trim.matrixWorld);
+    return mesh;
+  };
+  const lining = part(split.lining), visors = part(split.visors);
+  let sunk = 0;
+  for (const middle of VISOR.middles) for (let x = -VISOR.half; x <= VISOR.half; x += VISOR.step) for (let z = VISOR.ahead[0]; z <= VISOR.ahead[1]; z += VISOR.step) {
+    cast.set(eye, spot.set(CABIN.seat[0] - middle - x, CABIN.seat[1] + VISOR.low, CABIN.seat[2] + z).sub(eye).normalize());
+    const [visor, roof] = [visors, lining].map((mesh) => (cast.intersectObject(mesh, false)[0]?.distance ?? Infinity) * cast.ray.direction.dot(ahead));
+    if (visor === undefined || roof === undefined || visor === Infinity || roof === Infinity) continue;
+    if (roof < visor) sunk++;
+    assert.ok(overDepth(visor) < overDepth(roof, true), `the lining cuts the visor ${x.toFixed(2)} m beside ${middle}: ${visor} behind ${roof}`);
+  }
+  assert.ok(sunk > 10, 'the visors no longer sink into the lining, the lift is not needed');
 });
 
 test('no part of the cabin reaches under its dark floor', async () => {

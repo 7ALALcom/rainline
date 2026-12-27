@@ -6,6 +6,7 @@ import { smoothstep } from '../../../sim/math.ts';
 import { STATION } from '../../../sim/mirage/course.ts';
 import { CAR_LAMPS, lampNear } from '../mirage/lamps.ts';
 import { leaveRoom, lightRoom } from '../tunnel-room.ts';
+import { pair } from './glsl.ts';
 import { cabinDeclare, cabinFragment, CABIN_LIGHT, CabinLight, cabinLights, cabinVertex, passing, streetLamps } from './light.ts';
 import { paneThrough } from './openings.ts';
 import { glassSky } from './windscreen.ts';
@@ -74,6 +75,17 @@ test('the light comes in at the front and fades towards the driver, the roof kee
   const text = cabinFragment(standard.fragmentShader, { panes, declare: cabinDeclare(panes, wheel), chunk: THREE.ShaderChunk.lights_fragment_begin }, { key: 'test' }), order = ['cabinReach = max(', `cabinFill *= mix(${windows}, 1.0, cabinReach);`, `* mix(${bounce}, 1.0, cabinReach) + `, 'cabinFill = mix(cabinFill, '].map((part) => text.indexOf(part));
   assert.ok(order.every((at, i) => at > (order[i - 1] ?? 0)), `${order}`);
   assert.ok(text.includes(`seen *= mix(${sun}, 1.0, cabinReach) * cabinRim(`));
+});
+
+test('by day the road and the bonnet light the lining over the driver from below, at night it stays as dark as before', () => {
+  const light = new CabinLight(panes, wheel), { roof: { near }, held } = CABIN_LIGHT, { uCabinDay } = light.uniforms;
+  const text = cabinFragment(standard.fragmentShader, { panes, declare: cabinDeclare(panes, wheel), chunk: THREE.ShaderChunk.lights_fragment_begin }, { key: 'test' });
+  light.setNight(1);
+  assert.deepEqual(uCabinDay.value.toArray(), [0, 0]);
+  light.setNight(0);
+  assert.deepEqual(uCabinDay.value.toArray(), [1, held.day]);
+  assert.ok(text.includes(`max(smoothstep(${pair(near)}, vViewPosition.z), uCabinDay.x)`));
+  assert.ok(text.indexOf('cabinFill /= 1.0 + uCabinDay.y') < text.indexOf('vViewPosition.z), uCabinDay.x)'), 'the bright front is held back before the lining is lifted');
 });
 
 test('suede swallows most of the glare that smooth trim gives back', () => {

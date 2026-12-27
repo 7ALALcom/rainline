@@ -9,7 +9,7 @@ import { WIPERS, Wipers } from './wipers.ts';
 export const GLASS = {
   front: { wide: [1.81, 1.4], tall: 1.1 },
   side: { wide: [1.42, 1.0], tall: 0.37 },
-  band: { solid: 0.005, dots: 0.023, pitch: 0.0019, size: 0.46, blend: [0.06, 0.15], black: 0.0025 },
+  band: { solid: 0.005, dots: 0.023, pitch: 0.0019, size: 0.46, blend: [0.06, 0.15], black: 0.0025, sheen: 0.034 },
   sensor: { half: 0.032, tall: 0.105, slant: 0.14 },
   shade: { from: 0.125, to: 0.03, most: 0.4 },
   clear: 0.035,
@@ -249,7 +249,7 @@ ${surface(side, true)}${DROPS_GLSL}${SALT_GLSL}${opening(side)}
   }
   if (blade > 0.0) metal = max(leftArc.sheen, rightArc.sheen) * (uGlassSky * ${glsl(SHEEN.sky)} + glow * ${glsl(SHEEN.glow)} + ${vector(shine.street.map((part) => part * SHEEN.street))} * uGlassRain.w);`}
   float hidden = max(black, blade), cover = 1.0 - (1.0 - hidden) * (1.0 - tint) * ${glsl(1 - GLASS.clear)} * (1.0 - wet);
-  gl_FragColor = vec4(added * (1.0 - hidden) + ${glsl(band.black)} * hidden * (1.0 + 4.0 * uGlassSky) + metal * (1.0 - black), cover);
+  gl_FragColor = vec4(added * (1.0 - hidden) + hidden * (${glsl(band.black)} + ${glsl(band.sheen)} * uGlassSky) + metal * (1.0 - black), cover);
 }`;
 }
 

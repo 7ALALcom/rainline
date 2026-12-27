@@ -17,13 +17,14 @@ export const CABIN_LIGHT = {
   depth: { least: 0.4, from: [0.1, 0.9] },
   falls: { ahead: [0.34, 0.66], above: [-0.08, 0.04], windows: 0.36, bounce: 0.42, sun: 0.4 },
   roof: { above: [0.1, 0.16], near: [0.3, 0.48] },
+  held: { night: 0, day: 0.6 },
   calm: { share: 0.45, day: [1.07, 1, 0.88], night: [0.97, 1, 1.05] },
   inner: { low: 0.16, high: 0.9, way: [-0.45, 0.55] },
   chrome: { day: [1.05, 1.14], night: [1.18, 1.42] },
   shaded: [0.012, 0.075],
   relief: [0.16, 0.84],
   nap: 0.5,
-  felt: { sun: 0.08, sky: 0.3 },
+  felt: { sun: 0.4, sky: 0.3 },
   glint: 0.55,
   aside: 2.8,
   unseen: 0.0002,
@@ -40,6 +41,7 @@ export interface CabinUniforms {
   readonly uCabinGauge: THREE.IUniform<THREE.Vector3>;
   readonly uCabinFill: THREE.IUniform<THREE.Vector2>;
   readonly uCabinGain: THREE.IUniform<THREE.Vector2>;
+  readonly uCabinDay: THREE.IUniform<THREE.Vector2>;
   readonly uCabinCalm: THREE.IUniform<THREE.Vector3>;
   readonly uCabinChrome: THREE.IUniform<THREE.Vector2>;
   readonly uCabinHands: THREE.IUniform<THREE.Vector3[]>;
@@ -129,7 +131,8 @@ cabinFill += (cabinOutside(vec3(0.0, 1.0, 0.0)) * uCabinFill.y + uCabinSky[0] * 
 cabinFill = mix(cabinFill, uCabinCalm * dot(cabinFill, ${LUMA}), ${glsl(calm.share)});
 float cabinKept = cabinBesideHands(vCabinPlace, cabinNormal);
 cabinFill *= cabinKept;
-cabinFill *= mix(1.0, smoothstep(${pair(roof.near)}, vViewPosition.z), smoothstep(${pair(roof.above)}, vCabinPlace.y));
+cabinFill /= 1.0 + uCabinDay.y * dot(cabinFill, ${LUMA});
+cabinFill *= mix(1.0, max(smoothstep(${pair(roof.near)}, vViewPosition.z), uCabinDay.x), smoothstep(${pair(roof.above)}, vCabinPlace.y));
 if (uCabinGauge.x > 0.0) cabinFill += uCabinGauge * cabinGlow(cabinNormal, ${vector(dial.at)}, ${vector(dial.face)}) * smoothstep(${pair(dial.below)}, vCabinPlace.y) + uCabinGauge.x * ${vector(screen.colour)} * cabinGlow(cabinNormal, ${vector(screen.at)}, ${vector(screen.face)});
 #if defined( RE_IndirectDiffuse )
   irradiance *= min(dot(vCabinShare, vec3(1.0)), 1.0);
@@ -156,6 +159,7 @@ uniform vec3 uCabinSky[ 3 ];
 uniform vec3 uCabinGauge;
 uniform vec2 uCabinFill;
 uniform vec2 uCabinGain;
+uniform vec2 uCabinDay;
 uniform vec3 uCabinCalm;
 uniform vec2 uCabinChrome;
 varying vec3 vCabinPlace;
@@ -225,6 +229,7 @@ export function blankUniforms(): CabinUniforms {
     uCabinGauge: { value: new THREE.Vector3() },
     uCabinFill: { value: new THREE.Vector2(CABIN_LIGHT.fill.night, CABIN_LIGHT.bounce.night) },
     uCabinGain: { value: new THREE.Vector2(CABIN_LIGHT.gain.sun.night, CABIN_LIGHT.gain.lamp.night) },
+    uCabinDay: { value: new THREE.Vector2(0, CABIN_LIGHT.held.night) },
     uCabinCalm: { value: new THREE.Vector3(...CABIN_LIGHT.calm.night) },
     uCabinChrome: { value: new THREE.Vector2(...CABIN_LIGHT.chrome.night) },
     uCabinHands: { value: restingPalms() },
@@ -263,9 +268,10 @@ export class CabinLight {
   }
 
   setNight(night: number): void {
-    const { fill, bounce, gain: { sun, lamp }, street, calm, chrome, dial: { colour, strength } } = CABIN_LIGHT, { uCabinCalm, uCabinChrome } = this.uniforms;
+    const { fill, bounce, gain: { sun, lamp }, held, street, calm, chrome, dial: { colour, strength } } = CABIN_LIGHT, { uCabinCalm, uCabinChrome } = this.uniforms;
     this.uniforms.uCabinFill.value.set(lerp(fill.day, fill.night, night), lerp(bounce.day, bounce.night, night));
     this.uniforms.uCabinGain.value.set(lerp(sun.day, sun.night, night), lerp(lamp.day, lamp.night, night));
+    this.uniforms.uCabinDay.value.set(1 - night, lerp(held.day, held.night, night));
     this.uniforms.uCabinGauge.value.set(...colour).multiplyScalar(strength * night);
     this.panes.forEach(({ name }, i) => this.street[i]?.fromArray(name === 'front' ? street.front : street.side).multiplyScalar(night));
     this.night = night;

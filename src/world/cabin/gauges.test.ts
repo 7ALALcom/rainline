@@ -50,6 +50,15 @@ test('the glass over a dial gives back a little of what stands outside, never en
   assert.doesNotMatch(GLASS, /NaN|undefined|texture2D|texture\(/);
 });
 
+test('every dial lies in a well, its dark wall and its needle throw their shade the same way onto the paper', () => {
+  const { wall, shade, paper } = GAUGES, [across, down] = wall.casts;
+  assert.ok(down > 0 && Math.abs(across) < down && wall.from + wall.soft < 1 && wall.tone[0] < wall.tone[1] && wall.tone[1] < Math.min(...paper.tone) / 3);
+  for (const { reach, half, off, blur } of [shade.main, shade.small]) assert.ok(Math.sign(off[0]) === Math.sign(across) && off[1] > 0 && off[1] <= down * 1.2 && reach[0] < reach[1] && reach[1] + off[1] < wall.from && half > 0 && blur > 0);
+  assert.ok(wall.dark < 0.7 && shade.dark < wall.dark, 'the figures stay readable in the shade');
+  for (const turned of ['uNeedles.x', 'vMapUv.x < 0.75 ? uNeedles.y : uNeedles.z']) assert.ok(GLASS.includes(`needleShade(rimAt, ${turned}, `));
+  assert.doesNotMatch(GLASS, /fwidth|dFdx/, 'the edge is measured outside the branch');
+});
+
 test('by day the screen is dimmer than the road outside, and its glass gives back a soft part of the sky', () => {
   const { screen, figures } = GAUGES, { least, most, across, edge } = screen.veil;
   assert.ok(screen.day < 0.6 && figures.day < 0.6 && screen.night > 0.15 && figures.night > 0.25);

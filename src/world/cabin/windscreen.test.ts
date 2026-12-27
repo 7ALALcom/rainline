@@ -45,6 +45,13 @@ test('dots smaller than about seven pixels melt into an even shade instead of a 
   for (const side of [false, true]) assert.ok(glassFragment(panes, side).includes(`smoothstep(${whole}, ${melted}, print)`));
 });
 
+test('the black print around the glass is dull enamel by day and stays black at night and in the tunnel', () => {
+  const { black, sheen } = GLASS.band, lit = (weather: Parameters<typeof glassSky>[0]): readonly number[] => glassSky(weather).map((sky) => black + sheen * sky);
+  for (const part of lit({ night: 0, dusk: 0, shelter: 0 })) assert.ok(part > 0.015 && part < 0.035, `${part} by day`);
+  for (const part of [...lit({ night: 1, dusk: 0, shelter: 0 }), ...lit({ night: 0, dusk: 0, shelter: 1 })]) assert.ok(part < 0.008, `${part} in the dark`);
+  assert.ok(glassFragment([front], false).includes(`hidden * (${black} + ${sheen} * uGlassSky)`));
+});
+
 test('the black edge, the wipers and the drops count as part of the car, the dots and the clear glass do not', () => {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1)), print = new Windscreen(panes, blankUniforms()).fit(mesh, false), { material } = print;
   assert.ok(mesh.children.includes(print) && print.geometry === mesh.geometry);

@@ -48,6 +48,15 @@ test('shaders never raise a possibly negative number to a power', () => {
   }
 });
 
+test('no shader names anything with a word its language keeps for itself', () => {
+  const kept = ['cast', 'flat', 'half', 'long', 'short', 'double', 'fixed', 'input', 'output', 'filter', 'common', 'partition', 'active', 'sample', 'patch', 'resource', 'static', 'public', 'extern', 'interface', 'template', 'inline', 'union', 'smooth', 'precise'];
+  const named = new RegExp(`\\b(?:float|int|uint|bool|[biu]?vec[234]|mat[234]|sampler2D|samplerCube)\\s+(?:${kept.join('|')})\\b`);
+  assert.ok(named.test('float shade(vec2 at, vec3 cast){') && !named.test('float castShare = 1.0;'));
+  for (const { path, lines } of sources.filter((source) => source.path.startsWith('src') && !source.path.endsWith('.test.ts'))) {
+    lines.forEach((line, i) => assert.ok(!named.test(line), `${path}:${i + 1} gives a shader a reserved word as a name`));
+  }
+});
+
 test('no source file grows past the size limit', () => {
   for (const { path, lines } of sources) assert.ok(lines.length <= MAX_LINES, `${path} has ${lines.length} lines`);
 });

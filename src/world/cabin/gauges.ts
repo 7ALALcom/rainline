@@ -22,8 +22,10 @@ export const GAUGES = {
   onCourse: 40,
   digits: 3,
   face: { day: 0.05, night: 0.13, colour: [0.94, 0.94, 1.22], rough: 0.72 },
-  paper: { tone: [0.62, 0.54, 0.44], down: 0.13, edge: [0.62, 1.08], dark: 0.3 },
-  glass: { dome: 0.46, soft: 0.1, least: 0.07, bent: 4, most: 0.16 },
+  paper: { tone: [0.56, 0.49, 0.405], down: 0.13, edge: [0.62, 1.08], dark: 0.3 },
+  wall: { from: 0.952, soft: 0.01, tone: [0.01, 0.085], lit: [-0.2, 0.95], casts: [-0.02, 0.085], blur: 0.055, dark: 0.55 },
+  shade: { dark: 0.5, main: { reach: [0.49, 0.83], half: 0.028, off: [-0.02, 0.055], blur: 0.028, hub: 0 }, small: { reach: [-0.1, 0.74], half: 0.045, off: [-0.03, 0.09], blur: 0.05, hub: 0.15 } },
+  glass: { dome: 0.46, soft: 0.1, least: 0.09, bent: 4, most: 0.2 },
   screen: { day: 0.42, night: 0.3, rough: 0.1, veil: { least: 0.012, most: 0.04, across: [0.62, -0.78], edge: [-0.4, 0.5] } },
   figures: { day: 0.48, night: 0.42, colour: [1, 0.93, 0.8] },
   needle: { day: 0.12, night: 0.5 },
@@ -70,6 +72,7 @@ uniform vec4 uSpeed;
 uniform float uUnit;
 uniform vec3 uGear;
 uniform vec3 uDot;
+uniform vec3 uNeedles;
 float glyph(vec2 cell, float digit, vec2 across, vec2 down){
   if (cell.x <= 0.0 || cell.x >= 1.0 || cell.y <= 0.0 || cell.y >= 1.0) return 0.0;
   return textureGrad(uGlyphs, vec2((digit + cell.x) * ${glsl(cellShare)}, cell.y * ${glsl(digitShare)}), across, down).r;
@@ -77,6 +80,12 @@ float glyph(vec2 cell, float digit, vec2 across, vec2 down){
 float drawnFigure(vec2 off, float digit, vec2 size, vec2 slide, vec2 across, vec2 down){
   vec2 room = size * (digit > ${sign} ? ${glsl(GLYPHS.sign.grows)} : 1.0), scale = vec2(${glsl(cellShare)}, ${glsl(digitShare)});
   return glyph(off / room + 0.5 + slide, digit, across / room * scale, down / room * scale);
+}
+float needleShade(vec2 at, float turned, vec4 needle, vec3 thrown){
+  vec2 way = vec2(sin(turned), -cos(turned)), from = at - thrown.xy;
+  float along = dot(from, way), aside = abs(from.x * way.y - from.y * way.x);
+  float arm = (1.0 - smoothstep(needle.z - thrown.z, needle.z + thrown.z, aside)) * smoothstep(needle.x - thrown.z, needle.x + thrown.z, along) * (1.0 - smoothstep(needle.y - thrown.z, needle.y + thrown.z, along));
+  return max(arm, needle.w > 0.0 ? 1.0 - smoothstep(needle.w - thrown.z, needle.w + thrown.z, length(from)) : 0.0);
 }`;
 
 const DIAL = `
@@ -111,12 +120,17 @@ export const SCREEN = `
   totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(uFigures), ring * uDot.z);
   totalEmissiveRadiance = mix(totalEmissiveRadiance, ${vector(GAUGES.dot.colour)} * uFigures, core * uDot.z) + ${vector(GAUGES.dot.colour)} * (halo * uFigures * uDot.z * (1.0 - ring));`;
 
-const { paper, glass } = GAUGES;
+const { paper, glass, wall, shade } = GAUGES;
+
+const shadeOf = ({ reach, half, off, blur, hub }: typeof shade.main | typeof shade.small, turned: string): string => `needleShade(rimAt, ${turned}, ${vector([...reach, half, hub])}, ${vector([...off, blur])})`;
 
 export const GLASS = `
   vec2 rimAt = (onMain ? faceAt : fract(vMapUv * vec2(4.0, 2.0))) * 2.0 - 1.0;
   float recess = mix(1.0, ${glsl(paper.dark)}, smoothstep(${pair(paper.edge)}, length(rimAt - vec2(0.0, ${glsl(paper.down)}))));
   diffuseColor.rgb *= ${vector(paper.tone)} * recess;
+  float rimFar = length(rimAt), rimSoft = max(max(dialStep.x, dialStep.y) * (onMain ? 1.0 : 2.0), ${glsl(wall.soft)}), rimWall = smoothstep(${glsl(wall.from)} - rimSoft, ${glsl(wall.from)} + rimSoft, rimFar);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(mix(${pair(wall.tone)}, smoothstep(${pair(wall.lit)}, rimAt.y))), rimWall);
+  paperLit = 1.0 - (1.0 - rimWall) * max(${glsl(wall.dark)} * smoothstep(${glsl(wall.from - wall.blur)}, ${glsl(wall.from + wall.blur)}, length(rimAt - ${vector(wall.casts)})), ${glsl(shade.dark)} * (onMain ? ${shadeOf(shade.main, 'uNeedles.x')} : ${shadeOf(shade.small, 'vMapUv.x < 0.75 ? uNeedles.y : uNeedles.z')}));
   vec3 glassEye = cabinWay(normalize(vViewPosition)), glassOut = cabinWay(normal);
   vec3 glassTurned = normalize(glassOut + (vec3(rimAt.x, 0.0, 0.0) - cross(glassOut, vec3(1.0, 0.0, 0.0)) * rimAt.y) * ${glsl(glass.dome)}), glassWay = reflect(-glassEye, glassTurned);
   vec3 glassOpen = cabinPanes(vCabinPlace, glassWay, ${glsl(glass.soft)}, vec3(1.0));
@@ -126,9 +140,12 @@ export const GLASS = `
   totalEmissiveRadiance += shine / (1.0 + max3(shine) / ${glsl(glass.most)});`;
 
 const SURFACE = `
+float paperLit = 1.0;
+vec2 dialStep = fwidth(vMapUv) * vec2(4.0, 2.0);
 if (!onScreen) {${GLASS}
 }
 totalEmissiveRadiance += diffuseColor.rgb * (onScreen ? vec3(uBacklight.y) : ${vector(GAUGES.face.colour)} * uBacklight.x);
+diffuseColor.rgb *= paperLit;
 if (onMain) {${DIAL}
 }
 if (onScreen) {${SCREEN}
@@ -163,6 +180,7 @@ export class Gauges {
     uUnit: { value: 0 },
     uGear: { value: new THREE.Vector3(1, 1, 1) },
     uDot: { value: new THREE.Vector3() },
+    uNeedles: { value: new THREE.Vector3() },
     uFigures: { value: 0 },
     uBacklight: { value: new THREE.Vector2() },
   };
@@ -174,6 +192,7 @@ export class Gauges {
     angles.boost = damp(angles.boost, needleAngle(boost, 1), GAUGES.needleRate, dt);
     this.heat = damp(this.heat, GAUGES.heat.cold + GAUGES.heat.warm * clamp(rpm, 0, 1), GAUGES.heat.rate, dt);
     angles.heat = needleAngle(this.heat, 1);
+    this.uniforms.uNeedles.value.set(angles.main, angles.boost, angles.heat);
     this.gear = gear;
     if (glyph !== this.glyph) {
       uGear.value.set(this.glyph, glyph, 0);

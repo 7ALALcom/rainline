@@ -6,7 +6,7 @@ import { openModel } from '../../../tools/parcels.ts';
 import { RENDER } from '../../render/stage.ts';
 import { blankUniforms, CABIN_LIGHT, cabinDeclare, cabinFragment, cabinVertex, type Dress } from './light.ts';
 import { paneThrough } from './openings.ts';
-import { createCoats, sheetMarks, TRIM, trimDress } from './trim.ts';
+import { createCoats, overDepth, sheetMarks, TRIM, trimDress } from './trim.ts';
 import { WEAR, WEAR_SHINE, WEAR_SURFACE } from './wear.ts';
 
 const at = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
@@ -67,6 +67,15 @@ test('what lies close to the eye is softer than its picture and shows less of it
   });
   assert.ok(vertex.includes('varying vec2 vEven;') && vertex.includes('vEven = ') && dress.declare?.includes('varying vec2 vEven;'));
   assert.ok(CABIN_LIGHT.felt.sun * TRIM.cloth + 1 - TRIM.cloth > 0 && CABIN_LIGHT.felt.sky * TRIM.cloth + 1 - TRIM.cloth > 0);
+});
+
+test('what hangs over the driver is drawn whole however near it is, in its own order and before the rest of the world', () => {
+  const { above, behind, near, share, lining, lift } = TRIM.over, { standard } = THREE.ShaderLib, vertex = cabinVertex(standard.vertexShader, trimDress(sheetMarks({ name: 'Trim', userData: { cells, bump: 1.5 } }), new THREE.Texture(), { uLamps: { value: new THREE.Vector4() }, uGlow: { value: new THREE.Vector2() } }));
+  const { elements } = new THREE.PerspectiveCamera(60, 16 / 9, RENDER.near, RENDER.far).projectionMatrix, seen = (away: number): number => (elements[14] ?? 0) / away - (elements[10] ?? 0);
+  assert.ok(above > 0 && near < RENDER.near / 5 && overDepth(near, true) > -1.000001 && overDepth(near * 1.02) > -1);
+  assert.ok(behind < -TRIM.close && behind > -0.5, 'the visor and the lining, never the mirror and its housing');
+  for (let away = near + 0.01; away < 1.5; away += 0.01) assert.ok(overDepth(away) > overDepth(away - 0.01) && overDepth(away, true) < seen(Math.max(away, RENDER.near * 1.1)), `${away} m`);
+  assert.ok(vertex.indexOf('vCabinPlace = ') < vertex.indexOf(`if (vCabinPlace.y > ${above} && vCabinPlace.z > ${behind}) gl_Position.z = ${share - 1} * gl_Position.w - ${share * near} - (_tint.g < ${lining} ? ${lift} * gl_Position.w : 0.0);`));
 });
 
 test('a sleeve that comes closer than the camera can see is drawn whole, not cut open', () => {
