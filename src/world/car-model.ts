@@ -34,7 +34,7 @@ import { CRAFT_KIT, loadCraftKits, ownCraft, pipesBehind, type CraftFinish, type
 import { foldWheel } from './craft-pose.ts';
 import { createExhaustBackfire, EXHAUST_OUTLET_NAMES } from './exhaust-backfire.ts';
 import { createExhaustEmbers } from './exhaust-embers.ts';
-import { lightConeGeometry, lightConeMaterial } from './light-cone.ts';
+import { coneOverRoad, lightConeGeometry, lightConeMaterial } from './light-cone.ts';
 import { createOverrun, OVERRUN } from './overrun.ts';
 import { UNHARMED, wear, wearKind } from './rival-damage.ts';
 import { FOOT_SHADOW, footMaterial, footShadow, layFoot, sunShare } from './rival-shadow.ts';
@@ -381,6 +381,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   const cones: THREE.Mesh[] = [];
   const coneGeometry = lightConeGeometry(CAR_LOOK.beamConeRadius, CAR_LOOK.beamConeLength).rotateX(-Math.PI / 2);
   const coneMaterial = lightConeMaterial(CAR_LOOK.beamColour, CAR_LOOK.beamConeStrength);
+  coneOverRoad(coneMaterial);
   for (const side of [-1, 1]) {
     const lamp = new THREE.SpotLight(0xfff2dc, CAR_LOOK.headlampIntensity, CAR_LOOK.headlampReach, CAR_LOOK.headlampAngle, CAR_LOOK.headlampPenumbra, CAR_LOOK.headlampDecay);
     lamp.position.set(side * CAR_LOOK.headlampX, CAR_LOOK.headlampY, CAR_LOOK.headlampZ);
@@ -488,6 +489,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     setBeamReceiver(next) {
       if (receiver) receiver.uBeamFrame.value.w = 0;
       receiver = next;
+      coneOverRoad(coneMaterial, next);
     },
     setDaylight(day) {
       daylightBeam = headlightShare(day, HEADLIGHT_DAY.beamShare);

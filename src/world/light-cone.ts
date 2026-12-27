@@ -1,8 +1,14 @@
 import * as THREE from 'three';
+import { BEAM_ROAD, blankBeam, type BeamUniforms } from './road-pool.ts';
+
+export const LIGHT_CONE = { clears: [0.05, 0.95] } as const;
 
 const CONE_VERTEX = `varying float vAlong; varying float vFacing;
 #ifdef USE_CONE_TINT
   varying vec3 vConeTint;
+#endif
+#ifdef USE_CONE_ROAD
+  varying vec3 vConeAt;
 #endif
 void main(){
   mat4 local = modelMatrix;
@@ -16,6 +22,9 @@ void main(){
   #ifdef USE_CONE_TINT
     vConeTint = instanceColor;
   #endif
+  #ifdef USE_CONE_ROAD
+    vConeAt = world.xyz;
+  #endif
   gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
@@ -24,6 +33,10 @@ varying float vAlong; varying float vFacing;
 #ifdef USE_CONE_TINT
   varying vec3 vConeTint;
 #endif
+#ifdef USE_CONE_ROAD
+  varying vec3 vConeAt;
+  ${BEAM_ROAD}
+#endif
 void main(){
   float along = max(vAlong, 0.0);
   float facing = max(vFacing, 0.0);
@@ -31,13 +44,22 @@ void main(){
   #ifdef USE_CONE_TINT
     colour *= vConeTint;
   #endif
-  gl_FragColor = vec4(colour, along * along * (1.0 - along * 0.6) * facing * facing * uStrength);
+  float clears = 1.0;
+  #ifdef USE_CONE_ROAD
+    if (uBeamFrame.y > 0.0) clears = smoothstep(${LIGHT_CONE.clears.join(', ')}, aboveRoad(fromCar(vConeAt)));
+  #endif
+  gl_FragColor = vec4(colour, along * along * (1.0 - along * 0.6) * facing * facing * uStrength * clears);
 }`;
 
 export function lightConeGeometry(radius: number, length: number): THREE.ConeGeometry {
   const cone = new THREE.ConeGeometry(radius, length, 24, 1, true);
   cone.translate(0, -length / 2, 0);
   return cone;
+}
+
+export function coneOverRoad(cone: THREE.ShaderMaterial, { uBeamCar, uBeamFrame, uBeamRoad }: BeamUniforms = blankBeam()): void {
+  cone.defines['USE_CONE_ROAD'] = 1;
+  Object.assign(cone.uniforms, { uBeamCar, uBeamFrame, uBeamRoad });
 }
 
 export function lightConeMaterial(colour: readonly [number, number, number], strength: number, instanceTint = false): THREE.ShaderMaterial {

@@ -44,19 +44,27 @@ export function aimBeam(field: BeamUniforms, car: THREE.Object3D, beam: THREE.Me
 
 const { rows, climb, contact, shown, lamp, grain, most } = ROAD_POOL;
 
-export const BEAM_PARS = `uniform mat4 uBeamCar;
+export const BEAM_ROAD = `uniform mat4 uBeamCar;
 uniform vec4 uBeamFrame;
 uniform vec2 uBeamRoad[${rows + 1}];
-uniform vec3 uBeamTint;
-uniform sampler2D tBeam;
-vec3 roadBeam(vec3 world, vec3 albedo, vec3 smoothed, vec3 grained) {
-  vec3 here = (world - uBeamCar[3].xyz) * mat3(uBeamCar);
-  vec2 at = (here.xz - vec2(0.0, uBeamFrame.z)) * uBeamFrame.xy + vec2(0.5, 0.0);
-  if (uBeamFrame.w <= 0.0 || any(greaterThanEqual(abs(at - 0.5), vec2(0.5)))) return vec3(0.0);
+vec3 fromCar(vec3 world) { return (world - uBeamCar[3].xyz) * mat3(uBeamCar); }
+vec2 inBeam(vec3 here) { return (here.xz - vec2(0.0, uBeamFrame.z)) * uBeamFrame.xy + vec2(0.5, 0.0); }
+float aboveRoad(vec3 here) {
+  vec2 at = clamp(inBeam(here), 0.0, 1.0);
   float along = at.y * ${rows}.0;
   int row = min(int(along), ${rows - 1});
   vec2 edges = mix(uBeamRoad[row], uBeamRoad[row + 1], along - float(row));
-  float gap = abs(here.y - mix(edges.x, edges.y, at.x));
+  return here.y - mix(edges.x, edges.y, at.x);
+}`;
+
+export const BEAM_PARS = `${BEAM_ROAD}
+uniform vec3 uBeamTint;
+uniform sampler2D tBeam;
+vec3 roadBeam(vec3 world, vec3 albedo, vec3 smoothed, vec3 grained) {
+  vec3 here = fromCar(world);
+  vec2 at = inBeam(here);
+  if (uBeamFrame.w <= 0.0 || any(greaterThanEqual(abs(at - 0.5), vec2(0.5)))) return vec3(0.0);
+  float gap = abs(aboveRoad(here));
   float onRoad = 1.0 - smoothstep(${contact.join(', ')}, gap);
   float climb = here.y / max(here.z, 1.0);
   float slope = (1.0 + ${climb.gain} * max(climb, 0.0)) * (1.0 - smoothstep(${climb.most.join(', ')}, climb)) * (1.0 - smoothstep(${climb.falls.join(', ')}, -climb));
