@@ -7,6 +7,7 @@ import { damp, lerp, mod, wrapAngle } from '../math.ts';
 import { frameAlong, locate, sampleAt, type Track } from '../track.ts';
 import { clearParts, craftKindAt, craftParts, createCraft, FLOAT, FLY, glide, seaRide, SPECK, stepBoat, stepPlane, type CraftPlace } from './craft.ts';
 import { settleHump } from './hump.ts';
+import { foldPatch } from './fold-ride.ts';
 import { flightHeight, GORE, overFork, SKY, createWays, type Way, type WayName, type Ways } from './sky-way.ts';
 
 export const HAND_OVER = { leastSpeed: 34, yawRate: 5, leadRate: 7, steerRate: 11, crabRate: 3.5, tangled: 0.3, slack: 3 } as const;
@@ -17,7 +18,7 @@ const straightOn = (track: Track): Way => ({ name: 'bridge', track, toMain: (alo
 
 export async function createCourseDrive(road: Track, branches: boolean, garage: Garage = STRADA) {
   const ways: Ways | null = branches ? createWays(road) : null, home = ways?.bridge ?? straightOn(road);
-  const inner = await createCircuitDrive(home.track, garage), { ride } = inner, craft = createCraft();
+  const inner = await createCircuitDrive(home.track, garage, branches ? foldPatch : undefined), { ride } = inner, craft = createCraft();
   const place: CraftPlace = { along: 0, lateral: 0, speed: 0, drift: 0 }, frame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
   let way: Way = home, afloat = false, askew = 0, swum = 0;
 

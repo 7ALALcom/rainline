@@ -3,6 +3,7 @@ import { lerp, mod, smoothstep } from '../../../sim/math.ts';
 import { deckHeight, roadLift, STATION } from '../../../sim/mirage/course.ts';
 import { nightShare, tilePhase, tunnelShelter, WAVES } from '../../../sim/mirage/world.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
+import { foldTransform } from './fold-pose.ts';
 import { BRIDGE } from './bridge-plan.ts';
 import { LAMPS } from './finish.ts';
 import { FLIGHT_LAMPS, flightLamp, inFlightLight, type Blaze, type Place } from './flight-lamps.ts';
@@ -56,7 +57,7 @@ export function lampNear(station: number, which: 0 | 1): LampSpot {
 
 export function createCarLamps(track: Track, blaze: Blaze): CarLamps {
   const group = new THREE.Group(), lamps = [0, 1].map(() => new THREE.PointLight(0xffffff, 0, CAR_LAMPS.range, CAR_LAMPS.decay)), spot = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
-  const sky = new THREE.Vector3(), tint = new THREE.Color();
+  const bend = new THREE.Matrix4(), sky = new THREE.Vector3(), tint = new THREE.Color();
   group.add(...lamps);
   return {
     group,
@@ -66,6 +67,7 @@ export function createCarLamps(track: Track, blaze: Blaze): CarLamps {
         const which = i === 0 ? 0 : 1, near = lampNear(station, which), at = mod(near.station, track.length);
         frameAlong(track, at, spot);
         lamp.position.set(spot.x + spot.nx * near.lateral, near.y + SURFACE[near.stands](at), spot.z + spot.nz * near.lateral);
+        if (foldTransform(track, at, near.lateral, bend)) lamp.position.applyMatrix4(bend);
         lamp.intensity = near.power;
         lamp.color.setRGB(...near.colour);
         lamp.distance = lerp(CAR_LAMPS.range, FLIGHT_LAMPS.range, taken);

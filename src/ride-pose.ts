@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { foldPatch } from '../sim/mirage/fold-ride.ts';
 import { clamp, damp, lerp, smoothstep, wrapAngle } from '../sim/math.ts';
 import { wheelRoadOffset, type RideSample, type WheelFootprint } from '../sim/suspension.ts';
 import { sampleAt, type Track } from '../sim/track.ts';
@@ -26,7 +27,7 @@ export interface RidePose {
   settle(ride: RideSample): void;
   reset(ride: RideSample): void;
   pose(root: THREE.Object3D, track: Track, index: number, ride: RideSample, speed: number, alpha: number, dt: number): void;
-  sample(track: Track, index: number, root: THREE.Object3D, wheels: readonly WheelFootprint[], ride: RideSample): RideSample;
+  sample(track: Track, index: number, root: THREE.Object3D, wheels: readonly WheelFootprint[], ride: RideSample, patch?: ReturnType<typeof foldPatch>): RideSample;
 }
 
 export function createRidePose(): RidePose {
@@ -80,14 +81,15 @@ export function createRidePose(): RidePose {
       root.rotation.x = craft ? lerp(pitch, lerp(held.pitch, craft.pitch, alpha), lead) : pitch;
       root.rotation.z = craft ? lerp(roll + bank, held.turn + wrapAngle(craftTurn(craft) - held.turn) * alpha, lead) : roll + bank;
     },
-    sample(track, index, root, wheels, ride) {
+    sample(track, index, root, wheels, ride, patch) {
       const { x, y, z } = root.position, yaw = root.rotation.y, sine = Math.sin(yaw), cosine = Math.cos(yaw);
       for (const [i, wheel] of wheels.entries()) {
-        const ground = wheelSurface(track, index, x + wheel.x * cosine + wheel.z * sine, z - wheel.x * sine + wheel.z * cosine);
+        const dx = wheel.x * cosine + wheel.z * sine, dz = wheel.z * cosine - wheel.x * sine;
+        const ground = patch ? patch.wheel(dx, dz) : wheelSurface(track, index, x + dx, z + dz);
         offsets[i] = wheelRoadOffset(wheel.z, y + wheel.x * Math.sin(bank), root.rotation.x, ground);
       }
       const { tx, tz } = sampleAt(track, index), onward = (sine * tx + cosine * tz) / track.spacing;
-      const ahead = (metres: number): number => wheelRoadOffset(metres, y, root.rotation.x, wheelSurface(track, index + Math.round(metres * onward), x + metres * sine, z + metres * cosine));
+      const ahead = (metres: number): number => wheelRoadOffset(metres, y, root.rotation.x, patch ? patch.wheel(metres * sine, metres * cosine) : wheelSurface(track, index + Math.round(metres * onward), x + metres * sine, z + metres * cosine));
       return { grounded: ride.grounded, landingSpeed: ride.landingSpeed, sport: ride.sport, bodyY: 0, offsets, craft: ride.craft ?? null, ahead };
     },
   };

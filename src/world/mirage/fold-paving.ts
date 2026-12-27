@@ -1,0 +1,86 @@
+import * as THREE from 'three';
+import { WIDTH } from '../../../sim/mirage/course.ts';
+import { FOLD } from '../../../sim/mirage/fold.ts';
+import { surfaceMaps } from '../surfaces.ts';
+import { finish } from './finish.ts';
+import { DECK, foldBarriersGeometry, foldDeckGeometry } from './fold-deck.ts';
+import { FOLD_LIGHT_LIT, FOLD_LIGHT_PARS } from './fold-light.ts';
+import { glslNumber as n, glslVector as v } from './glsl.ts';
+import { GROUND } from './ground.ts';
+import type { LandmarkMaker } from './landmarks.ts';
+
+const PAVING = {
+  white: [0.63, 0.63, 0.56], ochre: [0.61, 0.39, 0.105],
+  ceramic: [0.36, 0.28, 0.19], reflector: [2.2, 1.37, 0.67],
+  shoulder: 0.62, lamp: 0.49, length: 1.6, band: 0.095, sight: 375,
+  wet: 0.55, depth: -1,
+} as const;
+
+const { lineLateral, laneLateral, lineWidth, dash } = GROUND;
+const { reflector, ceramic, white, ochre, shoulder, lamp, length, band, wet } = PAVING;
+const VARYING = 'varying vec2 vDeck;';
+const MARKS = `
+float deckStripe(float d, float span, float aa) {
+  return (1.0 - smoothstep(span - aa, span + aa, abs(d))) * min(span / aa, 1.0);
+}
+float deckRepeat(float d, float period) {
+  return abs(fract(d / period + 0.5) - 0.5) * period;
+}`;
+const PAINT = `
+vec2 softness = max(vec2(0.003), fwidth(vDeck) * 0.65);
+float lateral = abs(vDeck.x), shoulder = ${n(WIDTH.wall)} - lateral;
+float cycle = deckRepeat(vDeck.y - ${n(dash[0] / 2)}, ${n(dash[1])});
+float dash = deckStripe(cycle, ${n(dash[0] / 2)}, softness.y);
+float broken = deckStripe(lateral - ${n(laneLateral)}, ${n(lineWidth / 2)}, softness.x) * dash;
+float solid = deckStripe(lateral - ${n(lineLateral)}, ${n(lineWidth / 2)}, softness.x);
+float edging = deckStripe(shoulder - ${n(shoulder)}, ${n(lineWidth / 2)}, softness.x);
+float strip = deckRepeat(vDeck.y, ${n(DECK.lightSpacing)});
+float gloss = clamp(roughnessFactor * ${n(wet)}, 0.38, 0.54);
+float ink = max(broken, solid);
+float wear = smoothstep(0.18, 0.52, gloss);
+diffuseColor.rgb *= mix(0.54, 1.0, smoothstep(0.0, 0.72, shoulder));
+diffuseColor.rgb = mix(diffuseColor.rgb, ${v(white)}, ink * (0.91 - wear * 0.17));
+diffuseColor.rgb = mix(diffuseColor.rgb, ${v(ochre)}, edging * 0.92);
+roughnessFactor = gloss + 0.075 * max(ink, edging);
+totalEmissiveRadiance += diffuseColor.rgb * 0.085 * max(ink, edging);
+totalEmissiveRadiance += ${v(reflector)} * 0.065 * exp(-0.31 * strip * strip - 1.8 * shoulder);
+`;
+const RAIL = `
+vec2 softness = max(vec2(0.003), fwidth(vDeck) * 0.65);
+float strip = deckRepeat(vDeck.y, ${n(DECK.lightSpacing)});
+float rail = deckStripe(vDeck.x - ${n(lamp)}, ${n(band)}, softness.x);
+float lamp = rail * deckStripe(strip, ${n(length / 2)}, softness.y);
+float joint = deckStripe(strip - ${n(DECK.lightSpacing / 2)}, ${n(DECK.seam)}, softness.y);
+float pool = exp(-0.7 * strip * strip - 8.0 * abs(vDeck.x - ${n(lamp)}));
+diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.56 * joint), ${v(ceramic)}, rail);
+totalEmissiveRadiance += ${v(reflector)} * (lamp + pool * 0.12);
+roughnessFactor = max(0.38, roughnessFactor * 0.76);
+`;
+
+export const buildFoldDeck: LandmarkMaker = ({ track, shared }) => {
+  const group = new THREE.Group();
+  group.name = 'inverted-boulevard';
+  for (const road of [true, false]) {
+    const maps = surfaceMaps(road ? 'asphalt' : 'concrete', 1 / DECK.tile);
+    const material = new THREE.MeshStandardMaterial({
+      ...maps, polygonOffset: road, polygonOffsetFactor: PAVING.depth, polygonOffsetUnits: PAVING.depth,
+    });
+    const name = road ? 'fold-deck' : 'fold-barrier';
+    finish(material, shared, name, {
+      vertex: { declare: VARYING, body: 'vDeck = uv;' },
+      declare: `${VARYING}\n${MARKS}\n${FOLD_LIGHT_PARS}`,
+      fragment: road ? PAINT : RAIL, lit: FOLD_LIGHT_LIT,
+    });
+    material.addEventListener('dispose', () => Object.values(maps).forEach((texture) => texture.dispose()));
+    const mesh = new THREE.Mesh(road ? foldDeckGeometry(track) : foldBarriersGeometry(track), material);
+    mesh.name = name;
+    mesh.receiveShadow = mesh.castShadow = true;
+    group.add(mesh);
+  }
+  return {
+    group,
+    update({ station }) {
+      group.visible = station > FOLD.entry[0] - PAVING.sight && station < FOLD.exit[1] + PAVING.sight;
+    },
+  };
+};

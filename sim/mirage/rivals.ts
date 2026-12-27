@@ -7,6 +7,7 @@ import { carHull, reachAlong, type CarHull } from '../world/car-hull.ts';
 import type { Lift } from '../world/car-landing.ts';
 import { COURSE_RELIEF, STATION } from './course.ts';
 import { craftKindAt, createCraft, type Craft } from './craft.ts';
+import { foldPatch } from './fold-ride.ts';
 import { paradeSpeed } from './race-end.ts';
 import { planRaceLine, RACE_LINE } from './race-line.ts';
 import { freshHarm, mendHarm, slowdown, type Harm } from './rival-harm.ts';
@@ -457,8 +458,11 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     }
     rival.braking = rival.speed < before - RIVALS.brakeLampFrom * dt;
     rival.stagger = Math.max(0, rival.stagger - dt);
-    put(rival, metresOf(rival) + rival.speed * dt);
-    rival.lateral += rival.latVel * dt;
+    const contact = !sky && ways ? foldPatch(track, station, rival.lateral) : null;
+    const drift = rival.latVel / (contact?.width ?? 1);
+    const along = contact ? (rival.speed - drift * contact.skew) * contact.rate : rival.speed;
+    put(rival, metresOf(rival) + along * dt);
+    rival.lateral += drift * dt;
   }
 
   const bendAt = (rival: Rival): number => {

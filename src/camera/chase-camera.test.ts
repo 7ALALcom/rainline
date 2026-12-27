@@ -454,8 +454,8 @@ test('the city rolls smoothly in every driving view, including a stopped car, re
       last.copy(camera.quaternion);
       const vertical = show(station);
       assert.ok(last.angleTo(camera.quaternion) < 0.06, `${view} at ${station}`);
-      if (station >= 985 && station <= 1070 && !reduced) assert.ok(vertical < -0.9);
-      if (station <= 870 || station >= 1182 || reduced) assert.ok(vertical > 0.9);
+      if (station >= FOLD.entry[1] && station <= FOLD.exit[0] && !reduced) assert.ok(vertical < -0.9);
+      if (station <= FOLD.entry[0] || station >= FOLD.exit[1] || reduced) assert.ok(vertical > 0.9);
     }
     rig.snapAfterRespawn(car);
     assert.ok(show(1026) * (reduced ? 1 : -1) > 0.9);

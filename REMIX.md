@@ -211,7 +211,7 @@ export function meow(context: BaseAudioContext, name: SoundName): AudioBuffer {
 }
 ```
 
-3. Change these lines by hand: `-` goes out, `+` comes in, a line without a sign stays and shows the place. `…` marks where a long line is cut short here: keep the rest of that line, but take the `exhaust?.(rival,` line out whole. The old car stays in memory, hidden, without its lights on the road.
+3. Apply these changes by hand. Remove lines marked `-`, add lines marked `+` and use the unmarked lines to find your place. `…` abbreviates a long line. Keep the rest of that line except where the example removes both exhaust calls in full. The old car stays hidden in memory with its lights off.
 
 ```diff
 # src/world/rival-view.ts
@@ -232,7 +232,8 @@ export function meow(context: BaseAudioContext, name: SoundName): AudioBuffer {
 +      cat, shape: outline, wheelbase:…
 +        car.cat.step({ pace, steer: car.steer, airborne: rival.airborne }, dt);
          chassis.position.y = car.heave;
--        exhaust?.(rival,…
+-        if (folded) foldMotor.exhaust(exhaust, rival, root, Math.max(0, pace), car.shape.pipe);
+-        else exhaust(rival,…
 
 # src/audio/audio.ts
  import * as THREE from 'three';

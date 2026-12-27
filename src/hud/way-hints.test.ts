@@ -19,6 +19,19 @@ test('the fork hint names both ways, marks the side the car is on and keeps it w
   });
 });
 
+test('the route prompt stays clear of the upside-down car until it fades and recentres on the ground', () => {
+  withFakeDom(() => {
+    const hints = createWayHints(false), fork = fake(hints.element).byClass('fork')[0];
+    assert.ok(fork);
+    hints.write('left', false, 1050);
+    assert.ok(fork.classes.has('on') && fork.classes.has('overhead'));
+    hints.write(null, false, 1180);
+    assert.ok(!fork.classes.has('on') && fork.classes.has('overhead'));
+    hints.write('left', false, 1250);
+    assert.ok(fork.classes.has('on') && !fork.classes.has('overhead'));
+  });
+});
+
 test('the tip names the control the player has', () => {
   withFakeDom(() => {
     for (const touch of [false, true]) {

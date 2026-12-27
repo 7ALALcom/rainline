@@ -305,7 +305,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       score.write(view);
       callouts.write(view, mode === 'racing');
       const place = mode === 'racing' && branches ? view.route : undefined;
-      hints.write(place ? forkSide(place, view.lap) : null, place !== undefined && craftCalls.tips(place));
+      hints.write(place ? forkSide(place, view.lap) : null, place !== undefined && craftCalls.tips(place), place?.along);
     },
     countdown: callouts.countdown,
     announce: callouts.announce,

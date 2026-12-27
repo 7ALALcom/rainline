@@ -2,9 +2,10 @@ import { InstancedBufferGeometry } from 'three';
 import type { CarState } from '../../sim/car.ts';
 import type { Fixtures } from '../../sim/coastline/fixtures.ts';
 import type { CircuitDrive } from '../../sim/coastline/race.ts';
-import { clamp } from '../../sim/math.ts';
+import { clamp, mod } from '../../sim/math.ts';
 import type { CourseDrive } from '../../sim/mirage/course-drive.ts';
 import { isAloft } from '../../sim/mirage/craft.ts';
+import { onFold } from '../../sim/mirage/fold-ride.ts';
 import { followHump, HUMP } from '../../sim/mirage/hump.ts';
 import { RACE } from '../../sim/mirage/race-end.ts';
 import { createRoadCalls, placeText } from '../../sim/mirage/road-calls.ts';
@@ -31,6 +32,7 @@ import { arcadeRunOf, type ArcadeRun } from '../portal/arcade.ts';
 import { holdsLess, ownDevice, type Device } from '../render/small-pictures.ts';
 import type { Stage } from '../render/stage.ts';
 import type { ActiveVenue } from '../venue-session.ts';
+import { foldMotor } from './mirage/fold-motor.ts';
 import { seededRandom } from './random.ts';
 import { playerRacer, rivalRacer } from './racers.ts';
 import { fleetCar } from './rival-fleet.ts';
@@ -240,7 +242,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       if (!traffic && !racing) return;
       const taken = contacts.take(), { call, points } = calls.step({ distance: car.distance, lateral: car.lateral, speed: car.speed, sunk: (last?.ride.sunk ?? 0) > 0, traffic, rivals: racing?.rivals ?? [], contacts: taken, way: drive().way.name, aloft: isAloft(last?.ride.craft) }, dt);
       staged?.seen(taken);
-      for (const hit of taken.hits) fx?.hit(hit);
+      for (const hit of taken.hits) fx?.hit(hit, here.track, car.distance);
       if (over) return;
       if (points > 0) bank(points);
       if (call) hud.toast(call.text, call.tone);
@@ -253,12 +255,15 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
         return;
       }
       followHump(car.distance, running ? 'races' : counting ? 'counts' : 'waits', dt, (racing?.rivals ?? []).reduce((last, { distance }) => Math.min(last, distance), car.distance));
-      if (running && tyres?.ready) haze.emit(car, drive().circuit, { dt, daylight, wet, grounded: last?.ride.grounded ?? true }, tyres);
+      if (running && tyres?.ready) {
+        const at = mod(car.distance, here.track.length), flat = onFold(at) ? 0 : foldMotor.decal(at, 0);
+        haze.emit(car, drive().circuit, { dt, daylight: daylight * flat, wet, grounded: last?.ride.grounded ?? true }, tyres);
+      }
       if (traffic && road && !running && dt > 0) road.step(traffic, car.distance, car.lateral, Math.min(dt, ROAD_RACE.idleStep));
       if (traffic && cars) {
         hide(cars);
         cars.setDaylight?.(daylight);
-        cars.update(traffic, here.track, alpha, seconds, exhaust);
+        cars.update(traffic, here.track, alpha, seconds, exhaust, foldMotor);
       }
       if (racing && rivals) {
         hide(rivals);

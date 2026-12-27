@@ -14,6 +14,7 @@ import { CHASE } from '../../camera/chase-camera.ts';
 import { BRIDGE } from './bridge-plan.ts';
 import { planCity } from './city.ts';
 import { DRESS, HOUSE_ROW, PLANT_ROW, POLE_ROW, ROCK_ROW, type DressNote } from './dress.ts';
+import { foldBarriersGeometry, foldDeckGeometry } from './fold-deck.ts';
 import { foldHouse } from './fold-houses.ts';
 import { foldMatrix } from './fold-layout.ts';
 import { coarseLocator, LAND, type Bearing } from './ground-plan.ts';
@@ -27,6 +28,7 @@ import { MONORAIL } from './monorail.ts';
 import { openPack, type Pack } from './pack.ts';
 
 const MAP = { cell: 4, side: 480 }, HALF = MAP.cell * MAP.side / 2, ROTOR = 5.3, FRAME = 1 / 60;
+const DECK_CLEARANCE = { metres: 1, triangles: 32 };
 const PICTURE = { wide: 16 / 9, across: 0.82, above: 0.85, below: -0.1 }, CAR = { gain: 12, brake: 26 };
 const DISH = { x: 82, z: -113, clear: 40 }, ARCHES = { station: 2238, half: 14, right: -36, top: 26 }, BOATS = { from: 1700, to: 1900, masts: 5.3 };
 const FLAT: readonly [tall: number, wide: number] = [0, 0];
@@ -148,6 +150,47 @@ test('it stays clear of the ground, the trees, the houses and the poles', () => 
     const at = moments[i];
     if (at) for (const { x, z, top, wide } of things) assert.ok(at.y - top > 2.4 || Math.hypot(x - at.x, z - at.z) > ROTOR + wide, `${name} at ${at.station.toFixed(0)}: ${(at.y - top).toFixed(1)} m over something`);
   }
+});
+
+test('the helicopter and both swept rotors keep a metre clear of the twisting road and its guardrails', async () => {
+  const model = await bareModel(`public/${HELICOPTER_MODEL.url}`), rotor = model.getObjectByName('Rotor'), tail = model.getObjectByName('TailRotor');
+  assert.ok(rotor && tail);
+  for (const name of HELICOPTER_MODEL.drawnByBlur) model.getObjectByName(name)?.removeFromParent();
+  const swept = [
+    new THREE.Box3().setFromObject(model, true).getBoundingSphere(new THREE.Sphere()),
+    new THREE.Sphere(rotor.position, (ROTORS.main.radius[1] + ROTOR_BLUR.rim[1]) * Math.hypot(1, ROTORS.main.cone)),
+    new THREE.Sphere(tail.position, ROTORS.tail.radius[1] + ROTOR_BLUR.rim[1]),
+  ];
+  const sections = [foldDeckGeometry(track), foldBarriersGeometry(track)].flatMap((geometry) => {
+    const position = geometry.getAttribute('position'), index = geometry.getIndex(), stride = DECK_CLEARANCE.triangles * 3;
+    assert.ok(index && index.count > 0);
+    return Array.from({ length: Math.ceil(index.count / stride) }, (_, i) => {
+      const bounds = new THREE.Box3(), faces: THREE.Triangle[] = [];
+      for (let k = i * stride; k < Math.min((i + 1) * stride, index.count); k += 3) {
+        const face = new THREE.Triangle().setFromAttributeAndIndices(position, index.getX(k), index.getX(k + 1), index.getX(k + 2));
+        bounds.expandByPoint(face.a).expandByPoint(face.b).expandByPoint(face.c);
+        faces.push(face);
+      }
+      return { bounds, faces };
+    });
+  });
+  const centre = new THREE.Vector3(), point = new THREE.Vector3();
+  let nearest = Infinity, at = '';
+  each(({ station, x, y, z, pitch, yaw, roll }, where) => {
+    if (station < FOLD.rise[0] || station > FOLD.sink[1]) return;
+    const rotation = new THREE.Euler(pitch, yaw, roll, 'YXZ'), origin = new THREE.Vector3(x, y, z);
+    for (const sphere of swept) {
+      centre.copy(sphere.center).applyEuler(rotation).add(origin);
+      for (const { bounds, faces } of sections) {
+        if (bounds.distanceToPoint(centre) >= nearest + sphere.radius) continue;
+        for (const face of faces) {
+          const gap = face.closestPointToPoint(centre, point).distanceTo(centre) - sphere.radius;
+          if (gap < nearest) { nearest = gap; at = where; }
+        }
+      }
+    }
+  });
+  assert.ok(Number.isFinite(nearest) && nearest >= DECK_CLEARANCE.metres, `${at}: ${nearest.toFixed(2)} m to the road`);
 });
 
 test('the banking rotor and tail fan clear every turning house as the streets rise, close and open again', async () => {

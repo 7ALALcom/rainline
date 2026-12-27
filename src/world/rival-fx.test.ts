@@ -3,12 +3,15 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { mod } from '../../sim/math.ts';
 import { MIRAGE_COAST, STATION } from '../../sim/mirage/course.ts';
+import { FOLD } from '../../sim/mirage/fold.ts';
+import { CROSSING } from '../../sim/mirage/fold-ride.ts';
 import { hurt } from '../../sim/mirage/rival-harm.ts';
 import type { RoadHit } from '../../sim/mirage/road-contacts.ts';
 import { createRivals } from '../../sim/mirage/rivals.ts';
 import { tunnelShelter } from '../../sim/mirage/world.ts';
 import { buildTrack } from '../../sim/track.ts';
 import type { ParticleSpawn } from '../fx/particles.ts';
+import { SKID } from '../fx/skid-marks.ts';
 import { TYRE_SMOKE, type TyrePuff } from '../fx/tyre-smoke.ts';
 import { SPRAY } from '../fx/water-spray.ts';
 import { createRivalFx, RIVAL_FX, wheelSlides, type RivalPools } from './rival-fx.ts';
@@ -65,7 +68,7 @@ test('the splash of a rival that falls into the water names that rival, so it is
 });
 
 test('rivals on the soaked night road throw water up behind their own rear wheels, in the tunnel and on a dry road none', () => {
-  const { field, smoke, skids, fx } = stage(), night = 900, tunnel = (STATION.tunnelFrom + STATION.tunnelTo) / 2 - 20;
+  const { field, smoke, skids, fx } = stage(), night = FOLD.from, tunnel = (STATION.tunnelFrom + STATION.tunnelTo) / 2 - 20;
   field.reset(night, 50);
   for (let i = 0; i < 60; i++) fx.update(field.rivals, { track, skids, dt: FRAME, wet: 0.5 });
   const heights = field.rivals.map(({ height }) => height + SPRAY.height);
@@ -77,6 +80,35 @@ test('rivals on the soaked night road throw water up behind their own rear wheel
   for (const rival of field.rivals) assert.equal(tunnelShelter(mod(rival.distance, track.length)), 1);
   for (let i = 0; i < 60; i++) fx.update(field.rivals, { track, skids, dt: FRAME, wet: 0.5 });
   assert.ok(smoke.heights.length - wet <= 3, `${smoke.heights.length - wet}`);
+});
+
+test('spray, impacts, motor sounds and skid trails stay with an inverted rival on the second lap', () => {
+  const { field, smoke, sparks, voices, skids, fx } = stage(), marks: number[] = [];
+  field.reset(track.length + FOLD.entry[1] + 5, 50);
+  const [rival] = field.rivals;
+  assert.ok(rival);
+  for (let i = 0; i < 30; i++) fx.update(field.rivals, { track, skids, dt: FRAME, wet: 0.5 });
+  assert.ok(smoke.heights.length > 30 && smoke.heights.every((y) => Math.abs(y - (CROSSING.height - SPRAY.height)) < 1e-6));
+  assert.ok([...voices.engines, ...voices.skids].every(({ place }) => place.y > CROSSING.height - 1 && place.y < CROSSING.height));
+  fx.hit({ ...HIT, rival, x: rival.body.x, z: rival.body.z, ground: rival.height }, track);
+  assert.ok(Math.abs(voices.medium.place.y - CROSSING.height) < 1e-6);
+  assert.ok(sparks.heights.length > 0 && sparks.heights.every((y) => y < CROSSING.height && y > CROSSING.height - 1));
+  field.letLoose(rival, 1.4, true);
+  rival.body.turn += 3;
+  fx.update(field.rivals, { track, skids: { ...skids, mark: (_, _x, _z, _strength, road = 0) => { marks.push(road + SKID.height); } }, dt: FRAME });
+  assert.ok(marks.length > 0 && marks.every((y) => Math.abs(y - (CROSSING.height - SKID.height)) < 1e-6));
+});
+
+test('a spinning car on the twist still throws spray but leaves no streaks on the lower road', () => {
+  const { field, smoke, marked, lifted, skids, fx } = stage();
+  field.reset(FOLD.entry[0] + 30, 50);
+  const [rival] = field.rivals;
+  assert.ok(rival);
+  field.letLoose(rival, 1.4, true);
+  rival.body.turn += 3;
+  for (let i = 0; i < 30; i++) fx.update(field.rivals, { track, skids, dt: FRAME, wet: 0.5 });
+  assert.ok(smoke.heights.length > 30 && smoke.heights.every((y) => y > 5));
+  assert.ok(marked.size === 0 && lifted.size === field.rivals.length * RIVAL_FX.wheels.length);
 });
 
 test('a rival that spins smokes, paints black marks with its own wheels and squeals, until the game is paused', () => {

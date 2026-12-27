@@ -14,12 +14,12 @@ test('one roll holds upside down through the bend and completes before either ro
   assert.ok(FOLD.exit[0] - FOLD.entry[1] > 80);
   for (const station of [0, STATION.plateTo, FOLD.entry[0]]) assert.equal(foldRoll(station), 0);
   for (let s: number = FOLD.entry[1]; s <= FOLD.exit[0]; s++) assert.equal(foldRoll(s), Math.PI);
-  for (const station of [FOLD.exit[1], SKY_LINE.leaves, 2300]) assert.equal(foldRoll(station), 2 * Math.PI);
+  for (const station of [FOLD.exit[1], SKY_LINE.leaves, 2300]) assert.equal(foldRoll(station), 0);
   for (let s: number = FOLD.entry[0]; s <= FOLD.exit[1]; s++) {
     const change = foldRoll(s + 1) - foldRoll(s);
-    assert.ok(change >= 0 && change < 0.044);
+    assert.ok((s < FOLD.exit[0] ? change >= 0 : change <= 0) && Math.abs(change) < 0.044);
   }
-  for (const join of [...FOLD.entry, ...FOLD.exit]) assert.ok(foldRoll(join + 1) - foldRoll(join - 1) < 0.001);
+  for (const join of [...FOLD.entry, ...FOLD.exit]) assert.ok(Math.abs(foldRoll(join + 1) - foldRoll(join - 1)) < 0.001);
 });
 
 test('the fold moves ahead of the car and the ceiling reaches over both carriageways', () => {

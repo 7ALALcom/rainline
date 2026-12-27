@@ -14,12 +14,13 @@ test('lamp poles stay on the pavement with lenses over the lanes, clear of every
   const track = buildTrack(MIRAGE_COAST), { frame, glass } = streetlight();
   const stem = frame[1], size = new THREE.Vector3();
   assert.ok(stem);
+  const width = (street: number) => street === FOLD.streets[2] ? FOLD.boulevard.edge : STREET.edge;
   for (const site of foldLamps()) {
     const edge = (site.station - FOLD.from) % FOLD.crossing;
     assert.ok(Math.min(edge, FOLD.crossing - edge) > STREET.stop);
-    assert.ok(FOLD.streets.every((street) => Math.abs(street - site.across) > STREET.edge));
+    assert.ok(FOLD.streets.every((street) => Math.abs(street - site.across) > width(street)));
     const light = new THREE.Vector3().setFromMatrixPosition(glass);
-    assert.ok(FOLD.streets.some((street) => Math.abs(street - site.across - light.z * site.facing) <= STREET.edge + 1e-6));
+    assert.ok(FOLD.streets.some((street) => Math.abs(street - site.across - light.z * site.facing) <= width(street) + 1e-6));
     for (const station of [780, 852, 1000, 1218]) {
       const lamp = foldMatrix(track, site, foldAngle(station, site.station));
       for (const part of [stem, glass]) {

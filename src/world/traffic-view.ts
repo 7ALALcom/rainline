@@ -12,6 +12,7 @@ import { HEADLIGHT_DAY, headlightShare } from '../render/headlight-daylight.ts';
 import { loadModel } from '../render/models.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { createGroundShadows, footOf, type Foot } from './ground-shadow.ts';
+import type { foldMotor } from './mirage/fold-motor.ts';
 import { loadRigSheets } from './rig-dress.ts';
 import { createRigFleet, isRig, type RigFleet } from './rig-fleet.ts';
 import { RIG_SKIN } from './rig-skin.ts';
@@ -96,7 +97,7 @@ export interface TrafficView {
   readonly glass: readonly THREE.Object3D[];
   readonly overlays: readonly THREE.Object3D[];
   readonly movers: readonly Mover[];
-  update(traffic: Traffic, track: Track, alpha: number, seconds?: number, exhaust?: OfferExhaust): void;
+  update(traffic: Traffic, track: Track, alpha: number, seconds?: number, exhaust?: OfferExhaust, bend?: typeof foldMotor): void;
   setEnvironmentLight?(intensity: number): void;
   setDaylight?(day: number): void;
 }
@@ -242,6 +243,7 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
   const position = new THREE.Vector3(), localPoint = new THREE.Vector3(), auxScale = new THREE.Vector3(1, 1, 1);
   const rotation = new THREE.Quaternion(), groundRotation = new THREE.Quaternion(), slope = new THREE.Quaternion(), tilt = new THREE.Quaternion(), flip = new THREE.Quaternion();
   const bodySuspension = new THREE.Quaternion();
+  const body = { position, quaternion: rotation }, foot = { quaternion: groundRotation };
   const suspensionEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   const scale = new THREE.Vector3(1, 1, 1);
   const up = new THREE.Vector3(0, 1, 0), across = new THREE.Vector3(1, 0, 0), onward = new THREE.Vector3(0, 0, 1);
@@ -294,7 +296,7 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
       night = 1 - Math.min(1, Math.max(0, day));
       shadows.setDay(1 - night);
     },
-    update(traffic, track, alpha, seconds = 0, exhaust) {
+    update(traffic, track, alpha, seconds = 0, exhaust, bend) {
       for (const models of looks.values()) for (const model of models) {
         if (model) model.count = 0;
         (model?.street ?? model?.rig)?.begin(seconds, night);
@@ -330,6 +332,7 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
             rotation.multiply(bodySuspension.setFromEuler(suspensionEuler));
           }
         }
+        const station = mod(base.z, track.length), folded = bend?.place(track, station, base.x, body, foot);
         matrix.compose(position, rotation, scale);
         for (const part of model.parts) part.setMatrixAt(model.count, matrix);
         const mover = followed(vehicle, model);
@@ -346,19 +349,24 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
 
         if (vehicle.flying) continue;
         if (exhaust && vehicle.wreckSeconds <= 0) {
-          exhaust(vehicle, { x: position.x, y: position.y, z: position.z, yaw: facing, speed: vehicle.speed }, model.pipe);
+          if (folded && bend) bend.exhaust(exhaust, vehicle, body, vehicle.speed, model.pipe);
+          else exhaust(vehicle, { x: position.x, y: position.y, z: position.z, yaw: facing, speed: vehicle.speed }, model.pipe);
         }
 
         shadows.put(position, groundRotation, model.foot);
         if (beamCount < TRAFFIC.count) {
           const reach = model.frontZ + TRAFFIC_LOOK.beamLength / 2, beamAt = base.z + reach * vehicle.direction;
-          localPoint.set(0, 0, reach).applyQuaternion(groundRotation).add(position);
-          localPoint.y = groundUnder(track, beamAt, base.x) + TRAFFIC_LOOK.beamHeight;
-          tilt.setFromAxisAngle(up, facing).multiply(slope.setFromAxisAngle(across, groundPitch(track, beamAt, base.x, vehicle.direction)));
+          localPoint.set(0, folded ? TRAFFIC_LOOK.beamHeight : 0, reach).applyQuaternion(groundRotation).add(position);
+          if (folded) tilt.copy(groundRotation);
+          else {
+            localPoint.y = groundUnder(track, beamAt, base.x) + TRAFFIC_LOOK.beamHeight;
+            tilt.setFromAxisAngle(up, facing).multiply(slope.setFromAxisAngle(across, groundPitch(track, beamAt, base.x, vehicle.direction)));
+          }
           auxScale.set(1, 1, 1);
           auxMatrix.compose(localPoint, tilt, auxScale);
           beamMesh.setMatrixAt(beamCount, auxMatrix);
-          beamMesh.setColorAt(beamCount, beamTint.setScalar(roomPoolsFor(base.z)));
+          const spill = bend?.decal(station, model.frontZ + TRAFFIC_LOOK.beamLength) ?? 1;
+          beamMesh.setColorAt(beamCount, beamTint.setScalar(roomPoolsFor(base.z) * spill));
           beamCount += 1;
         }
 

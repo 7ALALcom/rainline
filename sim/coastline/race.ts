@@ -33,7 +33,19 @@ const ready = import('@dimforge/rapier3d-deterministic-compat').then(async ({ de
 
 export type CircuitDrive = Awaited<ReturnType<typeof createCircuitDrive>>;
 
-export async function createCircuitDrive(track: Track, garage: Garage = STRADA) {
+interface RoadPatch {
+  readonly scale: number;
+  readonly rate: number;
+  readonly width: number;
+  readonly skew: number;
+  readonly tx: number;
+  readonly tz: number;
+  wheel(dx: number, dz: number): number;
+}
+
+type RoadContact = (track: Track, station: number, lateral: number) => RoadPatch | null;
+
+export async function createCircuitDrive(track: Track, garage: Garage = STRADA, contact?: RoadContact) {
   const R = await ready;
   const world = new R.World({ x: 0, y: -VEHICLE_PHYS.earthGravity, z: 0 });
   const points: number[] = [], indices: number[] = [];
@@ -134,6 +146,9 @@ export async function createCircuitDrive(track: Track, garage: Garage = STRADA) 
     const wasAirborne = !ride.grounded;
     let minVy = body.linvel().y;
     const offRoad = !onTarmac(circuit, car.progress, car.lateral);
+    const patch = contact?.(circuit, car.progress, car.lateral);
+    const drift = patch ? (car.vx * patch.tz - car.vz * patch.tx) / patch.width : 0;
+    const next = patch && contact?.(circuit, car.progress + (car.vx * patch.tx + car.vz * patch.tz - drift * patch.skew) * patch.rate * dt, car.lateral + drift * dt);
     for (let tick = 0; tick < RIG.substeps; tick++) {
       const pos = body.translation(), rot = body.rotation(), lv = body.linvel(), av = body.angvel();
       const downW = rotateVecByQuat({ x: 0, y: -1, z: 0 }, rot);
@@ -152,9 +167,9 @@ export async function createCircuitDrive(track: Track, garage: Garage = STRADA) 
         const mz = pos.z + mountRel.z;
         const nx = 0, ny = 1, nz = 0;
         const upSafe = Math.max(0.55, upW.y);
-        const surface = wheelSurface(circuit, car.trackIndex, mx, mz);
+        const surface = patch ? patch.wheel(mountRel.x, mountRel.z) : wheelSurface(circuit, car.trackIndex, mx, mz);
         const height = my - surface;
-        const climb = circuit.relief ? (wheelSurface(circuit, car.trackIndex, mx + lv.x * subDt, mz + lv.z * subDt) - surface) / subDt : 0;
+        const climb = patch ? ((next?.wheel(mountRel.x, mountRel.z) ?? 0) - surface) / dt : circuit.relief ? (wheelSurface(circuit, car.trackIndex, mx + lv.x * subDt, mz + lv.z * subDt) - surface) / subDt : 0;
         const dist = height >= (circuit.relief ? RIG.reliefSink : -0.12) && height <= spec.maxRay * upSafe ? height / upSafe : null;
         if (dist !== null) {
           const comp = clamp(spec.restLen - dist, 0, spec.maxComp);
@@ -251,6 +266,12 @@ export async function createCircuitDrive(track: Track, garage: Garage = STRADA) 
         }
       }
       world.step();
+      if (patch) {
+        const at = body.translation(), { tx, tz, scale, width, skew } = patch;
+        const dx = at.x - pos.x, dz = at.z - pos.z;
+        const side = (dx * tz - dz * tx) / width, along = (dx * tx + dz * tz - side * skew) * scale;
+        body.setTranslation({ x: pos.x + tx * along + tz * side, y: at.y, z: pos.z + tz * along - tx * side }, true);
+      }
       const vel = body.linvel();
       if (Math.hypot(vel.x - targetX, vel.z - targetZ) > VEHICLE_PHYS.substepImpactNoise) {
         impactX += vel.x - targetX;

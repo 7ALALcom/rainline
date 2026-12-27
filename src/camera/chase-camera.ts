@@ -22,7 +22,7 @@ export const CHASE = {
   gradeShare: 0.9,
   banked: { share: 0.6, rate: 5 },
   fold: {
-    open: [757, 850], close: [1150, 1210], distance: 1.35, fov: 8, look: 0.62,
+    open: [757, 850], close: [1195, 1250], distance: 2, fov: 10, look: 0.44, below: 1.45, hoodFov: 4, hoodLift: 0.21,
     reveal: { settle: [887, 976], distance: 0.75, look: 1.34, fov: 3 },
     portrait: [0.45, 1], narrow: 3.8, portraitLook: 0.5,
   },
@@ -391,7 +391,7 @@ export class ChaseCamera {
     this.rolls = damp(this.rolls, hood || this.view === 'cockpit' ? 0 : 1, CHASE.rollRate, dt);
     this.leaning = damp(this.leaning, following ? this.groundBank * (hood ? 1 : CHASE.banked.share * this.rolls * calm) : 0, CHASE.banked.rate, dt);
     camera.rotateX((moments.nod + (nitro?.nod ?? 0)) * felt);
-    camera.rotateZ(this.inversion + this.bank - this.leaning - (hood ? 0 : craft.roll * this.rolls * calm) + moments.lean * felt + Math.sin(t * 39) * shake * 0.06);
+    camera.rotateZ(-this.inversion + this.bank - this.leaning - (hood ? 0 : craft.roll * this.rolls * calm) + moments.lean * felt + Math.sin(t * 39) * shake * 0.06);
     if (Math.abs(camera.fov - this.shown.fov) > 0.01) {
       camera.fov = this.shown.fov;
       camera.updateProjectionMatrix();
@@ -440,9 +440,10 @@ export class ChaseCamera {
         lerp(CHASE.hoodRear, -CRAFT_EXTENT.stern, Math.max(parts.jet, parts.deck)),
         lerp(CHASE.hoodRear, CRAFT_EXTENT.tailplane.tip[2], parts.wings),
       ) : CHASE.hoodForward;
-      this.wanted.position.set(x + carSin * hood, CHASE.hoodHeight, z + carCos * hood);
-      this.wanted.target.set(x + sin * CHASE.hoodLookAhead, CHASE.hoodLookHeight, z + cos * CHASE.hoodLookAhead);
-      this.wanted.fov = this.fov + this.moments.fov * CHASE.hoodMomentShare + punch.fov + this.craft.shot.fov * CHASE.hoodCraftFov + foldFov;
+      const lift = fold.hoodLift * Math.sin(this.inversion);
+      this.wanted.position.set(x + carSin * hood, CHASE.hoodHeight + lift, z + carCos * hood);
+      this.wanted.target.set(x + sin * CHASE.hoodLookAhead, CHASE.hoodLookHeight + lift, z + cos * CHASE.hoodLookAhead);
+      this.wanted.fov = this.fov + this.moments.fov * CHASE.hoodMomentShare + punch.fov + this.craft.shot.fov * CHASE.hoodCraftFov + Math.min(foldFov, fold.hoodFov);
       this.leanHood(x, z, yaw, hood);
       return;
     }
@@ -497,7 +498,7 @@ export class ChaseCamera {
     this.turnLook = damp(this.turnLook, lead, CHASE.turnLookDampRate, dt);
     const aimYaw = viewYaw + this.turnLook * lookShare, far = CHASE.lookAhead + shot.ahead, aim = shot.aim + this.slide.aside(reach + far);
     this.wanted.target.set(x + Math.sin(aimYaw) * far + cos * aim + this.driftLookX, CHASE.lookHeight + shot.look, z + Math.cos(aimYaw) * far - sin * aim + this.driftLookZ);
-    this.wanted.target.y += (wide * fold.look + rising * fold.reveal.look) * lerp(1, fold.portraitLook, portrait);
+    this.wanted.target.y += (wide * fold.look + rising * fold.reveal.look + fold.below * this.inversion / Math.PI) * lerp(1, fold.portraitLook, portrait);
     this.wanted.fov = this.view === 'cockpit' ? CABIN.fov + CABIN.fovAtSpeed * smoothstep(CHASE.fovMinSpeed, CHASE.fovMaxSpeed, car.speed) + kickFov + this.moments.fov * CHASE.cabinMomentShare + punch.fov * PUNCH.cabinShare + shot.fov * CHASE.cabinCraftFov : this.fov + this.moments.fov + punch.fov + this.driftClose * wider + shot.fov + foldFov;
   }
 

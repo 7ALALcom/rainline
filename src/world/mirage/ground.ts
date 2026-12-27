@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { mod } from '../../../sim/math.ts';
+import { foldRise } from '../../../sim/mirage/fold.ts';
+import { mod, smoothstep } from '../../../sim/math.ts';
 import { COURSE_METRES, courseHeight, roadLift, STATION, WIDTH } from '../../../sim/mirage/course.ts';
 import { PLATE_WAVE, tilePhase } from '../../../sim/mirage/world.ts';
 import type { Track } from '../../../sim/track.ts';
@@ -20,6 +21,7 @@ import { FIRE_ON_ROAD, PAINT_WEAR_BODY, PAINT_WEAR_PARS, planRoadLine, PLATE_SHI
 import { createTileField, type Tile } from './tiles.ts';
 
 export const GROUND = {
+  tailLift: 0.035,
   step: 2,
   edge: 12.5,
   lineLateral: 6.6,
@@ -207,7 +209,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, ${glslVector(GROUND.plateLine)}, plateL
       plates.mesh.visible = station < PLATE_WAVE.trigger + GROUND.plateHideAfter || station >= PLATE_WAVE.until;
       plates.update((tile) => tilePhase(PLATE_WAVE, station, tile.station, tile.delay));
       road.wetness.value = wetness;
-      road.follow(car);
+      road.follow(car, 1 - smoothstep(0, GROUND.tailLift, foldRise(station)));
     },
   };
 }

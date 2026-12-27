@@ -18,12 +18,14 @@ AXES = np.repeat(np.eye(3), 2, axis=0) * np.tile([1, -1], 3)[:, None]
 ROTATE = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], dtype=np.float32)
 PITCH = np.array(plan['pitch'])
 ROAD = np.array(plan['road'])
-ENDS = ROAD[:, None, :2] + ROAD[:, None, 2:] * np.array(plan['edge'])[None, :, None]
+ENDS = ROAD[:, None, :2] + ROAD[:, None, 2:4] * np.array(plan['edge'])[None, :, None]
 LOW = ENDS.min(axis=(0, 1))
 HIGH = ENDS.max(axis=(0, 1))
 ORIGIN = np.array([LOW[0], plan['floor'], LOW[1]])
-WIDTH, DEPTH = np.ceil((HIGH - LOW) / PITCH[[0, 2]]).astype(int) + 1
+WIDTH, DEPTH = np.ceil((HIGH - LOW) / (PITCH[[0, 2]] * 2)).astype(int) * 2 + 1
 HEIGHT = plan['height']
+if max(WIDTH, DEPTH, HEIGHT * 2) > 256 or HEIGHT % 2 == 0:
+    raise ValueError('Invalid probe texture dimensions')
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -158,17 +160,27 @@ def moon() -> None:
     scene.collection.objects.link(lamp)
 
 
-def grid() -> tuple[np.ndarray, np.ndarray]:
+def grid() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     z, y, x = np.indices((DEPTH, HEIGHT, WIDTH))
     places = np.stack([x, y, z], axis=-1) * PITCH + ORIGIN
     near = places[:, 0][:, :, [0, 2]]
     offsets = near[:, :, None, :] - ROAD[None, None, :, :2]
     road = ROAD[np.sum(offsets ** 2, axis=-1).argmin(axis=-1)]
     gap = near - road[..., :2]
-    across = (gap * road[..., 2:]).sum(axis=-1)
+    across = (gap * road[..., 2:4]).sum(axis=-1)
     along = gap[..., 0] * road[..., 3] - gap[..., 1] * road[..., 2]
-    valid = (across >= plan['edge'][0]) & (across <= plan['edge'][1]) & (np.abs(along) < PITCH[0])
-    return places, np.broadcast_to(valid[:, None, :], places.shape[:-1])
+    valid = (across >= plan['edge'][0]) & (across <= plan['edge'][1]) & (np.abs(along) < 2 * PITCH[0])
+    side = (across - road[..., 4])[:, None, :]
+    rise = places[..., 1] - road[:, None, :, 5]
+    cosine, sine = road[:, None, :, 6], road[:, None, :, 7]
+    local, above = side * cosine - rise * sine, side * sine + rise * cosine
+    ride = plan['ride']
+    close = (np.abs(local) <= ride['width']) & (above >= ride['height'][0]) & (above <= ride['height'][1])
+    close[::2, ::2, ::2] = True
+    district = np.broadcast_to(valid[:, None, :], close.shape)
+    capture = close & district
+    print('Base grid', int(capture[::2, ::2, ::2].sum()), flush=True)
+    return places, capture, district
 
 
 def receivers(places: np.ndarray) -> bpy.types.Object:
@@ -209,15 +221,7 @@ def bake(cards: bpy.types.Object, passes: set[str]) -> np.ndarray:
     return rgb
 
 
-def pack(rgb: np.ndarray, active: np.ndarray) -> None:
-    delta = rgb[:, ::2] - rgb[:, 1::2]
-    directed = delta @ LUMA
-    strength = np.linalg.norm(directed, axis=1)
-    direction = directed / np.maximum(strength[:, None], 1e-7)
-    tint = np.sum(delta * direction[..., None], axis=1)
-    ambient = np.minimum(rgb[:, ::2], rgb[:, 1::2]).mean(axis=(1, 2))
-    cells = np.zeros((*active.shape, 8), dtype=np.float32)
-    cells[active] = np.c_[direction, strength, tint, ambient]
+def restore(cells: np.ndarray, active: np.ndarray) -> None:
     found = (cells[..., 3] + cells[..., 7]) > 1e-6
     print('Unlit samples inside occluders', int((active & ~found).sum()), flush=True)
     for _ in range(8):
@@ -235,7 +239,41 @@ def pack(rgb: np.ndarray, active: np.ndarray) -> None:
         filled = missing & (count > 0)
         cells[filled] = neighbours[filled] / count[filled, None]
         found |= filled
-    if np.any(active & ~found) or np.max(np.abs(cells)) > np.finfo(np.float16).max:
+    if np.any(active & ~found):
+        raise ValueError('Incomplete base grid')
+
+
+def expand(cells: np.ndarray, captured: np.ndarray, district: np.ndarray) -> np.ndarray:
+    base = np.s_[::2, ::2, ::2]
+    samples = np.zeros((*captured.shape, 9), dtype=np.float32)
+    samples[base][..., :8] = cells[base]
+    samples[base][..., 8] = captured[base]
+    for axis in range(3):
+        rows = samples.swapaxes(0, axis)
+        rows[1::2] = (rows[:-1:2] + rows[2::2]) * .5
+    weight = samples[..., 8:]
+    filled = np.zeros_like(cells)
+    np.divide(samples[..., :8], weight, out=filled, where=district[..., None] & (weight > 0))
+    return filled
+
+
+def pack(rgb: np.ndarray, active: np.ndarray, district: np.ndarray) -> None:
+    delta = rgb[:, ::2] - rgb[:, 1::2]
+    directed = delta @ LUMA
+    strength = np.linalg.norm(directed, axis=1)
+    direction = directed / np.maximum(strength[:, None], 1e-7)
+    tint = np.sum(delta * direction[..., None], axis=1)
+    ambient = np.minimum(rgb[:, ::2], rgb[:, 1::2]).mean(axis=(1, 2))
+    cells = np.zeros((*active.shape, 8), dtype=np.float32)
+    cells[active] = np.c_[direction, strength, tint, ambient]
+    restore(cells[::2, ::2, ::2], active[::2, ::2, ::2])
+    detail = active & (cells[..., 3] + cells[..., 7] > 1e-6)
+    detail[::2, ::2, ::2] = False
+    field = expand(cells, active, district)
+    field[detail] = cells[detail]
+    cells = field
+    print('Ride detail', int(detail.sum()), 'outside', int(np.count_nonzero(cells[~district])), flush=True)
+    if np.any(active & (cells[..., 3] + cells[..., 7] <= 0)) or np.max(np.abs(cells)) > np.finfo(np.float16).max:
         raise ValueError('Incomplete or out-of-range light field')
     packed = np.concatenate([cells[..., :4], cells[..., 4:]], axis=1).astype('<f2')
     header = struct.pack('<4I3f', plan['mark'], WIDTH, HEIGHT, DEPTH, *ORIGIN) + bytes.fromhex(plan['signature'])
@@ -243,7 +281,7 @@ def pack(rgb: np.ndarray, active: np.ndarray) -> None:
     print('Field', WIDTH, HEIGHT, DEPTH, 'origin', ORIGIN, 'end', ORIGIN + PITCH * (np.array([WIDTH, HEIGHT, DEPTH]) - 1), 'bytes', output.stat().st_size, flush=True)
 
 
-positions, mask = grid()
+positions, mask, district_mask = grid()
 print('Grid', mask.shape, 'capturing', int(mask.sum()), flush=True)
 sky_energy, windows = night_photo(), streets()
 overhead = lamps(plan['lamps'])
@@ -256,4 +294,4 @@ windows.default_value = 0
 lamps(plan['city'])
 moon()
 irradiance += bake(panels, {'INDIRECT'})
-pack(irradiance, mask)
+pack(irradiance, mask, district_mask)

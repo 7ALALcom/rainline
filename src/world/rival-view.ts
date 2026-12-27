@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { clamp, damp, lerp, smoothstep, wrapAngle } from '../../sim/math.ts';
+import { clamp, damp, lerp, mod, smoothstep, wrapAngle } from '../../sim/math.ts';
 import { VOID } from '../../sim/mirage/course.ts';
 import { freshParts, type CraftParts } from '../../sim/mirage/craft.ts';
 import { LOOSE, type Loose } from '../../sim/mirage/rival-loose.ts';
@@ -30,6 +30,7 @@ import { DRY, worn as dusty } from './car-wear.ts';
 import { cockpit } from './coupe.ts';
 import { createCraftKit, loadCraftKits, type CraftKit, type CraftModel } from './craft-kit.ts';
 import { foldWheel, type WheelFold } from './craft-pose.ts';
+import { foldMotor } from './mirage/fold-motor.ts';
 import { openPack } from './mirage/pack.ts';
 import { racePaint, stradaLacquer } from './race-paint.ts';
 import { createWear, wear, wearKind, type Wear } from './rival-damage.ts';
@@ -400,6 +401,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         ground.position.set(root.position.x, surface, root.position.z);
         ground.rotation.set(slope * Math.cos(rival.yaw) - bank * Math.sin(rival.yaw), yaw, slope * Math.sin(rival.yaw) + bank * Math.cos(rival.yaw));
         if (ground.visible) layPool(car.beam, (metres) => wheelRoadOffset(metres, surface, ground.rotation.x, groundUnder(road, along + metres * Math.cos(rival.yaw), lateral)));
+        const station = mod(distance, track.length), folded = foldMotor.place(track, station, lateral, root, ground);
         worn.follow(rival.harm, pace, dt, car.returns !== rival.returns);
         car.returns = rival.returns;
         if (dt > 0) {
@@ -441,7 +443,9 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
           spin.rotation.x = (spin.rotation.x - side * wheelPace(pace, front, loose) * wheelsOut * dt / rest) % (Math.PI * 2);
           if (skin) pressTyre(skin, pivot, spin, sink, car.loads.drag);
         }
-        const near = clamp(1 - (height - surface) / look.poolFade, 0, 1), beamShare = beamOnRoad(daylight, wet) * (1 - worn.dark.front) * roomPoolsFor(distance), splashShare = lerp(1, look.splash.dayShare, clamp(daylight, 0, 1)) * (1 - worn.dark.rear);
+        const beamShare = beamOnRoad(daylight, wet) * (1 - worn.dark.front) * roomPoolsFor(distance) * foldMotor.decal(station, CAR_LOOK.beamStartZ + CAR_LOOK.beamSize[1]);
+        const splashShare = lerp(1, look.splash.dayShare, clamp(daylight, 0, 1)) * (1 - worn.dark.rear) * foldMotor.decal(station, look.splash.size[1] / 2 - look.splash.back);
+        const near = clamp(1 - (height - surface) / look.poolFade, 0, 1);
         for (const { material, kind } of car.pools) {
           material.opacity = kind === 'shadow' ? CAR_LOOK.shadowOpacity * (1 - smoothstep(...look.shadowFade, height - surface)) : near * (kind === 'beam' ? CAR_LOOK.beamOpacity * beamShare : lerp(look.splash.idle, look.splash.braked, car.brake) * splashShare);
         }
@@ -454,8 +458,9 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         car.coats.uCarTravel.value = distance % COAT.street.spacing;
         glow(car, daylight);
         root.updateMatrixWorld();
-        if (!driving) continue;
-        exhaust?.(rival, { x: root.position.x, y: root.position.y, z: root.position.z, yaw, pitch: root.rotation.x, speed: Math.max(0, pace) }, car.shape.pipe);
+        if (!driving || !exhaust) continue;
+        if (folded) foldMotor.exhaust(exhaust, rival, root, Math.max(0, pace), car.shape.pipe);
+        else exhaust(rival, { x: root.position.x, y: root.position.y, z: root.position.z, yaw, pitch: root.rotation.x, speed: Math.max(0, pace) }, car.shape.pipe);
       }
     },
   };

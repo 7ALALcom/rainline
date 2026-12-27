@@ -14,6 +14,7 @@ import { buildBridge } from './bridge.ts';
 import { assembleCoast } from './coast.ts';
 import { DISTANT, settles } from './distant.ts';
 import { createMirageUniforms } from './finish.ts';
+import { foldTransform } from './fold-pose.ts';
 import { loadFoldLight } from './fold-light.ts';
 import { buildGlimmer } from './glimmer.ts';
 import { buildGround } from './ground.ts';
@@ -79,7 +80,7 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
   const group = new THREE.Group(), distant = new THREE.Group(), settleBridge = settles(bridge.group, group, distant, DISTANT.bridge);
   group.add(ground.group, tunnel.group, coast.group, city.group, monorail.group, bridge.group, lamps.group, harbour.group, landmarks.group, water.mesh, glimmer.points, distant);
   const light = loadLight(group, shared), probes = loadProbes(shared), foldLight = loadFoldLight(shared);
-  const last = new THREE.Vector3(NaN, 0, NaN);
+  const last = new THREE.Vector3(NaN, 0, NaN), bend = new THREE.Matrix4();
   let night = 0;
 
   return {
@@ -122,7 +123,9 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
       lamps.update(station, view.route?.way === 'sky' ? { x: view.x, y: view.route.height, z: view.z, along: view.route.along } : null);
       glimmer.update(night);
       harbour.update(station);
-      landmarks.update({ dt: view.dt ?? 0, lap: view.lap ?? 0, station, speed: view.speed ?? 0, night: moment.night, dusk: moment.dusk, shelter: moment.shelter, eye: stage.camera.position, car: car.set(view.x, view.route?.height ?? roadLift(station), view.z), yaw: view.yaw, route: view.route });
+      car.set(view.x, view.route?.height ?? roadLift(station), view.z);
+      if (view.route && foldTransform(track, station, view.route.lateral, bend)) car.applyMatrix4(bend);
+      landmarks.update({ dt: view.dt ?? 0, lap: view.lap ?? 0, station, speed: view.speed ?? 0, night: moment.night, dusk: moment.dusk, shelter: moment.shelter, eye: stage.camera.position, car, yaw: view.yaw, route: view.route });
       return moment.shelter;
     },
     dispose() {

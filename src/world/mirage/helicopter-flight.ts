@@ -1,5 +1,6 @@
 import { clamp, lerp, mod, smoothstep, wrapAngle } from '../../../sim/math.ts';
 import { roadLift } from '../../../sim/mirage/course.ts';
+import { FOLD } from '../../../sim/mirage/fold.ts';
 import { frameAlong, type Track, type TrackFrame } from '../../../sim/track.ts';
 
 export type Post = readonly [station: number, ahead: number, right: number, up: number, turn: number];
@@ -9,8 +10,8 @@ export const FLIGHT = {
   posts: [
     [0, 40.4, 7.4, 11.2, -0.6], [60.1, 42.3, 7.6, 12.9, -0.45], [108.2, 45.8, 10.8, 13.8, -0.33], [168.2, 48.1, 13.4, 11.4, -0.22], [216.3, 47, 19.9, 9.8, -0.14], [276.4, 58.9, 27.8, 13, -0.04],
     [324.5, 68.1, 34, 19.4, 0.03], [384.5, 64.1, 41.8, 26.9, 0.11], [432.6, 55, 42, 31.5, 0.18], [492.7, 51.2, 37, 34.4, 0.26], [540.8, 58.1, 34.7, 34, 0.32], [600.8, 77.6, 31.5, 28.6, 0.35],
-    [648.9, 85.8, 23.3, 24.4, 0.35], [709, 81.9, 18.1, 21.2, 0.35], [757.1, 76, 16.4, 20.2, 0.35], [817.1, 73.6, 15.8, 19.7, 0.33], [865.2, 73.6, 15, 19.6, 0.32], [925.3, 73.3, 13.9, 19.7, 0.3],
-    [973.4, 70, 14.3, 20, 0.29], [1033.4, 74.5, 17, 20, 0.27], [1081.5, 80.9, 16.4, 20, 0.26], [1141.6, 82.8, 14.3, 20.8, 0.24], [1189.7, 77.3, 12.2, 21.6, 0.23], [1249.8, 72.2, 17.1, 21.7, 0.21],
+    [648.9, 85.8, 23.3, 24.4, 0.35], [709, 81.9, 20.7, 21.2, 0.35], [757.1, 76, 20.3, 20.2, 0.35], [817.1, 73.6, 20.6, 19.7, 0.33], [865.2, 73.6, 20.8, 19.6, 0.32], [925.3, 73.3, 20.8, 19.7, 0.3],
+    [973.4, 70, 20.4, 20, 0.29], [1033.4, 68, 20.9, 20, 0.27], [1081.5, 66.5, 21, 20, 0.26], [1141.6, 68.5, 19, 20.8, 0.24], [1189.7, 71.5, 14.4, 21.6, 0.23], [1249.8, 72.2, 17.1, 21.7, 0.21],
     [1297.8, 67.3, 22, 20.5, 0.2], [1357.9, 59.3, 24.5, 17.6, 0.21], [1406, 52.1, 24.1, 14.9, 0.23], [1466.1, 44.8, 23, 12.6, 0.24], [1514.1, 42.7, 23, 11.7, 0.25], [1574.2, 44.2, 23.1, 11.6, 0.27],
     [1622.3, 47.8, 23, 11.9, 0.28], [1682.4, 53.8, 23.3, 11.9, 0.3], [1730.4, 57.4, 25.4, 11.6, 0.29], [1790.5, 62.1, 33.7, 11.2, 0.28], [1838.6, 72.1, 36, 9.7, 0.27], [1898.7, 78.3, 31.4, 8.9, 0.25],
     [1946.7, 75.7, 27.2, 10.3, 0.24], [2006.8, 68.8, 25, 13.9, 0.22], [2054.9, 64.7, 29.7, 16.4, 0.21], [2115, 65.3, 38, 16.2, 0.18], [2163, 68.5, 42.6, 12.7, 0.12], [2223.1, 74.3, 44.9, 8.1, 0.04],
@@ -134,7 +135,9 @@ export function createFlight(plan: FlightPlan): Flight {
   const closing = (far: number, push: number): number => Math.min(pull * far / 2, Math.sqrt(2 * push * FLIGHT.brake * far), most.close);
   const step = (dt: number, station: number, gain: number, hidden: number): void => {
     clock += dt;
-    const { x, y, z, yaw } = plan.at(station), calm = 1 - smoothstep(0, drift.calm, Math.hypot(state.vx, state.vz)), hurry = Math.max(hidden, smoothstep(...FLIGHT.astray, Math.hypot(x.value - state.x, z.value - state.z))), push = lerp(most.push, most.hiddenPush, hurry), fastest = lerp(most.speed, most.hidden, hurry);
+    const { x, y, z, yaw } = plan.at(station), calm = 1 - smoothstep(0, drift.calm, Math.hypot(state.vx, state.vz)), hurry = Math.max(hidden, smoothstep(...FLIGHT.astray, Math.hypot(x.value - state.x, z.value - state.z)));
+    const corridor = smoothstep(...FOLD.rise, station) * (1 - smoothstep(...FOLD.release, station));
+    const push = lerp(most.push, most.hiddenPush, Math.max(hurry, corridor)), fastest = lerp(most.speed, most.hidden, hurry);
     const sway = wobbled(wobble.sway, clock), surge = wobbled(wobble.surge, clock), bob = wobbled(wobble.bob, clock);
     const ex = x.value + drift.side * sway * calm - state.x, ez = z.value + drift.side * surge * calm - state.z, far = Math.hypot(ex, ez), close = far > nearest ? closing(far, push) / far : 0;
     const wish = (knot: Knot, error: number, speed: number, rate: number): number => 2 * pull * (knot.slope * ground + error * rate - speed) + knot.bend * ground * ground + knot.slope * gain;

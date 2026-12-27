@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deckHeight, MIRAGE_COAST, roadLift, STATION } from '../../../sim/mirage/course.ts';
+import { foldContact, onFold } from '../../../sim/mirage/fold-ride.ts';
 import { tunnelShelter } from '../../../sim/mirage/world.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { BRIDGE } from './bridge-plan.ts';
@@ -46,11 +47,15 @@ test('every lamp counts its height from what it stands on, and on the bridge the
   for (let station = 400; station < STATION.shoreFrom; station += 1) {
     lamps.update(station);
     lamps.group.children.forEach((lamp, i) => {
-      const { station: at, stands, y } = lampNear(station, i === 0 ? 0 : 1), over = tunnelShelter(station) > 0 ? tunnel.lift : station < street.until ? street.lift : BRIDGE.lamps.height;
+      const { station: at, lateral, stands, y } = lampNear(station, i === 0 ? 0 : 1), over = tunnelShelter(station) > 0 ? tunnel.lift : station < street.until ? street.lift : BRIDGE.lamps.height;
       seen.add(stands);
       assert.equal(y, over, `${station}`);
       assert.equal(stands, station < street.until ? 'road' : 'deck', `${station}`);
-      assert.ok(Math.abs(lamp.position.y - y - (stands === 'road' ? roadLift(at) : deckHeight(at))) < 1e-9, `${station}`);
+      if (onFold(at)) {
+        const { point, normal } = foldContact(track, at, lateral);
+        const foot = lamp.position.clone().addScaledVector(normal, -over);
+        assert.ok(foot.distanceTo(point) < 1e-9, String(station));
+      } else assert.ok(Math.abs(lamp.position.y - y - (stands === 'road' ? roadLift(at) : deckHeight(at))) < 1e-9, String(station));
       if (stands === 'deck') assert.ok(Math.abs(lamp.position.y - tileAt(track, { station: at, lateral: 0, y: deckHeight(at) + y, size: [1, 1, 1] }).y) < 1e-9, `${station}`);
     });
   }

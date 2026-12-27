@@ -382,7 +382,7 @@ export interface RoadSurface {
   readonly rush: RoadRush;
   readonly wake: WheelWake;
   updateRain(rain: number, seconds: number): void;
-  follow(car: RoadRider): void;
+  follow(car: RoadRider, contact?: number): void;
 }
 
 export interface RoadRider {
@@ -463,12 +463,12 @@ reflectedLight.directSpecular /= 1.0 + max(0.0, peak - 0.42) * smoothstep(0.0, 0
     if (worn && worn.map.image && worn.normalMap.image && worn.roughnessMap.image) {
       wornReady.value = lerp(wornReady.value, 1, Math.min(1, seconds / ROAD.wornBlendSeconds));
     }
-  }, follow({ x, z, yaw, speed = 0, brakeLevel = 0, dt = 0 }) {
+  }, follow({ x, z, yaw, speed = 0, brakeLevel = 0, dt = 0 }, contact = 1) {
     const ahead = Math.sin(yaw), side = Math.cos(yaw);
     grain.value = damp(grain.value, grainBlur(speed), SOFT_GRAIN.rate, dt);
     smear.value = damp(smear.value, grainSmear(speed), SOFT_GRAIN.rate, dt);
     tail.value.set(x - ahead * TAIL_ON_ROAD.behind, z - side * TAIL_ON_ROAD.behind, ahead, side);
-    tailGain.value = TAIL_ON_ROAD.gain + TAIL_ON_ROAD.brakeGain * (Number.isFinite(brakeLevel) ? clamp(brakeLevel, 0, 1) : 0);
+    tailGain.value = contact * (TAIL_ON_ROAD.gain + TAIL_ON_ROAD.brakeGain * (Number.isFinite(brakeLevel) ? clamp(brakeLevel, 0, 1) : 0));
     headlightOnRoad.share = headlightShareOn(wetness.value);
   } };
 }
