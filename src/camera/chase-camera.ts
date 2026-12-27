@@ -15,7 +15,6 @@ import { FinishShot } from './finish-shot.ts';
 import { createFreeLook, freeLookYaw, resetFreeLook, stepFreeLook, turnFreeLook } from './free-look.ts';
 import { OpeningShot } from './opening-shot.ts';
 import { createRoadMoments, MOMENTS } from './road-moments.ts';
-import { createSlideSwing, SLIDE_SWING } from './slide-swing.ts';
 
 export const CHASE = {
   distance: 4.55,
@@ -209,7 +208,6 @@ export class ChaseCamera {
   private driftLookX = 0;
   private driftLookZ = 0;
   private driftClose = 0;
-  private readonly slide = createSlideSwing();
   private lastGear = 0;
   private shiftKick = 0;
   private readonly punch = createBoostPunch();
@@ -311,7 +309,6 @@ export class ChaseCamera {
     this.driftLookX = 0;
     this.driftLookZ = 0;
     this.driftClose = 0;
-    this.slide.reset();
     this.lastGear = car.gear;
     this.shiftKick = 0;
     this.punch.reset(car.boosting);
@@ -433,7 +430,6 @@ export class ChaseCamera {
       this.fov = damp(this.fov, wantedFov, CHASE.hoodFovDampRate, dt);
       this.cornerLag = damp(this.cornerLag, 0, CHASE.cornerLagRate, dt);
       this.turnLook = damp(this.turnLook, 0, CHASE.turnLookDampRate, dt);
-      this.slide.step(car, 0, dt);
       const parts = this.route?.craft?.parts;
       const hood = this.lookingBack && parts && Math.max(parts.jet, parts.deck, parts.wings) > 0 ? Math.min(
         lerp(CHASE.hoodRear, -CRAFT_EXTENT.stern, Math.max(parts.jet, parts.deck)),
@@ -462,19 +458,18 @@ export class ChaseCamera {
     this.fov = damp(this.fov, wantedFov, CHASE.fovDampRate, dt);
     stepFreeLook(this.look, this.lookingBack, car.speed, dt);
     const lookShare = this.lookingBack ? 0 : 1 - smoothstep(CHASE.freeLookNeutralYaw, CHASE.turnLookReleaseYaw, Math.abs(this.look.yaw));
-    this.slide.step(car, reversing || this.reducedMotion ? 0 : lookShare, dt);
     const flight = this.route?.way === 'sky' ? sceneShare(this.route.along, CHASE.touchFar.flight) : 0;
     const touch = this.thumbs && this.view === 'far' ? 1 - flight : 0;
     const narrow = touch * (1 - smoothstep(...CHASE.touchFar.aspect, aspect));
     const slideLook = 1 - lerp(narrow, touch, CHASE.touchFar.center);
-    const viewYaw = this.yaw + freeLookYaw(this.look) + this.slide.angle * (1 - SLIDE_SWING.held * (1 - slideLook));
+    const viewYaw = this.yaw + freeLookYaw(this.look);
     const sin = Math.sin(viewYaw), cos = Math.cos(viewYaw);
     const { slip, nearer, lower, wider, rate } = CHASE.driftClose, { shot } = this.craft;
     this.driftClose = damp(this.driftClose, car.drifting && !this.lookingBack ? smoothstep(...slip, Math.abs(car.slip)) * speedBlend : 0, rate, dt);
     const portrait = 1 - smoothstep(...fold.portrait, aspect);
     const room = narrow * (CHASE.touchFar.distance * (1 - wide) + this.driftClose * CHASE.touchFar.slide);
     const pull = wide * (fold.distance + fold.narrow * Math.max(portrait, narrow)) + ceiling * fold.ceiling.distance + room;
-    const reach = (this.distance + pull + shot.distance + this.moments.distance + punch.distance + this.slide.farther - this.driftClose * nearer) * Math.cos(this.look.pitch);
+    const reach = (this.distance + pull + shot.distance + this.moments.distance + punch.distance - this.driftClose * nearer) * Math.cos(this.look.pitch);
     const wantCornerLag = !this.lookingBack && Math.abs(this.look.yaw) < CHASE.freeLookNeutralYaw
       ? clamp(car.latAccel * CHASE.cornerLagPerAccel, -CHASE.maxCornerLag, CHASE.maxCornerLag) * smoothstep(CHASE.cornerLagMinSpeed, CHASE.cornerLagFullSpeed, car.speed)
       : 0;
@@ -499,8 +494,8 @@ export class ChaseCamera {
       : 0;
     const lead = clamp(turn + this.bendLook(car, aspect), -CHASE.turnLookMax, CHASE.turnLookMax);
     this.turnLook = damp(this.turnLook, lead, CHASE.turnLookDampRate, dt);
-    const aimYaw = viewYaw + this.turnLook * lookShare, far = CHASE.lookAhead + shot.ahead, aim = shot.aim + this.slide.aside(reach + far) * slideLook;
-    this.wanted.target.set(x + Math.sin(aimYaw) * far + cos * aim + this.driftLookX * slideLook, CHASE.lookHeight + shot.look - narrow * CHASE.touchFar.look, z + Math.cos(aimYaw) * far - sin * aim + this.driftLookZ * slideLook);
+    const aimYaw = viewYaw + this.turnLook * lookShare, far = CHASE.lookAhead + shot.ahead;
+    this.wanted.target.set(x + Math.sin(aimYaw) * far + cos * shot.aim + this.driftLookX * slideLook, CHASE.lookHeight + shot.look - narrow * CHASE.touchFar.look, z + Math.cos(aimYaw) * far - sin * shot.aim + this.driftLookZ * slideLook);
     this.wanted.target.y += (wide * (fold.look + (this.view === 'far' ? fold.farAim : 0)) + ceiling * fold.ceiling.look) * lerp(1, fold.portraitLook, portrait);
     this.wanted.fov = this.view === 'cockpit' ? CABIN.fov + CABIN.fovAtSpeed * smoothstep(CHASE.fovMinSpeed, CHASE.fovMaxSpeed, car.speed) + kickFov + this.moments.fov * CHASE.cabinMomentShare + punch.fov * PUNCH.cabinShare + shot.fov * CHASE.cabinCraftFov : this.fov + this.moments.fov + punch.fov + this.driftClose * wider + shot.fov + foldFov;
   }

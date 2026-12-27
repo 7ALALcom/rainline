@@ -9,7 +9,6 @@ import { createWays, SKY } from '../../sim/mirage/sky-way.ts';
 import { buildTrack, MIDNIGHT_LOOP, sampleAt } from '../../sim/track.ts';
 import type { Route } from '../road-route.ts';
 import { CHASE, ChaseCamera } from './chase-camera.ts';
-import { SLIDE_SWING } from './slide-swing.ts';
 
 const track = buildTrack(MIDNIGHT_LOOP);
 const DT = 1 / 60;
@@ -56,8 +55,8 @@ test('low-speed and reverse turns swing the chase camera more calmly than high-s
   assert.ok(Math.abs(slowAngle) < Math.abs(fastAngle) * 0.65, `slow ${slowAngle} vs fast ${fastAngle}`);
 });
 
-test('in a slide the camera glides lower and out until the whole flank fits, and home again when the car grips', () => {
-  const car = createCar(track), { nearer, lower, wider } = CHASE.driftClose, { farther } = SLIDE_SWING;
+test('the camera glides closer and lower while the car slides, and out again when it grips', () => {
+  const car = createCar(track), { nearer, lower, wider } = CHASE.driftClose;
   Object.assign(car, { x: 0, z: 0, yaw: 0, vx: 0, vz: 30, speed: 30, forwardSpeed: 30 });
   const { rig, camera } = settledCamera(car), look = (): readonly [number, number, number] => [Math.hypot(camera.position.x, camera.position.z), camera.position.y, camera.fov];
   const run = (frames: number): number => {
@@ -73,11 +72,39 @@ test('in a slide the camera glides lower and out until the whole flank fits, and
   const [far, high, narrow] = look();
   Object.assign(car, { drifting: true, slip: 0.6 });
   const step = run(150), [near, low, wide] = look();
-  assert.ok(farther > nearer && Math.abs(near - far - (farther - nearer)) < 0.02 && Math.abs(high - low - lower) < 0.02 && Math.abs(wide - narrow - wider) < 0.05, `${near - far} farther, ${high - low} lower, ${wide - narrow} wider`);
+  assert.ok(Math.abs(far - near - nearer) < 0.02 && Math.abs(high - low - lower) < 0.02 && Math.abs(wide - narrow - wider) < 0.05, `${far - near} nearer, ${high - low} lower, ${wide - narrow} wider`);
   assert.ok(step < 0.06, `${step} m in one frame`);
   Object.assign(car, { drifting: false, slip: 0 });
   run(200);
   assert.ok(Math.abs(look()[0] - far) < 0.02 && Math.abs(look()[1] - high) < 0.02);
+});
+
+test('drifting keeps the chase camera between car heading and travel direction without swinging sideways', () => {
+  const corner = new THREE.Vector3();
+  const sample = (view: 'chase' | 'far', slip: number): { readonly orbit: number; readonly centerX: number; readonly widestX: number } => {
+    const speed = 45, car = Object.assign(createCar(track), {
+      x: 0, z: 0, yaw: 0, speed, forwardSpeed: speed * Math.cos(slip), vx: speed * Math.sin(slip), vz: speed * Math.cos(slip), slip, drifting: true,
+    });
+    const rig = new ChaseCamera(), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000);
+    rig.chooseView(view);
+    rig.setMode('chase', car);
+    for (let i = 0; i < 150; i++) rig.update(camera, car, 0, 0, 0, DT);
+    camera.updateMatrixWorld();
+    const orbit = Math.atan2(-camera.position.x, -camera.position.z);
+    const centerX = new THREE.Vector3(car.x, 0.6, car.z).project(camera).x;
+    let widestX = 0;
+    for (const x of [-1, 1]) for (const z of [-2.25, 2.25]) {
+      widestX = Math.max(widestX, Math.abs(corner.set(x, 0.12, z).project(camera).x));
+    }
+    return { orbit, centerX, widestX };
+  };
+  for (const view of ['chase', 'far'] as const) for (const magnitude of [0.36, 0.6]) {
+    const positive = sample(view, magnitude), negative = sample(view, -magnitude);
+    const expectedOrbit = magnitude * CHASE.velocityBlend;
+    assert.ok(Math.abs(positive.orbit - expectedOrbit) < 0.02 && positive.orbit < magnitude, `${view} slip ${magnitude}: orbit ${positive.orbit} vs ${expectedOrbit}`);
+    assert.ok(Math.abs(positive.orbit + negative.orbit) < 1e-6 && Math.abs(positive.centerX + negative.centerX) < 1e-6);
+    assert.ok(Math.abs(positive.centerX) <= 0.25 && positive.widestX < 0.9, `${view} slip ${magnitude}: center ${positive.centerX}, widest ${positive.widestX}`);
+  }
 });
 
 test('drifting shifts the camera look direction toward the slide direction and confinement lifts the camera', () => {
