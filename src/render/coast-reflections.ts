@@ -7,9 +7,11 @@ const COAST_PHOTO = 'hdr/autumn_road_1k.hdr';
 interface ReflectiveFinish {
   readonly material: THREE.MeshStandardMaterial;
   readonly strength: number;
+  readonly share?: () => number;
 }
 
 interface VehicleReflections {
+  refresh(): void;
   setEnvironmentLight(intensity: number): void;
   setReflectionProbe(texture: THREE.Texture | null): void;
   setCoastFallback(enabled: boolean): void;
@@ -39,12 +41,12 @@ export function vehicleReflections(map: Promise<THREE.Texture | null> | null, fi
   const refresh = (): void => {
     const texture = probe ?? (coastEnabled ? coastTexture : null);
     const light = probe ? 1 : sceneIntensity;
-    for (const { material, strength } of finishes) {
+    for (const { material, strength, share } of finishes) {
       if (material.envMap !== texture) {
         material.envMap = texture;
         material.needsUpdate = true;
       }
-      material.envMapIntensity = light * strength;
+      material.envMapIntensity = light * strength * (share?.() ?? 1);
     }
   };
 
@@ -59,6 +61,7 @@ export function vehicleReflections(map: Promise<THREE.Texture | null> | null, fi
 
   if (map) loadCoast(map);
   return {
+    refresh,
     setEnvironmentLight(intensity) {
       if (intensity === sceneIntensity) return;
       sceneIntensity = intensity;

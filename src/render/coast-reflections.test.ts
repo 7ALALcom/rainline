@@ -13,3 +13,14 @@ test('every finish that mirrors the road fades between two reflections and is no
   assert.deepEqual(finishes.map(({ material }) => material.version), versions);
   assert.ok(finishes.every(({ material, strength }) => material.envMap === probe && material.envMapIntensity === strength));
 });
+
+test('a finish with a share of its own mirrors less when that share falls, and the finish beside it keeps its strength', () => {
+  let share = 1;
+  const pane = { material: new THREE.MeshStandardMaterial(), strength: 0.8, share: () => share }, paint = { material: new THREE.MeshStandardMaterial(), strength: 0.8 };
+  const reflections = vehicleReflections(null, [pane, paint]), strengths = (): number[] => [pane, paint].map(({ material }) => material.envMapIntensity);
+  reflections.setReflectionProbe(new THREE.CubeTexture());
+  assert.deepEqual(strengths(), [0.8, 0.8]);
+  share = 0.5;
+  reflections.refresh();
+  assert.deepEqual(strengths(), [0.4, 0.8]);
+});

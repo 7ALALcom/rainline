@@ -84,7 +84,7 @@ export const CAR_LOOK = {
   gloss: { face: 0.095, graze: 0.6, blaze: 0.34, spill: 0.5 },
   lacquer: { rough: 0.05, under: 0.3, parts: ['TailFrame'] },
   metal: { clear: 0.6, hue: 0.45, lift: 1.6 },
-  glassReflection: 1.18,
+  glassReflection: { night: 1.18, day: 0.6 },
   blacks: {
     Graphite: { colour: [0.007, 0.0072, 0.0078], metalness: 0, roughness: 0.34, clearcoat: 0.9 },
     Trim: { colour: [0.008, 0.0082, 0.0088], metalness: 0, roughness: 0.42, clearcoat: 0.3 },
@@ -108,7 +108,7 @@ export const CAR_LOOK = {
   roughnessFloor: 0.22,
   glassRoughnessFloor: 0.08,
   coatRoughnessFloor: 0.24,
-  sunRoughness: { paint: 0.3, glass: 0.24, coat: 0.05 },
+  sunRoughness: { paint: 0.3, glass: 0.1, coat: 0.05 },
   sunGlint: 3,
   headlampIntensity: 46,
   headlampReach: 90,
@@ -268,7 +268,8 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
 
   const damage = new CarDamage(body ?? chassis);
   const articulate = body ? articulateBody(body, true, CAR_LOOK.shellHalfLength) : undefined;
-  const pilot = cockpit(chassis);
+  let daylightFinish = 0;
+  const pilot = cockpit(chassis, true);
   const corners = wheels.map(wheel => corner(root, axle.scene, wheel.pivot));
   const treads = new THREE.Vector4(0, 0, 0, 0);
   chassis.traverse((node) => {
@@ -300,7 +301,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     if (material.name === 'Paint') material.specularIntensity = CAR_LOOK.lacquer.under;
   }
   const reflectiveFinishes = ['Paint', 'Glass', 'EngineGlass', 'BayGlass', 'Bay', 'Titanium', 'Brass', 'Ceramic', 'Chrome', 'Accent', 'Rim', 'Shell', 'LampHousing', 'Slat', 'Bumper', 'Undertray', 'TipHousing', 'TipMetal', 'Badge', 'Graphite', 'Trim', 'Mesh', 'Tyre', 'PanelGap', 'BrakeRotor', 'Caliper', CARBON_SPOILER_MATERIAL].flatMap(named).map((material) => ({
-    material, strength: CAR_LOOK.environmentScale * (material.name === 'Glass' ? CAR_LOOK.glassReflection : 1),
+    material, strength: CAR_LOOK.environmentScale, ...(material.name === 'Glass' ? { share: () => lerp(CAR_LOOK.glassReflection.night, CAR_LOOK.glassReflection.day, daylightFinish) } : {}),
   }));
   const reflections = vehicleReflections(coastEnvironment, reflectiveFinishes);
   const rain: THREE.IUniform<number> = { value: 0 }, bay = createBayUniforms(), { dressing: dressed, suit } = stradaWardrobe(paintShop.dressing, rain, bay, CAR_LOOK), reflecting = new Set(reflectiveFinishes.map(({ material }) => material));
@@ -350,13 +351,13 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   const glazedMaterials = named('Glass').map((material) => ({ material, roughness: material.roughness }));
   const clearcoat = [...paintMaterials, ...glazedMaterials.map(({ material }) => material)].flatMap(material =>
     material instanceof THREE.MeshPhysicalMaterial ? [{ material, roughness: material.clearcoatRoughness }] : []);
-  let daylightFinish = 0;
   let paintRoughness: number = CAR_LOOK.roughnessFloor;
   const tuneSunHighlights = (): void => {
     const sun = CAR_LOOK.sunRoughness;
     for (const material of paintMaterials) material.roughness = lerp(paintRoughness, Math.max(paintRoughness, sun.paint), daylightFinish);
     for (const { material, roughness } of glazedMaterials) material.roughness = lerp(roughness, Math.max(roughness, sun.glass), daylightFinish);
     for (const { material, roughness } of clearcoat) material.clearcoatRoughness = lerp(roughness, Math.max(roughness, sun.coat), daylightFinish);
+    reflections.refresh();
   };
   const setCarbonSpoiler = carbonSpoilerFinish(hatch?.pivot, paintMaterials[0]);
   const panelGaps = named('PanelGap');

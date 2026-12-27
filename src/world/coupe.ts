@@ -1,18 +1,22 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CAR_CABIN, carCabin } from './car-cabin.ts';
 
 const RIDE = {
   armLength: 0.26, travel: 0.065, springLength: 0.21,
-  wheelRatio: 1.35, glance: 0.42, lean: 0.005, tint: 0.76,
+  wheelRatio: 1.35, glance: 0.42, lean: 0.005,
+  helmet: [CAR_CABIN.seat, 0.964, -0.36], wheel: [CAR_CABIN.seat, 0.76, 0.035],
 } as const;
 
-export function cockpit(chassis: T.Group) {
+const { seat } = CAR_CABIN;
+
+export function cockpit(chassis: T.Group, fitted = false) {
   const shell = new T.Group();
   chassis.add(shell);
   const helmet = new T.Group(), steering = new T.Group();
   shell.add(helmet,steering);
-  helmet.position.set(-0.36,0.992,-0.36);
-  steering.position.set(-0.36,0.76,0.035);
+  helmet.position.set(...RIDE.helmet);
+  steering.position.set(...RIDE.wheel);
   steering.rotation.x = 0.36;
   const fabric = 0x232834, piping = 0xe17f35, ivory = 0xe5dfcb, leather = 0x101319;
   const visor = new T.MeshPhysicalMaterial({ color: 0x233647, metalness: 0.55, roughness: 0.18, clearcoat: 1 });
@@ -28,17 +32,21 @@ export function cockpit(chassis: T.Group) {
     parent.add(part);
     return part;
   };
-  oval(shell,leather,0,0.69,0.38,0.79,0.115,0.21);
-  oval(shell,leather,0,0.44,-0.35,0.82,0.14,0.97);
+  if (!fitted) {
+    oval(shell,leather,0,0.69,0.38,0.79,0.115,0.21);
+    oval(shell,leather,0,0.44,-0.35,0.82,0.14,0.97);
+  }
   for (const side of [-1,1]) {
-    oval(shell,leather,side*0.36,0.74,-0.61,0.252,0.33,0.09,-0.19);
-    oval(shell,fabric,side*0.36,0.97,-0.68,0.117,0.1,0.065);
-    oval(shell,fabric,-0.36+side*0.184,0.746,-0.29,0.065,0.078,0.185,-0.44);
-    oval(shell,fabric,-0.36+side*0.16,0.701,-0.095,0.054,0.056,0.158,-0.45);
-    oval(shell,piping,-0.36+side*0.102,0.752,-0.299,0.031,0.172,0.031,-0.3);
+    if (!fitted) {
+      oval(shell,leather,side*seat,0.74,-0.61,0.252,0.33,0.09,-0.19);
+      oval(shell,fabric,side*seat,0.97,-0.68,0.117,0.1,0.065);
+    }
+    oval(shell,fabric,seat+side*0.184,0.746,-0.29,0.065,0.078,0.185,-0.44);
+    oval(shell,fabric,seat+side*0.16,0.701,-0.095,0.054,0.056,0.158,-0.45);
+    oval(shell,piping,seat+side*0.102,0.752,-0.299,0.031,0.172,0.031,-0.3);
     oval(steering,leather,side*0.148,0,0,0.047,0.065,0.045);
   }
-  oval(shell,fabric,-0.36,0.723,-0.41,0.207,0.221,0.122,-0.25);
+  oval(shell,fabric,seat,0.723,-0.41,0.207,0.221,0.122,-0.25);
   oval(helmet,ivory,0,0,0,0.129,0.151,0.148);
   oval(helmet,leather,0,-0.105,0.014,0.115,0.043,0.121);
   oval(helmet,piping,0,0.006,0,0.132,0.019,0.15);
@@ -51,6 +59,7 @@ export function cockpit(chassis: T.Group) {
       group.remove(part);
       return part.geometry.applyMatrix4(part.matrix);
     });
+    if (fitted && group === shell) geometries.push(...Object.values(carCabin()).flat());
     group.add(new T.Mesh(mergeGeometries(geometries),paint));
     for (const geometry of geometries) geometry.dispose();
   }
@@ -62,7 +71,7 @@ export function cockpit(chassis: T.Group) {
   chassis.traverse(child => {
     if (child instanceof T.Mesh && child.material instanceof T.MeshStandardMaterial && child.material.name === 'Glass') {
       child.material.transparent = true;
-      child.material.opacity = RIDE.tint;
+      child.material.opacity = CAR_CABIN.glass.tint;
       child.material.depthWrite = false;
       child.material.side = T.FrontSide;
     }
