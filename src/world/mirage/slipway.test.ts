@@ -3,9 +3,10 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { DECK_HALF, SEA_LEVEL, SKY } from '../../../sim/mirage/sky-way.ts';
-import { buildTrack } from '../../../sim/track.ts';
+import { buildTrack, frameAlong } from '../../../sim/track.ts';
 import { HEAVE } from './heave.ts';
 import { OPENINGS } from './openings.ts';
+import { DUSK } from './sky.ts';
 import { leadingMark, markPlanks, plankPaint, SLIPWAY } from './slipway.ts';
 import { Steelwork } from './steelwork.ts';
 import { besideMain, railOn, slipTo, waysOf } from './way-deck.ts';
@@ -18,6 +19,16 @@ test('the sea ramp ends where the crash rail of the coast road begins again', ()
   assert.ok(lateral < -12 && lateral > -13.2, `${lateral}`);
   assert.ok(ways.sky.toMain(SKY.closes) > OPENINGS.coast.from && ways.sky.toMain(SKY.closes) - OPENINGS.coast.from < 12);
   assert.ok(HEAVE.waves.slip.until - HEAVE.goes.metres - last > 80, `${last}`);
+});
+
+test('the wall that never sees the sun carries the paler limewash, down to its foot', () => {
+  const { tones: { sunny, shady }, wall } = SLIPWAY, frame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
+  for (let at: number = wall.from; at <= slipTo(main); at += 10) {
+    const { nx, nz } = frameAlong(ways.sky.track, at, frame), towards = nx * DUSK.sun[0] + nz * DUSK.sun[2];
+    assert.ok(towards < -0.2, `the wall on the left looks into the sun and the wall on the right away from it at ${at}: ${towards}`);
+  }
+  for (const part of ['plinth', 'face', 'coping'] as const) assert.ok(shady[part].every((tone, i) => tone > (sunny[part][i] ?? 0) * 1.45), part);
+  for (const { plinth, face } of [sunny, shady]) assert.ok(face.every((tone, i) => tone > (plinth[i] ?? 0)));
 });
 
 test('the leading boards stand at the mouth, beside the deck and not on it', () => {

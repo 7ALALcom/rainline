@@ -10,11 +10,25 @@ import { floorAt, nearestOn, railOn, rampSections, slipSections, waysOf } from '
 
 const main = buildTrack(MIRAGE_COAST), { track: sky } = waysOf(main).sky;
 
+test('a side wall is a plinth, a limewashed face and a coping with no gap between them', () => {
+  const plinth = new Steelwork(), face = new Steelwork(), coping = new Steelwork();
+  sideWall(sky, SKY.wheels, SKY.wheels + 12, (along) => railOn(main, along, 1), 1, { plinth, face, coping });
+  const [low, middle, high] = [plinth, face, coping].map((made) => {
+    const position = tinted(made, [1, 1, 1])?.getAttribute('position');
+    assert.ok(position);
+    const heights = Array.from({ length: position.count }, (_, i) => position.getY(i) - floorAt(sky, nearestOn(sky, position.getX(i), position.getZ(i), 1980, 2160).progress, 0));
+    return { from: Math.min(...heights), to: Math.max(...heights) };
+  });
+  assert.ok(low && middle && high);
+  assert.ok(low.from < -0.05 && Math.abs(low.to - middle.from) < 0.03 && Math.abs(middle.to - high.from) < 0.03, JSON.stringify([low, middle, high]));
+  assert.ok(Math.abs(high.to - FRAME.wall.tall - FRAME.wall.coping[1]) < 0.02, `${high.to}`);
+});
+
 test('rails and walls stand outside the line a car can touch and rest on the deck', () => {
   for (const side of [1, -1] as const) {
     const kerb = new Steelwork(), beams = new Steelwork(), wall = new Steelwork(), offset = (along: number): number => railOn(main, along, side);
     guardRail(sky, SKY.nose + 4, SKY.leaps - 8, offset, side, kerb, beams);
-    sideWall(sky, SKY.wheels, SKY.closes - 8, offset, side, wall);
+    sideWall(sky, SKY.wheels, SKY.closes - 8, offset, side, { plinth: wall, face: wall, coping: wall });
     for (const made of [kerb, beams, wall]) {
       const position = tinted(made, [1, 1, 1])?.getAttribute('position');
       assert.ok(position);

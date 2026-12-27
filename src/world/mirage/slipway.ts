@@ -3,7 +3,7 @@ import { clamp, lerp, smoothstep } from '../../../sim/math.ts';
 import { SEA_LEVEL, SKY } from '../../../sim/mirage/sky-way.ts';
 import type { Track } from '../../../sim/track.ts';
 import { holdsLess, ownDevice } from '../../render/small-pictures.ts';
-import { deckFrame, deckPiles, deckRams, deckTop, disc, FRAME, lensBoxes, mergeAll, pilesUnder, sideWall, tinted, type DeckEnds, type Edges, type Lens } from './deck-build.ts';
+import { deckFrame, deckPiles, deckRams, deckTop, disc, FRAME, lensBoxes, mergeAll, pilesUnder, sideWall, tinted, type DeckEnds, type Edges, type Lens, type WallParts } from './deck-build.ts';
 import type { DeckLamp } from './deck-lamps.ts';
 import { castSkin, deckClock, lensSkin, steelSkin } from './deck-skin.ts';
 import { HEAVE, settledAt } from './heave.ts';
@@ -23,7 +23,7 @@ export const SLIPWAY = {
   hidden: 0.9,
   barrels: 0.6,
   pour: { joint: 15, inside: 0.14 },
-  tones: { frame: [0.27, 0.27, 0.265], slab: [0.125, 0.12, 0.108], wall: [1, 1, 1], pile: [0.5, 0.48, 0.435], barrel: [0.44, 0.3, 0.075], rod: [0.62, 0.635, 0.65], post: [0.4, 0.41, 0.42], band: [0.8, 0.4, 0.025], cap: [0.2, 0.2, 0.2], fender: [0.115, 0.098, 0.08], rubber: [0.042, 0.041, 0.04], gear: [0.27, 0.275, 0.27], bolt: [0.11, 0.06, 0.035] },
+  tones: { frame: [0.27, 0.27, 0.265], slab: [0.125, 0.12, 0.108], sunny: { plinth: [1.05, 1.02, 0.96], face: [1.5, 1.45, 1.36], coping: [1.66, 1.62, 1.53] }, shady: { plinth: [1.95, 1.89, 1.79], face: [2.6, 2.54, 2.42], coping: [2.5, 2.44, 2.33] }, pile: [0.5, 0.48, 0.435], barrel: [0.44, 0.3, 0.075], rod: [0.62, 0.635, 0.65], post: [0.4, 0.41, 0.42], band: [0.8, 0.4, 0.025], cap: [0.2, 0.2, 0.2], fender: [0.115, 0.098, 0.08], rubber: [0.042, 0.041, 0.04], gear: [0.27, 0.275, 0.27], bolt: [0.11, 0.06, 0.035] },
   wall: { from: SKY.slipFrom + 16, opens: SKY.closes - 6 },
   post: { tall: 1.05, wide: 0.15, band: [0.24, 0.19, 0.22], lens: [0.2, 0.14, 0.2], colour: [1.7, 0.31, 0.006], glow: [0.5, 0.09, 0.003], metres: 1 },
   fender: { lateral: 1.31, every: 3.1, radius: 0.22, sides: 10, above: 1.45, below: 4, waling: [0.2, 0.32], rows: [0.35, 0.95], until: 34 },
@@ -119,6 +119,9 @@ export function leadingMark(track: Track, along: number, side: 1 | -1, plain: bo
   return { planks, lens, head };
 }
 
+const LIT_SIDES = ['sunny', 'shady'] as const, WALL_PARTS = ['plinth', 'face', 'coping'] as const;
+const wallParts = (): WallParts => ({ plinth: new Steelwork(), face: new Steelwork(), coping: new Steelwork() });
+
 const freeSides = ({ along }: DeckRow): Edges => ({ left: along < SKY.closes, right: true });
 
 export function buildSlipway({ track, shared, stage }: LandmarkSite): Landmark {
@@ -126,13 +129,13 @@ export function buildSlipway({ track, shared, stage }: LandmarkSite): Landmark {
   const { wave, under, barrels: slower, pour, tones, wall, post, fender, mark } = SLIPWAY, lamps: DeckLamp[] = [];
   const specs = sections.map(({ from, to, main }, i) => ({ pivot: spotOn(sky, from, 0), across: acrossOn(sky, from), drop: Math.max(spotOn(sky, to, 0)[1] - SEA_LEVEL + under, i === 0 ? mark.top + SLIPWAY.hidden : 0), lock: settledAt(wave, main) }));
   const parts = sections.map((section, i) => {
-    const frame = new Steelwork(), slabs = new Steelwork(), walls = new Steelwork(), barrels = new Steelwork(), rods = new Steelwork(), posts = new Steelwork(), bands = new Steelwork(), caps = new Steelwork(), piles = new Steelwork(), fenders = new Steelwork(), rubber = new Steelwork(), gear = new Steelwork(), bolts = new Steelwork(), marks: LeadingMark[] = [], lenses: Lens[] = [], along = (section.from + section.to) / 2, lock = specs[i]?.lock ?? 0;
+    const frame = new Steelwork(), slabs = new Steelwork(), walls = { sunny: wallParts(), shady: wallParts() }, barrels = new Steelwork(), rods = new Steelwork(), posts = new Steelwork(), bands = new Steelwork(), caps = new Steelwork(), piles = new Steelwork(), fenders = new Steelwork(), rubber = new Steelwork(), gear = new Steelwork(), bolts = new Steelwork(), marks: LeadingMark[] = [], lenses: Lens[] = [], along = (section.from + section.to) / 2, lock = specs[i]?.lock ?? 0;
     deckFrame(sky, section, freeSides, frame, slabs);
     deckPiles(sky, { along, laterals: pilesUnder(section) }, piles, frame);
     if (along < SKY.closes) deckRams(sky, along, barrels, rods);
     const start = Math.max(section.from, wall.from);
-    if (section.to > start + 1) sideWall(sky, start, section.to, (at) => railOn(track, at, -1), -1, walls);
-    if (Math.min(section.to, wall.opens) > start + 1) sideWall(sky, start, Math.min(section.to, wall.opens), (at) => railOn(track, at, 1), 1, walls);
+    if (section.to > start + 1) sideWall(sky, start, section.to, (at) => railOn(track, at, -1), -1, walls.shady);
+    if (Math.min(section.to, wall.opens) > start + 1) sideWall(sky, start, Math.min(section.to, wall.opens), (at) => railOn(track, at, 1), 1, walls.sunny);
     for (const side of [1, -1] as const) {
       if (start >= section.to || (side > 0 && section.to > wall.opens)) continue;
       const at = section.to - 0.6, lateral = side * (railOn(track, at, side) + FRAME.wall.face + FRAME.wall.thick / 2), foot = FRAME.wall.tall + FRAME.wall.coping[1], head = spotOn(sky, at, lateral, foot + post.tall + post.lens[1] / 2);
@@ -156,7 +159,7 @@ export function buildSlipway({ track, shared, stage }: LandmarkSite): Landmark {
       lamps.push({ at: made.head, colour: mark.glow, metres: mark.metres, lock });
     });
     return {
-      top: deckTop(sky, section, ends), lens: mergeAll([lensBoxes(lenses, post.lens), ...marks.map(({ lens }) => lens)]), barrels: tinted(barrels, tones.barrel), cast: mergeAll([tinted(walls, tones.wall), tinted(piles, tones.pile)]),
+      top: deckTop(sky, section, ends), lens: mergeAll([lensBoxes(lenses, post.lens), ...marks.map(({ lens }) => lens)]), barrels: tinted(barrels, tones.barrel), cast: mergeAll([...LIT_SIDES.flatMap((lit) => WALL_PARTS.map((part) => tinted(walls[lit][part], tones[lit][part]))), tinted(piles, tones.pile)]),
       steel: mergeAll([tinted(frame, tones.frame), tinted(slabs, tones.slab), tinted(rods, tones.rod), tinted(posts, tones.post), tinted(bands, tones.band), tinted(caps, tones.cap), tinted(fenders, tones.fender), tinted(rubber, tones.rubber), tinted(gear, tones.gear), tinted(bolts, tones.bolt), ...marks.map(({ planks }) => planks)]),
     };
   });

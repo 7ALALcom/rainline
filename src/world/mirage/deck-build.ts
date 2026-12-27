@@ -15,7 +15,7 @@ export const FRAME = {
   pile: { radius: 0.66, sides: 14, below: 6.2, inside: 3.1, from: 1.6, head: [1.7, 1.05], brace: 0.17, least: 4.4, wide: 7 },
   ram: { lateral: 3.7, barrel: [0.52, 0.55], rod: 0.29, sides: 12, least: 7.2, collar: [0.62, 0.34] },
   rail: { kerb: [0.36, 0.34], beams: [0.6, 1.02], beam: 0.17, face: 0.05, ledge: 0.17, post: [0.14, 1.12, 0.18], every: 2, behind: 0.46 },
-  wall: { thick: 0.36, tall: 0.82, coping: [0.44, 0.14], face: 0.05, metres: 3 },
+  wall: { thick: 0.36, tall: 0.82, plinth: [0.39, 0.24], coping: [0.44, 0.14], face: 0.05, metres: 3 },
   piles: { inside: 2.2, apart: 5.6 },
   apart: 99,
 } as const;
@@ -115,13 +115,21 @@ export function guardRail(track: Track, from: number, to: number, lateralAt: (al
   }
 }
 
-export function sideWall(track: Track, from: number, to: number, lateralAt: (along: number) => number, side: 1 | -1, into: Steelwork): void {
+export interface WallParts {
+  readonly plinth: Steelwork;
+  readonly face: Steelwork;
+  readonly coping: Steelwork;
+}
+
+export function sideWall(track: Track, from: number, to: number, lateralAt: (along: number) => number, side: 1 | -1, { plinth, face, coping }: WallParts): void {
   const { wall } = FRAME, steps = Math.max(1, Math.round((to - from) / wall.metres)), at = (k: number): number => from + (to - from) * k / steps, middle = wall.face + wall.thick / 2;
   const spot = (along: number, y: number): Triple => spotOn(track, along, side * (lateralAt(along) + middle), y);
   for (let k = 0; k < steps; k++) {
     const a = at(k), b = at(k + 1), ends = k === 0 || k === steps - 1;
-    into.member(spot(a, wall.tall / 2 - 0.1), spot(b, wall.tall / 2 - 0.1), { wide: wall.thick, deep: wall.tall + 0.2, up: UP, caps: ends });
-    into.member(spot(a, wall.tall + wall.coping[1] / 2), spot(b, wall.tall + wall.coping[1] / 2), { wide: wall.coping[0], deep: wall.coping[1], up: UP, caps: ends });
+    const foot = wall.plinth[1] / 2 - 0.1, high = (wall.plinth[1] + wall.tall) / 2;
+    plinth.member(spot(a, foot), spot(b, foot), { wide: wall.plinth[0], deep: wall.plinth[1] + 0.2, up: UP, caps: ends });
+    face.member(spot(a, high), spot(b, high), { wide: wall.thick, deep: wall.tall - wall.plinth[1], up: UP, caps: ends });
+    coping.member(spot(a, wall.tall + wall.coping[1] / 2), spot(b, wall.tall + wall.coping[1] / 2), { wide: wall.coping[0], deep: wall.coping[1], up: UP, caps: ends });
   }
 }
 

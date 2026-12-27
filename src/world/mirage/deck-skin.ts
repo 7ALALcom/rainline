@@ -13,7 +13,7 @@ export const DECK_LOOK = {
   held: 0.45,
   weed: { colour: [0.05, 0.062, 0.028], to: [0.2, 1.5] },
   steel: { scan: 2.6, rough: 0.6, metal: 0.12, glow: [0.06, 0.17], fall: 7 },
-  cast: { scan: 2.6, rough: 0.88, albedo: [0.205, 0.206, 0.19], calm: 0.45, form: [1.22, 2.44, 0.008], shade: 0.4, broad: { scale: 0.21, gain: 0.5 }, run: { scale: [0.061, 0.017], blur: 1.5, gain: 1.7, from: [0.08, 0.55], share: 0.55, colour: [0.6, 0.56, 0.5] }, glow: [0.09, 0.25], soaked: { dries: [10, 190], uneven: 70, dark: 0.46, rough: 0.42 } },
+  cast: { scan: 2.6, rough: 0.88, albedo: [0.205, 0.206, 0.19], calm: 0.45, form: [1.22, 2.44, 0.008], shade: 0.4, broad: { scale: 0.21, gain: 0.5 }, run: { scale: [0.061, 0.017], blur: 1.5, gain: 1.7, from: [0.08, 0.55], share: 0.55, colour: [0.6, 0.56, 0.5] }, glow: [0.09, 0.25], soaked: { dries: [6, 120], uneven: 45, dark: 0.3, rough: 0.42 } },
   lens: { off: [0.05, 0.045, 0.036], day: 0.6, ribs: 7, deep: 0.42, heart: { gain: 0.9, fall: 16 }, rim: 0.62 },
   paint: { colour: [0.64, 0.62, 0.56], night: 0.5, rough: 0.5, worn: [0.205, 0.255], comes: 21, offset: -4 },
 } as const;
