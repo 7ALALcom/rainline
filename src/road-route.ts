@@ -8,6 +8,7 @@ import { VOYAGE } from '../sim/mirage/voyage.ts';
 import { voyageAlong } from '../sim/mirage/voyage-path.ts';
 import { locate, sampleAt } from '../sim/track.ts';
 import { debrisFloor } from './fx/debris-floor.ts';
+import { crashedLately } from './render/graphics-recovery.ts';
 import { holdsLess, ownDevice, type Device } from './render/small-pictures.ts';
 
 export const ROAD_ROUTE = { cameraRoom: 1, slipMetres: 40 } as const;
@@ -38,7 +39,12 @@ export function wayAsked(search: string): WayName {
 }
 
 export const forkAsked = (search: string): ForkWay => (wayAsked(search) === 'bridge' ? 'bridge' : 'sky');
-export const voyageAsked = (search: string, on: Device = ownDevice()): boolean => (VOYAGE.open && !holdsLess(on)) || new URLSearchParams(search).has('voyage') || wayAsked(search) === 'voyage';
+
+export function voyageAsked(search: string, on: Device = ownDevice(), crashed = crashedLately()): boolean {
+  const asked = new URLSearchParams(search).get('voyage');
+  if (wayAsked(search) === 'voyage') return true;
+  return asked === null ? VOYAGE.open && !holdsLess(on) && !crashed : asked !== '0';
+}
 
 export const tripOf = ({ way, along }: Pick<Route, 'way' | 'along'>): number | null => (way === 'voyage' ? voyageAlong(along) : null);
 

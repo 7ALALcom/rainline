@@ -87,7 +87,7 @@ Pothole FM loops three [Kevin MacLeod tracks](credits/pothole-fm.md) with six sh
 
 A gamepad works too: left stick steers, the triggers are throttle and brake, A is the handbrake, B or X is nitro.
 
-On a phone or tablet, buttons appear while you drive: steer on the left; gas, brake, drift (handbrake) and nitro on the right; reset, camera and pause at the top right. Touch devices start on Auto graphics, with pictures at half the width so the game fits in a phone's memory. The trip round the world is for computers for now: on a touch device the speedboat takes the slipway home. Add `voyage=1` to the address to open the trip there as well.
+On a phone or tablet, buttons appear while you drive: steer on the left; gas, brake, drift (handbrake) and nitro on the right; reset, camera and pause at the top right. Touch devices start on Auto graphics, with pictures at half the width so the game fits in a phone's memory. The trip round the world is for computers for now: on a touch device the speedboat takes the slipway home. Add `voyage=1` to the address to open the trip there as well, or `voyage=0` to close it on a computer. After a graphics crash the game leaves the trip out for a while by itself.
 
 Settings open from the lobby and from the pause screen: speed units (mph or km/h), camera, rain, volume, radio, graphics, a frame rate readout and the full list of controls. Speeds are in mph until you change them, on the HUD and on the cockpit dial, and distances follow. Units, volume, graphics and the frame rate readout are remembered.
 
