@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { openModel } from '../../tools/parcels.ts';
 import { BARE, coatFragment } from './car-coat.ts';
 import { openPack } from './mirage/pack.ts';
 import { WELL } from './rival-finish.ts';
@@ -158,6 +159,15 @@ test('the holes of the brake disc turn into rings as the wheel speeds up, lie be
     return brake.material;
   });
   assert.equal(new Set([steel, ...discs]).size, 3);
+});
+
+test('the low sun straight on the tread finds dull black rubber, the wall keeps its sheen', () => {
+  const { materials = [] } = openModel(readFileSync('public/models/strada.glb')).head as { readonly materials?: readonly { readonly name: string; readonly pbrMetallicRoughness: { readonly baseColorFactor: readonly number[] } }[] };
+  const colour = materials.find(({ name }) => name === 'Tyre')?.pbrMetallicRoughness.baseColorFactor.slice(0, 3);
+  assert.ok(colour?.length === 3);
+  const { tread, grain, wall } = SPIN.byDay, thrown = (rough: number): number => Math.max(...colour) * tread + 0.01 / rough ** 4;
+  assert.ok(thrown(grain) > 0.03 && thrown(grain) < 0.045, `${thrown(grain)} of the light comes back`);
+  assert.ok(wall.rough < grain - 0.3 && rubber(BARE).surface.includes(`mix(${grain}, min(roughnessFactor, ${wall.rough}), smoothstep(`));
 });
 
 test('spokes and disc fit the car shader, share the speed of their wheel and keep the finish below them', () => {

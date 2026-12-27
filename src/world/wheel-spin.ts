@@ -3,7 +3,7 @@ import { clamp, smoothstep } from '../../sim/math.ts';
 import { withPart, type Dressing } from './car-coat.ts';
 
 export const SPIN = {
-  byDay: { shade: 0.95, tread: 2, wall: { rough: 0.5, facing: [0.3, 0.8] }, gloom: 0.28, light: 1.6, rotor: { metal: 0.6, light: 1.7 } },
+  byDay: { shade: 0.95, tread: 1.3, grain: 0.96, wall: { rough: 0.5, facing: [0.3, 0.8] }, gloom: 0.28, light: 1.6, rotor: { metal: 0.6, light: 1.7 } },
   haze: [9, 36],
   melt: [24, 58],
   quickest: 160,
@@ -133,7 +133,7 @@ export const rubber = (base: Dressing): Dressing => ({
   surface: `${base.surface}
 coatShade *= mix(${glsl(SPIN.byDay.shade)}, ${glsl(SPIN.rubber)}, uCarNight);
 diffuseColor.rgb *= mix(${glsl(SPIN.byDay.tread)}, 1.0, uCarNight);
-roughnessFactor = mix(roughnessFactor, min(roughnessFactor, ${glsl(SPIN.byDay.wall.rough)}), (1.0 - uCarNight) * smoothstep(${list(SPIN.byDay.wall.facing)}, abs(normalize(vRestNormal).x)));`,
+roughnessFactor = mix(roughnessFactor, mix(${glsl(SPIN.byDay.grain)}, min(roughnessFactor, ${glsl(SPIN.byDay.wall.rough)}), smoothstep(${list(SPIN.byDay.wall.facing)}, abs(normalize(vRestNormal).x))), 1.0 - uCarNight);`,
 });
 
 export const rotor = (base: Dressing): Dressing => ({
