@@ -14,6 +14,7 @@ import type { ParticleSpawn } from '../fx/particles.ts';
 import { SKID } from '../fx/skid-marks.ts';
 import { TYRE_SMOKE, type TyrePuff } from '../fx/tyre-smoke.ts';
 import { SPRAY } from '../fx/water-spray.ts';
+import { foldTransform } from './mirage/fold-pose.ts';
 import { createRivalFx, RIVAL_FX, wheelSlides, type RivalPools } from './rival-fx.ts';
 import { createRivalVoices } from './rival-voices.ts';
 
@@ -49,7 +50,7 @@ test('rivals that drive leave no smoke and no marks, and only their engines soun
 test('the spray of a rival names the car that threw it and follows its body', () => {
   const field = createRivals(track), cars = new Set<number | undefined>(), followed: number[] = [], bodies = field.rivals.map(() => ({ matrix: new THREE.Matrix4() })), skids = { mark: () => undefined, lift: () => undefined };
   const smoke = { spawn: ({ car }: ParticleSpawn) => { cars.add(car); }, update: () => undefined, clear: () => undefined, follow: (car: number, root: THREE.Matrix4) => { if (bodies[car]?.matrix === root) followed.push(car); } }, fx = createRivalFx({ smoke, sparks: counted().pool }, createRivalVoices());
-  field.reset(900, 50);
+  field.reset(FOLD.exit[1] + 30, 50);
   for (let i = 0; i < 30; i++) fx.update(field.rivals, { track, skids, dt: FRAME, wet: 0.5, bodies });
   assert.deepEqual([...cars].sort(), field.rivals.map(({ seat }) => seat));
   assert.deepEqual([...new Set(followed)], [0, 1, 2]);
@@ -82,32 +83,33 @@ test('rivals on the soaked night road throw water up behind their own rear wheel
   assert.ok(smoke.heights.length - wet <= 3, `${smoke.heights.length - wet}`);
 });
 
-test('spray, impacts, motor sounds and skid trails stay with an inverted rival on the second lap', () => {
+test('impacts, motor sounds, smoke and skid trails stay with an inverted rival on the second lap, and no water flies off a road that hangs', () => {
   const { field, smoke, sparks, voices, skids, fx } = stage(), marks: number[] = [];
   field.reset(track.length + FOLD.entry[1] + 5, 50);
   const [rival] = field.rivals;
   assert.ok(rival);
   for (let i = 0; i < 30; i++) fx.update(field.rivals, { track, skids, dt: FRAME, wet: 0.5 });
-  assert.ok(smoke.heights.length > 30 && smoke.heights.every((y) => Math.abs(y - (CROSSING.height - SPRAY.height)) < 1e-6));
+  assert.equal(smoke.heights.length, 0);
   assert.ok([...voices.engines, ...voices.skids].every(({ place }) => place.y > CROSSING.height - 1 && place.y < CROSSING.height));
   fx.hit({ ...HIT, rival, x: rival.body.x, z: rival.body.z, ground: rival.height }, track);
   assert.ok(Math.abs(voices.medium.place.y - CROSSING.height) < 1e-6);
   assert.ok(sparks.heights.length > 0 && sparks.heights.every((y) => y < CROSSING.height && y > CROSSING.height - 1));
   field.letLoose(rival, 1.4, true);
   rival.body.turn += 3;
-  fx.update(field.rivals, { track, skids: { ...skids, mark: (_, _x, _z, _strength, road = 0) => { marks.push(road + SKID.height); } }, dt: FRAME });
+  for (let i = 0; i < 90; i++) fx.update(field.rivals, { track, skids: { ...skids, mark: (_, _x, _z, _strength, road = 0) => { marks.push(road + SKID.height); } }, dt: FRAME });
+  assert.ok(smoke.heights.length > 10 && smoke.heights.every((y) => Math.abs(y - (CROSSING.height - RIVAL_FX.smoke.height)) < 0.05), `${smoke.heights.length}`);
   assert.ok(marks.length > 0 && marks.every((y) => Math.abs(y - (CROSSING.height - SKID.height)) < 1e-6));
 });
 
-test('a spinning car on the vertical arc still throws spray but leaves no streaks on the lower road', () => {
+test('a spinning car on the vertical arc still smokes but throws no water off the dry wall and leaves no streaks on the lower road', () => {
   const { field, smoke, marked, lifted, skids, fx } = stage();
   field.reset(FOLD.entry[0] + 30, 50);
   const [rival] = field.rivals;
   assert.ok(rival);
   field.letLoose(rival, 1.4, true);
   rival.body.turn += 3;
-  for (let i = 0; i < 30; i++) fx.update(field.rivals, { track, skids, dt: FRAME, wet: 0.5 });
-  assert.ok(smoke.heights.length > 30 && smoke.heights.every((y) => y > 5));
+  for (let i = 0; i < 90; i++) fx.update(field.rivals, { track, skids, dt: FRAME, wet: 0.5 });
+  assert.ok(smoke.heights.length > 10 && smoke.heights.every((y) => y > 5), `${smoke.heights.length}`);
   assert.ok(marked.size === 0 && lifted.size === field.rivals.length * RIVAL_FX.wheels.length);
 });
 
@@ -170,6 +172,27 @@ test('a rival that spins throws the thick smoke of the player from the foot of i
   assert.ok(puffs.length > 30 && puffs.length <= TYRE_SMOKE.rate * RIVAL_FX.smoke.thickShare + 1, `${puffs.length}`);
   assert.equal(smoke.heights.length, 0);
   assert.deepEqual([...followed], [1, 2, 3]);
+});
+
+test('a rival that spins on the folding road throws the thick smoke where its wheels are drawn, on the wall as on the level street, and no water off a road that hangs', () => {
+  for (const [from, hangs] of [[FOLD.exit[1] + 30, false], [FOLD.entry[0] + 30, true]] as const) {
+    const { field, smoke, skids, fx } = stage(), puffs: TyrePuff[] = [], bend = new THREE.Matrix4(), lies = new THREE.Matrix4(), foot = new THREE.Vector3(), way = new THREE.Vector3();
+    field.reset(from, 45);
+    const [rival] = field.rivals;
+    assert.ok(rival && foldTransform(track, mod(rival.distance, track.length), rival.lateral, bend));
+    field.letLoose(rival, 1.4, true);
+    rival.body.turn += 3;
+    const wheels = wheelSlides(rival).map(({ x, z }) => new THREE.Vector3(x, rival.height, z).applyMatrix4(bend)), goes = new THREE.Vector3(rival.body.vx, 0, rival.body.vz).transformDirection(bend);
+    for (let i = 0; i < 60; i++) fx.update(field.rivals, { track, skids, dt: FRAME, tyres: { ready: true, puff: (puff) => { puffs.push(puff); }, follow: () => undefined } });
+    assert.ok(puffs.length > 10 && smoke.heights.length === 0, `${puffs.length} ${smoke.heights.length}`);
+    for (const { x, y, z, vx, vz, ground, bent } of puffs) {
+      assert.ok(bent && bent.soaks === (hangs ? 0 : 1) && Math.abs(y - ground - TYRE_SMOKE.contact[0]) < 1e-6);
+      bent.under(x, z, bent.station, lies);
+      foot.set(x, ground, z).applyMatrix4(lies);
+      assert.ok(wheels.some((wheel) => wheel.distanceTo(foot) < 0.9) && way.set(vx, 0, vz).transformDirection(lies).dot(goes) > 0.99, `${x} ${z}`);
+    }
+    assert.ok(Math.hypot(goes.x - rival.body.vx / Math.hypot(rival.body.vx, rival.body.vz), goes.z - rival.body.vz / Math.hypot(rival.body.vx, rival.body.vz)) > 0.5);
+  }
 });
 
 test('a hit throws sparks at the point of contact by its force, and is heard once', () => {

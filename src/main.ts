@@ -60,7 +60,7 @@ import { createVenueChange } from './venue-change.ts';
 import { createVenueSession, type ActiveVenue } from './venue-session.ts';
 import { afterMs, element, nextFrame, readStorage, writeStorage } from './page.ts';
 import { bodyContact, SCRAPE, WallScrape } from './fx/wall-scrape.ts';
-import { createWaterSpray, SPRAY } from './fx/water-spray.ts';
+import { createWaterSpray, SPRAY, type PlacedBody } from './fx/water-spray.ts';
 import { createRoadRace, firstRun, ROAD_RACE } from './world/road-race.ts';
 import { CAR_LOOK, CAR_PAINTS, PAINT_STORAGE_KEY, paintById } from './world/car-model.ts';
 import { radialGlowTexture, smokeTexture } from './world/textures.ts';
@@ -110,9 +110,9 @@ async function boot(): Promise<void> {
   const audio = createAudio();
   const anyOf = <T>(list: readonly T[]): T | undefined => list[Math.floor(Math.random() * list.length)];
   const smoke = new Particles({ capacity: 900, map: smokeTexture(), atlasColumns: VAPOUR.tileColumns, additive: false, gravity: -0.9, drag: 1.2, nearFade: PARTICLE.nearFade, clearOfCar: { tile: VAPOUR_TILE.spray, left: SPRAY.overCar } });
-  const playerExhaust = createPlayerExhaust((puff) => smoke.spawn(puff)), wreckSmoke = createWreckSmoke((puff) => smoke.spawn(puff), CAR_LOOK.hood);
-  const nearbyExhaust = createNearExhaust((puff) => smoke.spawn(puff)), waterSpray = createWaterSpray((puff) => smoke.spawn(puff));
   const sparks = new Particles({ capacity: 500, map: radialGlowTexture(), additive: true, gravity: 9, drag: 0.6, streakSeconds: FX.sparkStreakSeconds });
+  const fold = createFoldRig(), vapour = fold.onto(smoke), glow = fold.onto(sparks), nearbyExhaust = createNearExhaust((puff) => smoke.spawn(puff));
+  const playerExhaust = createPlayerExhaust(vapour.spawn), wreckSmoke = createWreckSmoke(vapour.spawn, CAR_LOOK.hood), waterSpray = createWaterSpray(vapour.spawn);
   const debris = new Debris();
   const tyreSmoke = createTyreSmoke();
   smoke.object.add(tyreSmoke.object);
@@ -120,7 +120,7 @@ async function boot(): Promise<void> {
   sparks.object.layers.set(UNREFLECTED_LAYER);
   sparks.object.layers.enable(0);
   stage.scene.add(debris.object, smoke.object, sparks.object);
-  const camera = new ChaseCamera(), fold = createFoldRig(), point = new THREE.Vector3();
+  const camera = new ChaseCamera(), point = new THREE.Vector3();
   const governor = createQualityGovernor();
   let mode: GameMode = 'boot';
   let drift = createDriftScore();
@@ -422,13 +422,12 @@ async function boot(): Promise<void> {
     const wallLanding = car.wallContact && car.impactNx === 0 && car.impactNz === 0;
     const nx = wallLanding ? car.wallNx : car.impactNx;
     const nz = wallLanding ? car.wallNz : car.impactNz;
-    const { x, z } = bodyContact(car, nx, nz);
-    fold.spark(point.set(x, groundHeight() + FX.impactContactHeight, z));
-    burst(sparks, point.x, point.y, point.z, Math.round(clamp(impact * 2, 6, 40)), 4 + impact * 0.4, SCRAPE.colour, car);
-    if (impact <= CAR.damageFreeImpact) return;
-    if (impact < FX.debrisFromImpact) return;
-    const roamGround = groundHeight();
-    debris.spawn(point.x, point.y, point.z, -nx, -nz, impact * FX.debrisSpeedShare, Math.round(impact * FX.debrisPerImpactSpeed), active.carVisual.debrisColours, active.roam ? () => roamGround : debrisFloor(drive.circuit, car.trackIndex));
+    const { x, z } = bodyContact(car, nx, nz), roamGround = groundHeight(), high = roamGround + FX.impactContactHeight;
+    burst(glow, x, high, z, Math.round(clamp(impact * 2, 6, 40)), 4 + impact * 0.4, SCRAPE.colour, car);
+    if (impact <= CAR.damageFreeImpact || impact < FX.debrisFromImpact) return;
+    const away = fold.travel(-nx, -nz);
+    fold.spark(point.set(x, high, z));
+    debris.spawn(point.x, point.y, point.z, away.vx, away.vz, impact * FX.debrisSpeedShare, Math.round(impact * FX.debrisPerImpactSpeed), active.carVisual.debrisColours, active.roam ? () => roamGround : debrisFloor(drive.circuit, car.trackIndex));
   }
   function simulate(input: CarInput): void {
     previous = { x: car.x, z: car.z, yaw: car.yaw };
@@ -443,8 +442,7 @@ async function boot(): Promise<void> {
     if (flown !== null && !finish.over) hud.toast(`Jump  ${lengthText(UNITS.current, flown)}${filled ? '  ·  full boost' : ''}`, 'best');
     if (wallScrape.step(car, STEP, FX.impactSoundFrom)) {
       const contact = bodyContact(car, car.wallNx, car.wallNz);
-      fold.spark(point.set(contact.x, groundHeight() + FX.impactContactHeight, contact.z));
-      burst(sparks, point.x, point.y, point.z, SCRAPE.count, SCRAPE.scatter, SCRAPE.colour, car);
+      burst(glow, contact.x, groundHeight() + FX.impactContactHeight, contact.z, SCRAPE.count, SCRAPE.scatter, SCRAPE.colour, car);
     }
     if (car.impact > FX.impactSoundFrom) crash();
     if (car.gear > gearBefore) {
@@ -496,11 +494,11 @@ async function boot(): Promise<void> {
     }
   }
 
-  function rearWheelPoint(index: number, back: number, height: number): boolean {
+  function rearWheelPoint(body: PlacedBody, index: number, back: number, height: number): boolean {
     if (active.rearWheels.length === 0) return false;
     const wheel = active.rearWheels[index % active.rearWheels.length];
     if (!wheel) return false;
-    active.carVisual.localToWorld(wheel.x, height, wheel.z - back, point);
+    body.localToWorld(wheel.x, height, wheel.z - back, point);
     return true;
   }
 
@@ -509,7 +507,7 @@ async function boot(): Promise<void> {
     const spinning = car.wheelSpin > 0.4 ? 0.6 : 0;
     const tyreDemand = active.track.relief && !drive.ride.grounded ? 0 : tyreSmokeDemand(car, input.handbrake, wetness);
     const dirtRate = car.onRoad ? 0 : clamp(car.speed / 20, 0, 1) * VAPOUR.dustRate;
-    const push = rearSmoke(tyreDemand, car.speed), smokeRate = (tyreSmoke.ready ? push.rate : tyreDemand * VAPOUR.tyreRate) + dirtRate;
+    const seated = fold.seated(active.carVisual), billows = tyreSmoke.ready, push = rearSmoke(tyreDemand, car.speed), smokeRate = (billows ? push.rate : tyreDemand * VAPOUR.tyreRate) + dirtRate;
     smokeDebt += smokeRate * dt;
     active.carVisual.wheels.forEach((wheel, i) => {
       active.carVisual.localToWorld(wheel.x, 0.05, wheel.z, point);
@@ -520,18 +518,18 @@ async function boot(): Promise<void> {
     });
     while (smokeDebt >= 1) {
       smokeDebt -= 1;
-      const rubber = car.onRoad, thick = rubber && tyreSmoke.ready, [behind, above] = thick ? TYRE_SMOKE.contact : VAPOUR.tyreContact;
-      if (!rearWheelPoint(nextSmokeWheel++, behind, above)) break;
+      const rubber = car.onRoad, thick = rubber && billows, [behind, above] = thick ? TYRE_SMOKE.contact : VAPOUR.tyreContact;
+      if (!rearWheelPoint(seated, nextSmokeWheel++, behind, above)) break;
       const trailing = Math.min(dt, smokeDebt / Math.max(1, smokeRate));
       if (thick) {
-        tyreSmoke.puff({ x: point.x - car.vx * trailing, y: point.y, z: point.z - car.vz * trailing, vx: car.vx, vz: car.vz, ground: point.y - above, thick: push.thick * lerp(1, VAPOUR.wetOpacityShare, wetness), late: trailing, car: 0 });
+        tyreSmoke.puff({ x: point.x - car.vx * trailing, y: point.y, z: point.z - car.vz * trailing, vx: car.vx, vz: car.vz, ground: point.y - above, thick: push.thick * lerp(1, VAPOUR.wetOpacityShare, wetness), late: trailing, car: 0, bent: fold.road });
         continue;
       }
-      smoke.spawn(wheelPuff(point, car, trailing, rubber, wetness));
+      vapour.spawn(wheelPuff(point, car, trailing, rubber, wetness));
     }
-    wreckSmoke.emit(car, active.carVisual, dt);
-    playerExhaust.emit(car, active.carVisual, input.throttle, rain, dt);
-    waterSpray.emit({ vx: car.vx, vz: car.vz, wet: car.onRoad && (!active.track.relief || drive.ride.grounded) ? rain : 0, slide: slideShare(car), daylight: lampDaylight() }, active.rearWheels, active.carVisual, dt);
+    wreckSmoke.emit(car, seated, dt);
+    playerExhaust.emit(car, seated, input.throttle, rain, dt);
+    waterSpray.emit({ vx: car.vx, vz: car.vz, wet: car.onRoad && (!active.track.relief || drive.ride.grounded) ? rain * fold.soaks : 0, slide: slideShare(car), daylight: lampDaylight() }, active.rearWheels, seated, dt);
   }
 
   function cycleQuality(): void {
@@ -661,7 +659,7 @@ async function boot(): Promise<void> {
     if (active.venue.jolt) camera.shake(active.venue.jolt);
     const exposedRain = clamp(liveRain, 0, 1) * (1 - shelter);
     const roadMoisture = clamp(liveRain, 0, 1);
-    emit(dt, driving, exposedRain, roadMoisture);
+    emit(dt, driving, exposedRain, roadMoisture * fold.soaks);
     sparks.ground = groundHeight();
     sparks.update(dt);
     debris.update(dt);

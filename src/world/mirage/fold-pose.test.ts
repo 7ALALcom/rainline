@@ -11,7 +11,11 @@ import { ChaseCamera } from '../../camera/chase-camera.ts';
 import { createLapDriver } from '../../lap-driver.ts';
 import { routeOf } from '../../road-route.ts';
 import { foldDeckGeometry } from './fold-deck.ts';
-import { createFoldRig } from './fold-pose.ts';
+import type { ParticleSpawn } from '../../fx/particles.ts';
+import { createPuffSheets } from '../../fx/puff-sheets.ts';
+import { createTyreSmoke, TYRE_SMOKE } from '../../fx/tyre-smoke.ts';
+import { createFoldRig, FOLD_FOOT, foldRoad } from './fold-pose.ts';
+import { FOLD_WATER } from './fold-water.ts';
 
 const track = buildTrack(MIRAGE_COAST), dt = 1 / 120;
 
@@ -104,4 +108,98 @@ test('the player drives up and back down while the chase camera has an unobstruc
     deck.geometry.dispose();
     deck.material.dispose();
   }
+});
+
+test('what the player throws starts at the drawn wheels and flies the way the drawn car goes, all the way round the fold', () => {
+  const rig = createFoldRig(), LANE = -3, AHEAD = 0.001, PACE = 40, WHEEL = [-0.9, 0.1, -1.3] as const, thrown: ParticleSpawn[] = [];
+  let sideways = 0;
+  const drive = (station: number) => {
+    const lane = frameAlong(track, station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), root = new THREE.Object3D();
+    root.position.set(lane.x + lane.nx * LANE, 0, lane.z + lane.nz * LANE);
+    root.rotation.y = Math.atan2(lane.tx, lane.tz);
+    rig.prepare(track, station, root);
+    rig.place(root);
+    return { root, vx: lane.tx * PACE, vz: lane.tz * PACE, wheel: new THREE.Vector3(...WHEEL).applyMatrix4(root.matrixWorld) };
+  };
+  for (let station = FOLD.guide + 10; station < FOLD.recover - 5; station += 9) {
+    const goes = drive(station + AHEAD).wheel, { root, vx, vz, wheel } = drive(station), at = `${station}`;
+    goes.sub(wheel).normalize();
+    const { x, y, z } = rig.seated({ localToWorld: (px, py, pz, out) => root.localToWorld(out.set(px, py, pz)) }).localToWorld(...WHEEL, new THREE.Vector3());
+    rig.onto({ spawn: (puff) => { thrown.push(puff); } }).spawn({ x, y, z, vx, vy: 0, vz, life: 1, startSize: 1, endSize: 1, colour: [1, 1, 1], alpha: 1 });
+    const puff = thrown.pop();
+    assert.ok(puff && wheel.distanceTo(new THREE.Vector3(puff.x, puff.y, puff.z)) < 1e-6, at);
+    const flies = new THREE.Vector3(puff.vx, puff.vy, puff.vz);
+    assert.ok(Math.abs(flies.length() - PACE) < 1e-6 && flies.normalize().dot(goes) > 0.995, `${at} ${flies.dot(goes)}`);
+    const drawn = rig.travel(vx, vz);
+    assert.ok(Math.hypot(drawn.vx - puff.vx, drawn.vz - puff.vz) < 1e-6, at);
+    if (vx * drawn.vx + vz * drawn.vz < PACE * PACE / 2) sideways += 1;
+  }
+  assert.ok(sideways > 6, `${sideways}`);
+});
+
+test('tyre smoke lies on the drawn road all the way round the fold, also where it hangs and long after the car has gone on', () => {
+  const STEP = 1 / 60, FRAMES = 40, LANE = -3, REACH = 60, FINE = 0.5, arrived = { loaded: Promise.resolve(), sent: Promise.resolve() }, seen = { behind: 0, hanging: 0 };
+  for (const [from, pace] of [[800, 30], [826, 40], [860, 25], [900, 40], [960, 30], [1000, 40], [1060, 45], [1180, 40]] as const) {
+    const rig = createFoldRig(), smoke = createTyreSmoke(createPuffSheets(() => arrived)), [places, froms, ups] = ['aPlace', 'aFrom', 'aUp'].map((name) => smoke.object.geometry.getAttribute(name));
+    assert.ok(places && froms && ups);
+    const car = new THREE.Vector3();
+    let station: number = from;
+    for (let frame = 0; frame < FRAMES; frame++, station += pace * STEP * foldContact(track, station, LANE).rate) {
+      const lane = frameAlong(track, station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), root = new THREE.Object3D(), way = { vx: lane.tx * pace, vz: lane.tz * pace }, x = lane.x + lane.nx * LANE, z = lane.z + lane.nz * LANE;
+      root.position.set(x, 0, z);
+      root.rotation.y = Math.atan2(lane.tx, lane.tz);
+      rig.prepare(track, station, root);
+      rig.place(root);
+      smoke.update(STEP, { car: root.matrixWorld, ...way, daylight: 0, braking: 0, wet: 1 });
+      for (const side of [-0.9, 0.9]) smoke.puff({ x: x + lane.nx * side, y: TYRE_SMOKE.contact[0], z: z + lane.nz * side, ...way, ground: 0, thick: 1, late: 0, car: 0, bent: rig.road });
+      smoke.update(0, { car: root.matrixWorld, ...way, daylight: 0, braking: 0, wet: 1 });
+      car.copy(root.position);
+    }
+    const road = Array.from({ length: Math.ceil(REACH / FINE) }, (_, i) => foldContact(track, station - REACH + 10 + i * FINE, LANE)), spot = new THREE.Vector3(), up = new THREE.Vector3(), off = new THREE.Vector3();
+    assert.ok(smoke.count > 40, `${smoke.count}`);
+    for (let i = smoke.shaded; i < smoke.shaded + smoke.count; i++) {
+      spot.fromBufferAttribute(places, i);
+      up.fromBufferAttribute(ups, i);
+      const high = up.dot(spot) - froms.getX(i), near = road.map((at) => ({ at, along: Math.abs((spot.x - at.point.x) * at.forward.x + (spot.y - at.point.y) * at.forward.y + (spot.z - at.point.z) * at.forward.z), away: off.copy(spot).sub(new THREE.Vector3(at.point.x, at.point.y, at.point.z)).length() })).sort((a, b) => a.away - b.away)[0];
+      assert.ok(near && near.along < 1, `${from}: ${near?.along}`);
+      const { point, normal } = near.at, stands = (spot.x - point.x) * normal.x + (spot.y - point.y) * normal.y + (spot.z - point.z) * normal.z;
+      assert.ok(high >= 0 && Math.abs(stands - high) < 0.02 && up.x * normal.x + up.y * normal.y + up.z * normal.z > 0.999, `${from}: ${stands} for ${high}`);
+      if (car.distanceTo(spot) > 6) seen.behind += 1;
+      if (normal.y < 0.5) seen.hanging += 1;
+    }
+  }
+  assert.ok(seen.behind > 60 && seen.hanging > 100, JSON.stringify(seen));
+  assert.deepEqual(FOLD_FOOT.drains, FOLD_WATER.lies, 'the tyres find the road dry where the picture shows it dry');
+});
+
+test('a metre from the car is a metre on the drawn road, however short the driven road is there', () => {
+  const lies = new THREE.Matrix4(), STEP = 0.25, REACH = 24;
+  let stretched = 0;
+  for (let station = FOLD.guide + 5; station < FOLD.recover + 20; station += 11) {
+    const { x, z, tx, tz } = frameAlong(track, station, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }), under = foldRoad(track, station), last = new THREE.Vector3(), here = new THREE.Vector3(), way = new THREE.Vector3(), step = new THREE.Vector3();
+    for (const sign of [-1, 1]) for (let metres = 0, near = station; metres < REACH; metres += STEP) {
+      const px = x + tx * metres * sign, pz = z + tz * metres * sign;
+      near = under(px, pz, near, lies);
+      here.set(px, 0, pz).applyMatrix4(lies);
+      if (metres > 0) {
+        assert.ok(Math.abs(step.copy(here).sub(last).length() - STEP) < STEP * 0.03, `${station} ${metres * sign}: ${step.length()}`);
+        assert.ok(way.set(tx * sign, 0, tz * sign).transformDirection(lies).dot(step.normalize()) > 0.99, `${station} ${metres * sign}`);
+      }
+      if (metres === 0) assert.ok(here.distanceTo(new THREE.Vector3().copy(foldContact(track, station, 0).point)) < 1e-6);
+      if (Math.abs(near - station) < metres / 2.5) stretched += 1;
+      last.copy(here);
+    }
+  }
+  assert.ok(stretched > 200, `${stretched}`);
+});
+
+test('off the fold nothing is moved or turned', () => {
+  const rig = createFoldRig(), root = new THREE.Object3D(), body = { localToWorld: (x: number, y: number, z: number, out: THREE.Vector3) => out.set(x, y, z) }, puff: ParticleSpawn = { x: 1, y: 2, z: 3, vx: 4, vy: 0, vz: 5, life: 1, startSize: 1, endSize: 1, colour: [1, 1, 1], alpha: 1 }, thrown: ParticleSpawn[] = [];
+  const { x, z } = frameAlong(track, FOLD.guide - 200, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 });
+  root.position.set(x, 0, z);
+  rig.prepare(track, FOLD.guide - 200, root);
+  rig.place(root);
+  rig.onto({ spawn: (one) => { thrown.push(one); } }).spawn(puff);
+  assert.ok(rig.road === undefined && rig.soaks === 1 && rig.seated(body) === body && thrown[0] === puff);
+  assert.deepEqual(rig.travel(4, 5), { vx: 4, vz: 5 });
 });

@@ -19,7 +19,7 @@ import { SCRAPE } from '../fx/wall-scrape.ts';
 import type { Mover } from '../render/camera-shutter.ts';
 import { UNREFLECTED_LAYER } from '../render/reflection.ts';
 import { foldMotor } from './mirage/fold-motor.ts';
-import { foldTransform } from './mirage/fold-pose.ts';
+import { bentPuff, foldRoad, foldTransform, roadSoaks } from './mirage/fold-pose.ts';
 import { createRivalEngine } from './rival-engines.ts';
 import { RIVAL_VOICE, RIVAL_VOICES, type RivalVoices } from './rival-voices.ts';
 import { radialGlowTexture, smokeTexture } from './textures.ts';
@@ -91,21 +91,18 @@ export function wheelSlides({ body, loose }: Pick<Rival, 'body' | 'loose'>, whee
 
 export function createRivalFx({ smoke, sparks }: Pick<RivalPools, 'smoke' | 'sparks'>, voices: RivalVoices = RIVAL_VOICES) {
   const smokeDebt = [0, 0, 0], steamDebt = [0, 0, 0], dragDebt = [0, 0, 0], sunk = [false, false, false], shelter = [0, 0, 0], engines = voices.engines.map(() => createRivalEngine());
-  const bend = new THREE.Matrix4(), turn = new THREE.Matrix3(), point = new THREE.Vector3(), velocity = new THREE.Vector3();
+  const bend = new THREE.Matrix4(), point = new THREE.Vector3();
   const sprays = voices.engines.map((_, seat) => createWaterSpray((puff) => spawn(smoke, { ...puff, car: seat }), SPRAY.rival));
-  let slideDue = 0, hitDue = 0, folded = false;
+  let slideDue = 0, hitDue = 0, folded = false, station = 0, soaks = 1, course: Track | null = null;
 
   function place(track: Track, distance: number, lateral: number): void {
-    folded = foldTransform(track, mod(distance, track.length), lateral, bend);
-    if (folded) turn.setFromMatrix4(bend);
+    course = track;
+    station = mod(distance, track.length);
+    folded = foldTransform(track, station, lateral, bend);
+    soaks = folded ? roadSoaks(bend) : 1;
   }
 
-  function spawn(pool: Pool, puff: ParticleSpawn): void {
-    if (!folded) return pool.spawn(puff);
-    const { x, y, z } = point.set(puff.x, puff.y, puff.z).applyMatrix4(bend);
-    const { x: vx, y: vy, z: vz } = velocity.set(puff.vx, puff.vy, puff.vz).applyMatrix3(turn);
-    pool.spawn({ ...puff, x, y, z, vx, vy, vz });
-  }
+  const spawn = (pool: Pool, puff: ParticleSpawn): void => { pool.spawn(folded ? bentPuff(puff, bend) : puff); };
 
   function shower({ x, z, ground, nx, nz, vx, vz, force, sliding }: RoadHit, count: number): void {
     const rules = RIVAL_FX.sparks, tx = -nz, tz = nx, long = Math.hypot(vx, vz) || 1;
@@ -148,14 +145,14 @@ export function createRivalFx({ smoke, sparks }: Pick<RivalPools, 'smoke' | 'spa
       if (folded) point.applyMatrix4(bend);
       skids.mark(mark, point.x, point.z, ink * smoothstep(marks.from, marks.full, wheel.slide), point.y - SKID.height);
     });
-    const strength = rival.airborne ? 0 : clamp(hardest / rules.fullSlide, 0, 1), thick = !folded && tyres?.ready ? tyres : null, push = rearSmoke(strength, Math.hypot(body.vx, body.vz));
+    const strength = rival.airborne ? 0 : clamp(hardest / rules.fullSlide, 0, 1), thick = tyres?.ready ? tyres : null, push = rearSmoke(strength, Math.hypot(body.vx, body.vz)), bent = thick && folded && course ? { under: foldRoad(course, station), station, soaks } : undefined;
     smokeDebt[seat] = strength < rules.from ? 0 : (smokeDebt[seat] ?? 0) + (thick ? push.rate * rules.thickShare : strength * rules.rate) * dt;
     while ((smokeDebt[seat] ?? 0) >= 1) {
       smokeDebt[seat] = (smokeDebt[seat] ?? 0) - 1;
       const wheel = wheels[Math.floor(Math.random() * wheels.length)], late = Math.random() * dt;
       if (!wheel || Math.random() > wheel.slide / Math.max(hardest, rules.least)) continue;
       if (thick) {
-        thick.puff({ x: wheel.x - body.vx * late, y: rival.height + TYRE_SMOKE.contact[0], z: wheel.z - body.vz * late, vx: body.vx, vz: body.vz, ground: rival.height, thick: push.thick, late, car: seat + 1 });
+        thick.puff({ x: wheel.x - body.vx * late, y: rival.height + TYRE_SMOKE.contact[0], z: wheel.z - body.vz * late, vx: body.vx, vz: body.vz, ground: rival.height, thick: push.thick, late, car: seat + 1, bent });
         continue;
       }
       spawn(smoke, {
@@ -196,9 +193,9 @@ export function createRivalFx({ smoke, sparks }: Pick<RivalPools, 'smoke' | 'spa
     }
   }
 
-  function spray({ seat, body, height, airborne, sunk: under }: Rival, slide: number, { wet = 0, daylight = 0, wheels, dt }: FxFrame): void {
+  function spray({ seat, body, height, airborne, sunk: afloat }: Rival, slide: number, { wet = 0, daylight = 0, wheels, dt }: FxFrame): void {
     const sin = Math.sin(body.yaw), cos = Math.cos(body.yaw), rear = (wheels?.[seat] ?? RIVAL_FX.wheels).filter(([, z]) => z < 0).map(([x, z]) => ({ x, z }));
-    sprays[seat]?.emit({ vx: body.vx, vz: body.vz, wet: airborne || under ? 0 : wet * (1 - (shelter[seat] ?? 0)), slide, daylight }, rear, { localToWorld: (x, y, z, out) => out.set(body.x + x * cos + z * sin, height + y, body.z - x * sin + z * cos) }, dt);
+    sprays[seat]?.emit({ vx: body.vx, vz: body.vz, wet: airborne || afloat ? 0 : wet * soaks * (1 - (shelter[seat] ?? 0)), slide, daylight }, rear, { localToWorld: (x, y, z, out) => out.set(body.x + x * cos + z * sin, height + y, body.z - x * sin + z * cos) }, dt);
   }
 
   function splash(rival: Rival): void {

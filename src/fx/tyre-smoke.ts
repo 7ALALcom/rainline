@@ -32,7 +32,7 @@ export const TYRE_SMOKE = {
   dusty: { more: 0.7, over: [10, 30], tint: [0.64, 0.6, 0.555], earth: [1.22, 0.86, 0.5] },
   wet: { life: [0.42, 0.95], carry: [0.62, 0.88], aside: 1.7, out: 0, rise: [1, 5.8], lift: [-6.5, -3], start: [0.13, 0.3], end: [0.7, 1.75], few: 1.4, grow: 4.2, alpha: [0.26, 0.52], wisps: 0.5, stretch: [3, 1.4], loosen: 2, swirl: 0.25, gust: 0.9, thins: 0.55, calms: 1.6 },
   mist: { life: [0.5, 1.1], carry: [0.72, 0.92], aside: 1, out: 0.5, rise: [0.2, 1.4], lift: [-0.7, 0.2], start: [0.3, 0.5], end: [1.3, 2.4], few: 1.3, grow: 3.6, alpha: [0.05, 0.14], wisps: 0.4, stretch: [2.6, 1], loosen: 2.2, swirl: 0.5, gust: 0.6, thins: 0.35, calms: 3 },
-  soaked: { over: [0.04, 0.4], more: 0.7, vapour: 0.14, stays: 0.1, fewer: [0.4, 0.1], fast: [20, 64] },
+  soaked: { over: [0.04, 0.4], more: 0.7, vapour: [1, 0.14], sheets: [7, 21], stays: 0.1, fewer: [0.4, 0.1], fast: [20, 64] },
   rival: { rise: 0.6, alpha: 0.55 },
   drop: { each: 1, life: [0.12, 0.32], carry: [0.55, 0.95], aside: 1.6, rise: [0.8, 4.4], wide: [0.006, 0.014], alpha: [0.16, 0.4], shutter: 0.01, least: 0.0008, drag: 0.5, falls: -9.8, light: 0.85, glint: 1.6 },
   crumb: { each: 0.4, life: [0.14, 0.4], carry: [0.5, 0.94], aside: 2.4, rise: [0.6, 3.8], wide: [0.008, 0.02], alpha: [0.55, 0.95], dark: 0.05 },
@@ -79,6 +79,14 @@ export const TYRE_SMOKE = {
   cut: { puff: 0.004, shown: 0.004, faint: 0.016 },
 } as const;
 
+export type RoadBend = (x: number, z: number, near: number, into: THREE.Matrix4) => number;
+
+export interface BentRoad {
+  readonly under: RoadBend;
+  readonly station: number;
+  readonly soaks: number;
+}
+
 export interface TyrePuff {
   readonly x: number;
   readonly y: number;
@@ -91,6 +99,7 @@ export interface TyrePuff {
   readonly car: number;
   readonly haze?: boolean;
   readonly soil?: boolean;
+  readonly bent?: BentRoad | undefined;
 }
 
 export interface TyreSmokeFrame {
@@ -122,13 +131,13 @@ const PER_ACROSS = Number((1 / billow.across).toFixed(4));
 const SUN = { x: day.way[0], y: day.way[1], z: day.way[2] } as const, SUNWARD = [day.way[0], day.way[2]].map((part) => Number((part / Math.hypot(day.way[0], day.way[2])).toFixed(4)));
 const VARYINGS = 'varying vec4 vAt; varying vec3 vRay; varying vec4 vPuff; varying vec3 vKey; varying vec4 vTail; varying vec3 vPlayer; varying vec3 vPlayerRay; varying vec4 vOwn; varying vec3 vOwnRay; varying vec4 vKind; varying vec4 vSky; varying vec3 vSunWay; varying vec4 vLump;';
 
-const VERTEX = `attribute vec4 aPlace; attribute vec4 aLook; attribute vec4 aFrom; attribute vec4 aFlow; attribute vec4 aTrail;
+const VERTEX = `attribute vec4 aPlace; attribute vec4 aLook; attribute vec4 aFrom; attribute vec4 aFlow; attribute vec4 aTrail; attribute vec3 aUp;
 uniform mat4 uCars[${spare.cars}]; uniform vec4 uOutline[${PUFF_OUTLINES.edges.length * FULL_OUTLINE.length}]; uniform vec3 uTail; uniform float uDark;
 ${VARYINGS}
 ${CLOUD_SHADE_GLSL}
 vec3 turnedInto(vec3 way, float c, float s){ return vec3(c * way.x + s * way.y, c * way.y - s * way.x, way.z); }
 void main(){
-  vec3 ahead = normalize(vec3(aFlow.x, 0.0, aFlow.z) + vec3(${number(spare.least)}, 0.0, 0.0)), beside = vec3(ahead.z, 0.0, -ahead.x);
+  vec3 ahead = normalize(aFlow.xyz - aUp * dot(aFlow.xyz, aUp) + vec3(${number(spare.least)}, 0.0, 0.0)), beside = cross(aUp, ahead);
   if (aFrom.w > 1.5) {
     float turn = cos(aLook.y), lean = sin(aLook.y);
     vec2 laid = vec2(turn * position.x - lean * position.y, lean * position.x + turn * position.y);
@@ -146,12 +155,12 @@ void main(){
     return;
   }
   float wide = mix(min(aPlace.w, max(away, ${number(nearFade.puff[0])}) * ${number(nearFade.widest)}), aPlace.w, aFrom.z), c = cos(aLook.y), s = sin(aLook.y), size = mix(wide, max(wide, away * ${number(drop.least * 2)}), max(aFrom.w, 0.0));
-  vec3 middle = vec3(aPlace.x, aFrom.x + (aPlace.y - aFrom.x) * wide / aPlace.w, aPlace.z);
+  vec3 middle = aPlace.xyz - aUp * ((dot(aPlace.xyz, aUp) - aFrom.x) * (1.0 - wide / aPlace.w));
   vec4 edge = uOutline[int(aLook.x + 0.5) * ${FULL_OUTLINE.length} + int(position.z + 0.5)];
   vec2 turned = aFrom.w > 0.5 ? position.xy : mix(edge.xy, edge.zw, clamp((aLook.w - ${number(FITTED.from)}) * ${number(FITTED.per)}, 0.0, 1.0)), corner = vec2(c * turned.x - s * turned.y, s * turned.x + c * turned.y);
   vec3 flow = aFlow.xyz * wide / size, centre = middle - flow * size * 0.5, sight = centre - cameraPosition;
   sight /= max(length(sight), ${number(spare.least)});
-  vec3 right = normalize(vec3(${number(spare.least)} - sight.z, 0.0, sight.x)), over = cross(right, sight);
+  vec3 right = normalize(cross(sight, aUp) + vec3(${number(spare.least)}, 0.0, 0.0)), over = cross(right, sight);
   mat3 seen = mat3(right.x, over.x, -sight.x, right.y, over.y, -sight.y, right.z, over.z, -sight.z);
   vec2 drawn = (seen * flow).xy;
   corner += drawn * dot(corner, drawn) / max(length(drawn), ${number(spare.least)});
@@ -164,20 +173,20 @@ void main(){
   vOwn = vec4((own * vec4(place, 1.0)).xyz, min(aFrom.y, 1.0));
   vOwnRay = mat3(own) * vRay;
   vAt = vec4((vec2(mod(aLook.x, 4.0), floor(aLook.x * 0.25)) + 0.5 + vec2(turned.x, -turned.y) * ${number(0.5 * TYRE_SMOKE.cellShare)}) * 0.25, turned);
-  float above = place.y - aFrom.x;
+  float above = dot(place, aUp) - aFrom.x;
   vPuff = vec4(shown * wide / size * mix(mix(${number(thinning.least)}, 1.0, exp(-max(above, 0.0) * ${number(thinning.per)})), 1.0, max(aFrom.z, max(aFrom.w, 0.0))), aLook.w, above / (size * ${number(soft.ground)}), mix(mix(${number(high.share.dry)}, ${number(high.share.wet)}, aFrom.z), 1.0, smoothstep(${high.metres.map(number).join(', ')}, above)) * mix(cloudSun(place, ${unit(day.way)}), 1.0, uDark));
   vSunWay = mat3(own) * ${unit(day.way)};
   vec3 sun = seen * normalize(mix(${unit(day.way)}, ${unit(night.way)}, uDark));
   vKey = turnedInto(normalize(vec3(sun.xy, sun.z * mix(${number(day.ahead)}, 1.0, uDark))), c, s);
   vec3 off = place - middle, seat = middle - cameraPosition, face = seat - ahead * dot(seat, ahead);
   float sheet = dot(vRay, face) / max(dot(face, face), ${number(spare.least)});
-  vec2 axis = vec2(dot(seat, beside) - aTrail.z, aFrom.x + ${number(billow.axis)} - cameraPosition.y);
+  vec2 axis = vec2(dot(seat, beside) - aTrail.z, aFrom.x + ${number(billow.axis)} - dot(cameraPosition, aUp));
   axis /= max(length(axis), ${number(spare.least)});
   vSky = vec4(turnedInto(seen[1], c, s), -axis.x);
   vKind = vec4(aFrom.z, aFrom.w, aFlow.w * ${number(side.own)} + (above * ${number(side.tall)} + dot(off.xz, ${vector(SUNWARD)}) * ${number(side.near)}) / size, sheet);
   vec3 light = normalize(mix(${unit(day.way)}, ${unit(night.way)}, uDark));
-  vec3 runs = ahead * aTrail.y + beside * ${number(billow.aside)}, rises = (vec3(0.0, axis.x, 0.0) - beside * axis.y) * ${number(billow.across)};
-  vLump = vec4(sheet * (aTrail.x + aTrail.z * ${number(billow.aside)} - dot(seat, runs)) + dot(vRay, runs), sheet * (aTrail.w + ((middle.y - aFrom.x) * axis.x - aTrail.z * axis.y) * ${number(billow.across)} - dot(seat, rises)) + dot(vRay, rises), (dot(light, ahead) * ${number(billow.along)} + dot(light, beside) * ${number(billow.aside)}) * ${number(PER_ACROSS)}, -dot(light, rises) * ${number(PER_ACROSS)});
+  vec3 runs = ahead * aTrail.y + beside * ${number(billow.aside)}, rises = (aUp * axis.x - beside * axis.y) * ${number(billow.across)};
+  vLump = vec4(sheet * (aTrail.x + aTrail.z * ${number(billow.aside)} - dot(seat, runs)) + dot(vRay, runs), sheet * (aTrail.w + ((dot(middle, aUp) - aFrom.x) * axis.x - aTrail.z * axis.y) * ${number(billow.across)} - dot(seat, rises)) + dot(vRay, rises), (dot(light, ahead) * ${number(billow.along)} + dot(light, beside) * ${number(billow.aside)}) * ${number(PER_ACROSS)}, -dot(light, rises) * ${number(PER_ACROSS)});
   vec3 way = uTail - place;
   float metres = length(way);
   vTail = vec4(turnedInto(seen * (way / max(metres, 0.01)), c, s), 1.0 / (1.0 + metres * metres / ${number(Number((tail.reach ** 2).toFixed(4)))}));
@@ -298,6 +307,8 @@ interface Living {
   readonly bornX: number;
   readonly bornZ: number;
   readonly casts: boolean;
+  readonly under: RoadBend | null;
+  station: number;
   fresh: boolean;
   age: number;
   size: number;
@@ -337,7 +348,7 @@ interface Moment {
   readonly run: number;
 }
 
-function sheetOf({ x, y, z, vx, vz, ground, thick, late, car }: TyrePuff, wet: number, { seconds, run }: Moment, nth: number, [outX, outZ]: Range, kind: PuffKind = KIND.smoke, dry: DrySheet = kind === KIND.smoke ? TYRE_SMOKE.dry : TYRE_SMOKE.dust): Living {
+function sheetOf({ x, y, z, vx, vz, ground, thick, late, car, bent }: TyrePuff, wet: number, { seconds, run }: Moment, nth: number, [outX, outZ]: Range, kind: PuffKind = KIND.smoke, dry: DrySheet = kind === KIND.smoke ? TYRE_SMOKE.dry : TYRE_SMOKE.dust): Living {
   const { wet: sheet, spread, older, gust, turning, streams, rival, mixed } = TYRE_SMOKE, calm = car > 0 ? wet : 0, share = (from: 'aside' | 'out' | 'few' | 'grow' | 'wisps' | 'loosen' | 'swirl' | 'gust' | 'thins' | 'calms'): number => lerp(dry[from], sheet[from], wet);
   const speed = Math.hypot(vx, vz), moving = smoothstep(0, spread.fast, speed), drawn = smoothstep(...streams, speed), dense = gustAt(seconds, share('gust')), big = clamp(mixedIn(nth, mixed.big) ** share('few') * Math.min(gust.most, dense), 0, 1), carry = blend(dry.carry, sheet.carry, wet), aside = share('aside'), out = share('out'), [offX, up, offZ] = [around(1), mixedIn(nth, mixed.up), around(1)];
   const ways = { vx: vx * carry + offX * aside + outX * out, vy: lerp(lerp(dry.rise[0], sheet.rise[0], wet), lerp(dry.rise[1], sheet.rise[1], wet), up) * lerp(1, rival.rise, calm) * lerp(1, spread.rise, moving * (1 - wet)), vz: vz * carry + offZ * aside + outZ * out }, start = blend(dry.start, sheet.start, wet) * lerp(1, spread.start, moving * (1 - wet)), face = (nth * mixed.face) % 1, wisps = share('wisps');
@@ -349,24 +360,27 @@ function sheetOf({ x, y, z, vx, vz, ground, thick, late, car }: TyrePuff, wet: n
     cell: pictureAt(face, wisps), angle: Math.random() * Math.PI * 2, turn: pick(TYRE_SMOKE.turn), lift: blend(dry.lift, sheet.lift, wet), swirl: share('swirl'), phase: (x + z) * turning.along + Math.random() * turning.loose,
     way: [vx / Math.max(speed, 1), vz / Math.max(speed, 1)], lean: pick(TYRE_SMOKE.lean) * (1 - wet), stretch: [lerp(dry.stretch[0], sheet.stretch[0], wet) * drawn, lerp(dry.stretch[1], sheet.stretch[1], wet) * drawn], loosen: share('loosen'), thins: share('thins'), calms: share('calms'),
     lit: clamp(side.level + (up * 2 - 1) * side.up + (offX * day.way[0] + offZ * day.way[2]) * side.sun + around(side.loose), 0, 1), torn: kind === KIND.haze || face < wisps ? 0 : TYRE_SMOKE.ragged * Math.max(1 - wet / TYRE_SMOKE.soaked.stays, 0),
-    run: ((run - speed * late + before * speed / billow.piled) * billow.along + around(billow.loose)) % 1, across: speed > 0 ? Math.sign(outX * vz - outZ * vx) * billow.wheel : 0, bornX: x, bornZ: z, casts: kind === KIND.smoke && nth % shadow.every === 0 && wet < TYRE_SMOKE.soaked.stays,
+    run: ((run - speed * late + before * speed / billow.piled) * billow.along + around(billow.loose)) % 1, across: speed > 0 ? Math.sign(outX * vz - outZ * vx) * billow.wheel : 0, bornX: x, bornZ: z, casts: kind === KIND.smoke && !bent && nth % shadow.every === 0 && wet < TYRE_SMOKE.soaked.stays, under: bent?.under ?? null, station: bent?.station ?? 0,
   };
 }
 
-function flungOf({ x, y, z, vx, vz, ground, thick, late, car }: TyrePuff, wet: number, bit: typeof drop | typeof crumb): Living {
+function flungOf({ x, y, z, vx, vz, ground, thick, late, car, bent }: TyrePuff, wet: number, bit: typeof drop | typeof crumb): Living {
   const carry = pick(bit.carry), wide = pick(bit.wide), ways = { vx: vx * carry + around(bit.aside), vy: pick(bit.rise), vz: vz * carry + around(bit.aside) };
   return {
     ...ways, x: x + ways.vx * late, y: y + ways.vy * late, z: z + ways.vz * late, kind: KIND.drop, wet, car, ground, fresh: true, age: late, size: wide, start: wide, end: wide, grow: 0, life: Math.min(pick(bit.life), -2 * ways.vy / drop.falls),
-    alpha: pick(bit.alpha) * thick, cell: 0, angle: 0, turn: 0, lift: drop.falls, swirl: 0, phase: 0, way: [0, 0], lean: 0, stretch: [0, 0], loosen: 0, thins: 0, calms: drop.drag, lit: side.plain, torn: 0, run: 0, across: 0, bornX: x, bornZ: z, casts: false,
+    alpha: pick(bit.alpha) * thick, cell: 0, angle: 0, turn: 0, lift: drop.falls, swirl: 0, phase: 0, way: [0, 0], lean: 0, stretch: [0, 0], loosen: 0, thins: 0, calms: drop.drag, lit: side.plain, torn: 0, run: 0, across: 0, bornX: x, bornZ: z, casts: false, under: bent?.under ?? null, station: bent?.station ?? 0,
   };
 }
 
+const FLAT: Range = [0, 0];
+
 function roadUnder({ elements: [, x = 0, , , , up = 1, , , , z = 0] }: THREE.Matrix4): Range {
-  return up > 0 && Math.hypot(x, z) < up * TYRE_SMOKE.steepest ? [-x / up, -z / up] : [0, 0];
+  return up > 0 && Math.hypot(x, z) < up * TYRE_SMOKE.steepest ? [-x / up, -z / up] : FLAT;
 }
 
 export function createTyreSmoke(sheets: PuffSheets = puffSheets()): TyreSmoke {
   const { capacity, shadows, soaked, turning, gust } = TYRE_SMOKE, puffs: Living[] = [], geometry = new THREE.InstancedBufferGeometry(), own = new THREE.Vector3(...tail.at);
+  const lies = new THREE.Matrix4(), seen = new THREE.Matrix4(), turned = new THREE.Matrix3(), spot = new THREE.Vector3(), flow = new THREE.Vector3(), up = new THREE.Vector3(), ups = new THREE.InstancedBufferAttribute(new Float32Array((capacity + shadows) * 3), 3);
   const each = (name: string): THREE.InstancedBufferAttribute => {
     const attribute = new THREE.InstancedBufferAttribute(new Float32Array((capacity + shadows) * 4), 4);
     attribute.setUsage(THREE.DynamicDrawUsage);
@@ -374,6 +388,7 @@ export function createTyreSmoke(sheets: PuffSheets = puffSheets()): TyreSmoke {
     return attribute;
   };
   const places = each('aPlace'), looks = each('aLook'), froms = each('aFrom'), flows = each('aFlow'), trails = each('aTrail');
+  geometry.setAttribute('aUp', ups.setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(outlineCorners(FULL_OUTLINE).flatMap(([x, y], i) => [x, y, i])), 3));
   geometry.setIndex(FULL_OUTLINE.slice(2).flatMap((_, i) => [0, i + 1, i + 2]));
   geometry.instanceCount = 0;
@@ -386,13 +401,21 @@ export function createTyreSmoke(sheets: PuffSheets = puffSheets()): TyreSmoke {
   object.frustumCulled = false;
   object.renderOrder = TYRE_SMOKE.order;
   object.layers.set(UNREFLECTED_LAYER);
-  let frames = 0, seconds = 0, run = 0, wetness = 0, ready = false, smoked = 0, torn = 0, laid = 0;
+  let frames = 0, seconds = 0, run = 0, wetness = 0, ready = false, smoked = 0, torn = 0, laid = 0, leaning = false;
+  const stand = (): void => {
+    for (let i = 0; i < ups.count; i++) ups.setXYZ(i, 0, 1, 0);
+    ups.clearUpdateRanges();
+    ups.needsUpdate = true;
+  };
+  stand();
   const follow = (car: number, root: THREE.Matrix4, hull: SmokedHull): void => {
     uniforms.uCars.value[car]?.multiplyMatrices(root, bodyBox(hull)).invert();
   };
   const add = (living: Living): void => { if (puffs.length < capacity) puffs.push(living); };
-  const outwards = ({ x, y, z, car }: TyrePuff): Range => {
-    const [rightX = 0, , , , rightY = 0, , , , rightZ = 0, , , , middle = 0] = uniforms.uCars.value[car]?.elements ?? [], hand = Math.sign(rightX * x + rightY * y + rightZ * z + middle) / Math.max(Math.hypot(rightX, rightZ), spare.least);
+  const outwards = ({ x, y, z, car, bent }: TyrePuff): Range => {
+    const box = uniforms.uCars.value[car];
+    bent?.under(x, z, bent.station, lies);
+    const [rightX = 0, , , , rightY = 0, , , , rightZ = 0, , , , middle = 0] = (box && bent ? seen.multiplyMatrices(box, lies) : box)?.elements ?? [], hand = Math.sign(rightX * x + rightY * y + rightZ * z + middle) / Math.max(Math.hypot(rightX, rightZ), spare.least);
     return [rightX * hand, rightZ * hand];
   };
 
@@ -415,7 +438,7 @@ export function createTyreSmoke(sheets: PuffSheets = puffSheets()): TyreSmoke {
     get shaded() { return laid; },
     follow,
     puff(from) {
-      const out = outwards(from), gusts = { seconds: seconds + Math.sign(out[0]) * gust.apart, run };
+      const out = outwards(from), soaking = wetness * (from.bent?.soaks ?? 1), gusts = { seconds: seconds + Math.sign(out[0]) * gust.apart, run };
       if (from.haze) {
         add(sheetOf(from, 0, gusts, torn++, out, KIND.haze));
         return;
@@ -426,13 +449,13 @@ export function createTyreSmoke(sheets: PuffSheets = puffSheets()): TyreSmoke {
         return;
       }
       const speed = Math.hypot(from.vx, from.vz);
-      for (let left = drop.each; left > 0; left--) if (Math.random() < wetness) add(flungOf(from, wetness, drop));
-      if (Math.random() < crumb.each * (1 - wetness)) add(flungOf(from, 0, crumb));
-      if (Math.random() > wetShare(speed, wetness)) return;
-      const misty = Math.random() < wetness * soaked.vapour;
-      for (let left = dustShare(speed, wetness); left > Math.random(); left--) add(sheetOf(from, 0, gusts, torn++, out, KIND.dust));
-      add(misty ? sheetOf(from, wetness * soaked.stays, gusts, smoked++, out, KIND.smoke, TYRE_SMOKE.mist) : sheetOf(from, wetness, gusts, smoked++, out));
-      if (Math.random() < wetness * soaked.more) add(sheetOf(from, wetness, gusts, smoked++, out));
+      for (let left = drop.each; left > 0; left--) if (Math.random() < soaking) add(flungOf(from, soaking, drop));
+      if (Math.random() < crumb.each * (1 - soaking)) add(flungOf(from, 0, crumb));
+      if (Math.random() > wetShare(speed, soaking)) return;
+      const sheets = smoothstep(...soaked.sheets, speed), misty = Math.random() < soaking * lerp(...soaked.vapour, sheets);
+      for (let left = dustShare(speed, soaking); left > Math.random(); left--) add(sheetOf(from, 0, gusts, torn++, out, KIND.dust));
+      add(misty ? sheetOf(from, soaking * soaked.stays, gusts, smoked++, out, KIND.smoke, TYRE_SMOKE.mist) : sheetOf(from, soaking, gusts, smoked++, out));
+      if (Math.random() < soaking * soaked.more * sheets) add(sheetOf(from, soaking, gusts, smoked++, out));
     },
     update(dt, { car, vx, vz, daylight, braking, wet }) {
       if (++frames === TYRE_SMOKE.waitFrames) void sheets.load().then(() => { ready = true; }, (error: unknown) => console.warn('The tyre smoke keeps its plain look.', error));
@@ -449,7 +472,7 @@ export function createTyreSmoke(sheets: PuffSheets = puffSheets()): TyreSmoke {
         else {
           puff.age += dt;
           if (puff.age >= puff.life) continue;
-          step(puff, dt, puff.kind === KIND.drop ? dropKeeps : dryKeeps, climbs[puff.car] ?? [0, 0]);
+          step(puff, dt, puff.kind === KIND.drop ? dropKeeps : dryKeeps, (puff.under ? null : climbs[puff.car]) ?? FLAT);
         }
         puff.size = puffSize(puff.start, puff.end, puff.age, puff.grow);
         puff.y = Math.max(puff.y, puff.ground + puff.size * TYRE_SMOKE.sit);
@@ -458,28 +481,43 @@ export function createTyreSmoke(sheets: PuffSheets = puffSheets()): TyreSmoke {
       puffs.length = kept;
       const sunny = shadow.alpha * (1 - dark), [low, tallest] = shadow.low;
       laid = 0;
+      const bends = puffs.some(({ under }) => under !== null);
+      if (leaning && !bends) stand();
+      leaning = bends;
       if (sunny > cut.faint) for (let i = kept - 1; i >= 0 && laid < shadows; i--) {
         const puff = puffs[i];
         if (!puff?.casts) continue;
         const above = Math.max(puff.y - puff.ground, 0), cast = Math.min(above / SUN.y, shadow.furthest), strength = sunny * cloudSunAt(puff.x, puff.ground, puff.z, SUN) * puffAlpha(puff.alpha, puff.age, puff.life) * (1 - smoothstep(low, tallest, above) / 2), [climbX, climbZ] = climbs[puff.car] ?? [0, 0];
         places.setXYZW(laid, puff.x - SUN.x * cast, puff.ground + shadow.lift - (SUN.x * climbX + SUN.z * climbZ) * cast, puff.z - SUN.z * cast, puff.size * shadow.wide);
         looks.setXYZW(laid, puff.cell, puff.angle, strength, 0);
+        if (bends) ups.setXYZ(laid, 0, 1, 0);
         froms.setXYZW(laid, puff.ground, puff.car, 0, KIND.shadow);
         flows.setXYZW(laid, puff.way[0], puff.way[0] * climbX + puff.way[1] * climbZ, puff.way[1], stretchAt(puff.stretch, puff.loosen, puff.age));
         trails.setXYZW(laid++, 0, 0, 0, 0);
       }
       puffs.forEach((puff, i) => {
         const into = laid + kept - 1 - i, { age, life, size } = puff;
-        places.setXYZW(into, puff.x, puff.y, puff.z, size);
-        looks.setXYZW(into, puff.cell, puff.angle + puff.turn * age, puffAlpha(puff.alpha, age, life) * (puff.start / size) ** puff.thins, puff.kind === KIND.drop ? 0 : puff.torn + Math.sqrt(age / life) * TYRE_SMOKE.worn);
-        froms.setXYZW(into, puff.ground, puff.car, puff.wet, puff.kind);
         const falls = puff.kind === KIND.drop, long = falls ? drop.shutter / size : stretchAt(puff.stretch, puff.loosen, age);
-        if (falls) flows.setXYZW(into, (puff.vx - vx) * long, puff.vy * long, (puff.vz - vz) * long, puff.lit);
-        else flows.setXYZW(into, puff.way[0] * long * Math.cos(puff.lean), -long * Math.sin(puff.lean), puff.way[1] * long * Math.cos(puff.lean), puff.lit);
+        spot.set(puff.x, puff.y, puff.z);
+        if (falls) flow.set(puff.vx - vx, puff.vy, puff.vz - vz).multiplyScalar(long);
+        else flow.set(puff.way[0] * long * Math.cos(puff.lean), -long * Math.sin(puff.lean), puff.way[1] * long * Math.cos(puff.lean));
+        up.set(0, 1, 0);
+        if (puff.under) {
+          puff.station = puff.under(puff.x, puff.z, puff.station, lies);
+          turned.setFromMatrix4(lies);
+          spot.applyMatrix4(lies);
+          flow.applyMatrix3(turned);
+          up.applyMatrix3(turned);
+        }
+        if (bends) ups.setXYZ(into, up.x, up.y, up.z);
+        places.setXYZW(into, spot.x, spot.y, spot.z, size);
+        looks.setXYZW(into, puff.cell, puff.angle + puff.turn * age, puffAlpha(puff.alpha, age, life) * (puff.start / size) ** puff.thins, puff.kind === KIND.drop ? 0 : puff.torn + Math.sqrt(age / life) * TYRE_SMOKE.worn);
+        froms.setXYZW(into, puff.under ? up.dot(spot) + puff.ground - puff.y : puff.ground, puff.car, puff.wet, puff.kind);
+        flows.setXYZW(into, flow.x, flow.y, flow.z, puff.lit);
         trails.setXYZW(into, puff.run, billow.along / Math.max(1 - billow.keeps * Math.exp(-TYRE_SMOKE.drag * age), billow.piled), (puff.x - puff.bornX) * puff.way[1] - (puff.z - puff.bornZ) * puff.way[0], puff.across + age * billow.boils);
       });
       geometry.instanceCount = laid + kept;
-      for (const attribute of [places, looks, froms, flows, trails]) {
+      for (const attribute of bends ? [places, looks, froms, flows, trails, ups] : [places, looks, froms, flows, trails]) {
         attribute.clearUpdateRanges();
         attribute.addUpdateRange(0, (laid + kept) * attribute.itemSize);
         attribute.needsUpdate = true;

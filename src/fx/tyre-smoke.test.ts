@@ -359,6 +359,22 @@ test('a soaked road gives only a low, faint mist beside the water, and the water
   assert.ok(rival.water[0] < own.water[0] * 0.75 && rival.water[1] < own.water[1] * 0.85, `rival ${rival.water}, player ${own.water}`);
 });
 
+test('at walking pace a wheel on a soaked road throws mist, not single torn sheets that hang in the air like scraps, and the sheets come softly with speed', () => {
+  const rainy = { ...soaked, wet: 1 }, torn = (speed: number): number => {
+    const smoke = smokeOf(), froms = smoke.object.geometry.getAttribute('aFrom');
+    for (let frame = 0; frame < 400; frame++) {
+      smoke.update(1e-4, rainy);
+      smoke.puff({ ...puffAt(0), vz: speed });
+    }
+    smoke.update(1e-4, rainy);
+    const sheets = kindOf(smoke, 0);
+    return sheets.filter((i) => froms.getZ(i) > 0.5).length / Math.max(sheets.length, 1);
+  };
+  assert.equal(torn(TYRE_SMOKE.soaked.sheets[0]), 0);
+  assert.ok(torn(14) > 0.25 && torn(14) < 0.85, String(torn(14)));
+  assert.ok(torn(SPEED) > 0.85);
+});
+
 test('the car throws its shadow through the smoke behind it by day, and smoke fades as a whole before it reaches the lens', () => {
   const { shade, nearFade } = TYRE_SMOKE, { vertexShader, fragmentShader } = smokeOf().object.material;
   assert.ok(shade.left > 0.05 && shade.left < 0.4 && shade.soft > 0.2 && shade.low.every((low, axis) => low < (shade.high[axis] ?? 0)));
