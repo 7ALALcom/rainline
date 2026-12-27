@@ -46,6 +46,17 @@ test('distance to the fork includes the full overhead street on either side of t
   }
 });
 
+test('one metre of motion in a contact patch covers one visible metre after the descent', () => {
+  for (const lateral of [-6, 0, 6]) for (const at of [1035, 1075, 1100, 1119, 1160, 1202]) {
+    const a = foldContact(track, at - 0.01, lateral), b = foldContact(track, at + 0.01, lateral);
+    const circuit = Math.hypot(b.base.x - a.base.x, b.base.z - a.base.z);
+    const street = distance(a.point, b.point), patch = foldPatch(track, at, lateral);
+    assert.ok(patch);
+    const metres = street * patch.scale / circuit;
+    assert.ok(Math.abs(metres - 1) < 0.002, JSON.stringify({ at, lateral, metres }));
+  }
+});
+
 test('holding the throttle takes the car up and around at road speed with the suspension following each arc', async () => {
   const drive = await createCourseDrive(track, true), car = createCar(track);
   try {

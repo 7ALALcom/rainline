@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { closeEarly, EARLY, fetchFile, isEarly, openEarly, startPriority, type Watch } from './early-files.ts';
 
 test('the scene, skies and starting grid can arrive ahead of the pictures filled in during preparation', () => {
-  for (const url of ['models/strada.glb', 'small/models/helicopter.glb', 'mirage/coast/land.bin', 'hdr/malibu-clear-sky.webp', 'small/mirage/sky/breaking.webp', 'models/rival-ostro.bin']) {
+  for (const url of ['models/strada.glb', 'small/models/helicopter.glb', 'mirage/coast/land.bin', 'hdr/malibu-clear-sky.webp', 'mirage/sky/breaking.webp', 'models/rival-ostro.bin']) {
     assert.equal(startPriority(url), 'auto');
   }
   for (const url of ['textures/hill_grass_diff.jpg', 'small/mirage/houses/house-normal.webp']) assert.equal(startPriority(url), 'low');

@@ -89,8 +89,13 @@ export function foldPoint(track: Track, station: number, lateral: number) {
   return { x: x + nx * lateral, y: 0, z: z + nz * lateral };
 }
 
-export function foldContact(track: Track, station: number, lateral: number) {
+function circuitFrame(track: Track, station: number, lateral: number) {
   const { x, z, nx, nz, tx, tz } = frameAlong(track, station, frame);
+  return { x: x + nx * lateral, z: z + nz * lateral, nx, nz, tx, tz };
+}
+
+export function foldContact(track: Track, station: number, lateral: number) {
+  const base = circuitFrame(track, station, lateral);
   const bend = onFold(station), { pitch, along } = bend ? foldCross(station) : { pitch: 0, along: lowerStation(station) };
   const axis = frameAlong(track, along, frame);
   const across = { x: axis.nx, y: 0, z: axis.nz };
@@ -107,7 +112,7 @@ export function foldContact(track: Track, station: number, lateral: number) {
     y: normal.z * forward.x - normal.x * forward.z,
     z: normal.x * forward.y - normal.y * forward.x,
   };
-  return { point, across, normal, forward, right, rate, pitch, base: { x: x + nx * lateral, z: z + nz * lateral, nx, nz, tx, tz } };
+  return { point, across, normal, forward, right, rate, pitch, base };
 }
 
 const curvature = (track: Track, at: number) => sampleAt(track, Math.round(at / track.spacing)).curvature;
@@ -120,15 +125,16 @@ export function foldPatch(track: Track, station: number, lateral: number) {
   if (!onCrossing(station)) return null;
   const { point, across, normal, forward, rate, base } = foldContact(track, station, lateral);
   const { nx, nz, tx, tz } = base;
-  const a = frameAlong(track, lowerStation(station - CROSSING.chord), frame);
-  const ax = a.x + a.nx * lateral, az = a.z + a.nz * lateral;
-  const b = frameAlong(track, lowerStation(station + CROSSING.chord), frame);
-  const span = Math.hypot(b.x + b.nx * lateral - ax, b.z + b.nz * lateral - az);
-  const scale = rate * span / (2 * CROSSING.chord);
+  const a = circuitFrame(track, station - CROSSING.chord, lateral);
+  const b = circuitFrame(track, station + CROSSING.chord, lateral);
+  const circuitSpan = Math.hypot(b.x - a.x, b.z - a.z);
+  const streetSpan = 2 * CROSSING.chord / rate;
+  const scale = circuitSpan / streetSpan;
   const skew = across.x * forward.x + across.y * forward.y + across.z * forward.z;
   const width = Math.sqrt(1 - skew * skew);
   const turn = streetCurvature(track, station);
-  const heading = curvature(track, lowerStation(station)) * rate - turn / (1 - turn * lateral);
+  const circuitTurn = curvature(track, station) * rate;
+  const heading = circuitTurn - turn / (1 - turn * lateral);
   return {
     scale, rate, tx, tz, width, skew, heading,
     wheel(dx: number, dz: number): number {
