@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CAR_SHADE_DECLARE, carShade, TRAFFIC_MIRROR } from './car-shade.ts';
 import { LAND_MIRROR_GLSL } from './land-mirror.ts';
+import { carFoldLight, FOLD_CAR_LIT, FOLD_LIGHT_PARS } from './mirage/fold-light.ts';
 import { grimeTexture } from './rig-grime.ts';
 import { PLATES, sharedPlates } from './traffic-plates.ts';
 
@@ -338,6 +339,7 @@ const COATED = `#include <lights_physical_fragment>
 const SHADED = `#include <lights_fragment_maps>
 ${carShade('(vec4(cross(vAcross, viewMatrix[1].xyz), 0.0) * viewMatrix).xyz', 'uStreet.x')}
 ${TRAFFIC_MIRROR}
+${FOLD_CAR_LIT}
 float streetFacing = max(dot(geometryNormal, geometryViewDir), 0.0), streetRoom = streetAo * mix(${glsl(shade.low)}, 1.0, smoothstep(${glsl(shade.from)}, ${glsl(shade.to)}, streetHigh));
 #if defined( RE_IndirectDiffuse )
   irradiance *= streetRoom;
@@ -372,7 +374,7 @@ export function streetVertex(source: string, part: StreetPart = 'Trim'): string 
 }
 
 export function streetFragment(source: string, part: StreetPart): string {
-  let next = swap(source, '#include <common>', `#include <common>\n${FRAGMENT_DECLARE}`);
+  let next = swap(source, '#include <common>', `#include <common>\n${FRAGMENT_DECLARE}\n${FOLD_LIGHT_PARS}`);
   next = swap(next, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nfloat streetAo = vLook.z, streetHigh = vRest.y;\n${SURFACE[part]}`);
   next = swap(next, '#include <lights_physical_fragment>', COATED);
   next = swap(swap(next, '#include <lights_fragment_maps>', SHADED), '#include <lights_fragment_end>', SOFTENED);
@@ -383,7 +385,7 @@ export function dressStreet<T extends THREE.MeshStandardMaterial>(material: T, p
   const compile = material.onBeforeCompile.bind(material), key = material.customProgramCacheKey.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
     compile(shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, carFoldLight);
     shader.vertexShader = streetVertex(shader.vertexShader, part);
     shader.fragmentShader = streetFragment(shader.fragmentShader, part);
   };

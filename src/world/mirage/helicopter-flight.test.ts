@@ -1,18 +1,26 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clamp, mod, smoothstep, wrapAngle } from '../../../sim/math.ts';
 import { deckHeight, MIRAGE_COAST, roadLift, STATION } from '../../../sim/mirage/course.ts';
+import { FOLD, foldAngle, foldLift, foldLots } from '../../../sim/mirage/fold.ts';
 import { planRaceLine } from '../../../sim/mirage/race-line.ts';
 import { worldAt } from '../../../sim/mirage/world.ts';
 import { buildTrack, frameAlong, type TrackFrame } from '../../../sim/track.ts';
+import { bareModel } from '../../../test/bare-model.ts';
 import { CHASE } from '../../camera/chase-camera.ts';
 import { BRIDGE } from './bridge-plan.ts';
 import { planCity } from './city.ts';
 import { DRESS, HOUSE_ROW, PLANT_ROW, POLE_ROW, ROCK_ROW, type DressNote } from './dress.ts';
+import { foldHouse } from './fold-houses.ts';
+import { foldMatrix } from './fold-layout.ts';
 import { coarseLocator, LAND, type Bearing } from './ground-plan.ts';
+import { HELICOPTER } from './helicopter.ts';
 import { createFlight, FLIGHT, loopCurve, planFlight, type FlightState } from './helicopter-flight.ts';
+import { HELICOPTER_MODEL } from './helicopter-model.ts';
+import { ROTOR_BLUR, ROTORS } from './helicopter-rotor.ts';
 import type { KitNote } from './kit.ts';
 import { LAND_LOOK, type LandNote } from './land.ts';
 import { MONORAIL } from './monorail.ts';
@@ -140,6 +148,39 @@ test('it stays clear of the ground, the trees, the houses and the poles', () => 
     const at = moments[i];
     if (at) for (const { x, z, top, wide } of things) assert.ok(at.y - top > 2.4 || Math.hypot(x - at.x, z - at.z) > ROTOR + wide, `${name} at ${at.station.toFixed(0)}: ${(at.y - top).toFixed(1)} m over something`);
   }
+});
+
+test('the banking rotor and tail fan clear every turning house as the streets rise, close and open again', async () => {
+  const model = await bareModel(`public/${HELICOPTER_MODEL.url}`), rotor = model.getObjectByName('Rotor'), tail = model.getObjectByName('TailRotor');
+  assert.ok(rotor && tail);
+  const kit = open<KitNote>('mirage/houses/houses.bin'), sites = foldLots();
+  const lots = sites.map((site, i) => {
+    const { name, scale } = foldHouse(i, sites.length), bounds = new THREE.Box3();
+    for (const piece of kit.note.pieces) if (piece.name.startsWith(`${name}-`)) {
+      bounds.expandByPoint(new THREE.Vector3().fromArray(piece.low));
+      bounds.expandByPoint(new THREE.Vector3().fromArray(piece.high));
+    }
+    assert.ok(!bounds.isEmpty(), name);
+    return { site, bounds: bounds.applyMatrix4(new THREE.Matrix4().makeScale(...scale)) };
+  });
+  const { lag, most } = HELICOPTER.flap, flap = (rate: number): number => clamp(rate * lag, -most, most);
+  const tip = ROTORS.main.radius[1] + ROTOR_BLUR.rim[1], fan = ROTORS.tail.radius[1] + ROTOR_BLUR.rim[1];
+  const reach = (n: number): number => tip * (Math.sqrt(Math.max(0, 1 - n * n)) + Math.abs(n) * ROTORS.main.cone);
+  const pose = new THREE.Matrix4(), local = new THREE.Matrix4(), point = new THREE.Vector3(), normal = new THREE.Vector3(), radius = new THREE.Vector3(), swept = new THREE.Box3();
+  each(({ station, x, y, z, pitch, yaw, roll, pitchRate, rollRate }, where) => {
+    if (station < FOLD.rise[0] || station > FOLD.sink[1]) return;
+    const rotation = new THREE.Euler(pitch, yaw, roll, 'YXZ'), origin = new THREE.Vector3(x, y - foldLift(station), z);
+    const hub = rotor.position.clone().applyEuler(rotation).add(origin), rear = tail.position.clone().applyEuler(rotation).add(origin);
+    const axis = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(flap(pitchRate), 0, flap(rollRate))).applyEuler(rotation);
+    for (const { site, bounds } of lots) {
+      foldMatrix(track, site, foldAngle(station, site.station), pose);
+      local.extractRotation(pose).copyPosition(pose).invert();
+      normal.copy(axis).transformDirection(local);
+      point.copy(hub).applyMatrix4(local);
+      swept.set(point, point).expandByVector(radius.set(reach(normal.x), reach(normal.y), reach(normal.z)));
+      assert.ok(!swept.intersectsBox(bounds) && bounds.distanceToPoint(point.copy(rear).applyMatrix4(local)) > fan, `${where}: house at ${site.station} on ${site.across}`);
+    }
+  });
 });
 
 test('it stays clear of the city, the monorail, the bridge, the boats and the great things beside the road', () => {

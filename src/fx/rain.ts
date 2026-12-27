@@ -36,7 +36,7 @@ export const rainShown = (strength: number): number => strength * smoothstep(...
 
 export interface Rain {
   readonly object: THREE.Mesh;
-  update(camera: THREE.Camera, seconds: number, strength: number, night?: number): void;
+  update(camera: THREE.Camera, seconds: number, strength: number, night?: number, inversion?: number): void;
   dispose(): void;
 }
 
@@ -63,6 +63,7 @@ export function createRain(colour: readonly [number, number, number], density = 
     uVelocityShare: { value: RAIN.velocityStreakShare },
     uBox: { value: new THREE.Vector3(...RAIN.box) },
     uFall: { value: new THREE.Vector3(...RAIN.fall) },
+    uDrift: { value: new THREE.Vector3() },
     uStreak: { value: RAIN.streakSeconds },
     uOpacity: { value: RAIN.opacity as number },
     uNight: { value: 1 },
@@ -76,11 +77,12 @@ export function createRain(colour: readonly [number, number, number], density = 
     side: THREE.DoubleSide,
     vertexShader: `attribute vec2 aCorner; attribute float aSeed;
 uniform float uTall; uniform float uTime; uniform vec3 uCamera; uniform vec3 uVelocity; uniform float uVelocityShare; uniform vec3 uBox; uniform vec3 uFall; uniform float uStreak; uniform float uNight;
+uniform vec3 uDrift;
 varying vec3 vStreak; varying vec4 vBreak;
 void main(){
   vec4 own = fract(aSeed * vec4(17.13, 41.71, 89.37, 157.53));
   vec3 fall = uFall * (0.7 + 0.6 * aSeed);
-  vec3 drop = position * uBox + fall * uTime;
+  vec3 drop = position * uBox + uDrift * (0.7 + 0.6 * aSeed);
   drop.x += sin(uTime * 0.41 + position.z * 3.0) * 0.65;
   vec3 slant = vec3((own.x - 0.5) * ${n(gust.own[0])} + sin(uTime * ${n(gust.pace[0])} + position.z * 19.0) * ${n(gust.swell[0])}, 0.0, (own.y - 0.5) * ${n(gust.own[1])} + cos(uTime * ${n(gust.pace[1])} + position.x * 17.0) * ${n(gust.swell[1])});
   vec3 streak = (fall + slant - uVelocity * uVelocityShare) * uStreak * mix(${pair(RAIN.length)}, own.z);
@@ -124,9 +126,14 @@ void main(){
   let lastSeconds = Number.NaN;
   return {
     object,
-    update(camera, seconds, strength, night = 1) {
+    update(camera, seconds, strength, night = 1, inversion = 0) {
       current.setFromMatrixPosition(camera.matrixWorld);
       const dt = seconds - lastSeconds;
+      const [windX, speed, windZ] = RAIN.fall, axis = camera.matrixWorld.elements;
+      const across = speed * Math.sin(inversion) / Math.max(0.001, Math.hypot(axis[8], axis[10]));
+      const fall = uniforms.uFall.value.set(windX - axis[10] * across, speed * Math.cos(inversion), windZ + axis[8] * across);
+      if (Number.isFinite(dt)) uniforms.uDrift.value.addScaledVector(fall, dt);
+      else uniforms.uDrift.value.copy(fall).multiplyScalar(seconds);
       if (Number.isFinite(dt) && dt > RAIN.minDeltaSeconds && dt < RAIN.maxDeltaSeconds) {
         const dx = current.x - previous.x, dy = current.y - previous.y, dz = current.z - previous.z;
         const jump = Math.hypot(dx, dy, dz);

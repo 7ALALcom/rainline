@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { createCar } from '../../sim/car.ts';
 import { MIRAGE_COAST } from '../../sim/mirage/course.ts';
+import { FOLD } from '../../sim/mirage/fold.ts';
 import { createCraft } from '../../sim/mirage/craft.ts';
 import { createWays, SKY } from '../../sim/mirage/sky-way.ts';
 import { buildTrack, MIDNIGHT_LOOP, sampleAt } from '../../sim/track.ts';
@@ -428,4 +429,60 @@ test('shakes come back with the camera as it leaves the finish view, not in one 
   shaken.rig.shake(1);
   const later = apart();
   assert.ok(first > 0 && first < later * 0.1, `${first} ${later}`);
+});
+
+test('the city rolls smoothly in every driving view, including a stopped car, reverse and a respawn', () => {
+  const car = onCoast(1026, 0);
+  for (const view of ['chase', 'far', 'hood', 'cockpit']) for (const reduced of [false, true]) {
+    const rig = new ChaseCamera(), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 2000), cabin = new THREE.Object3D();
+    cabin.position.set(car.x, 0, car.z);
+    cabin.rotation.y = car.yaw;
+    cabin.updateMatrixWorld();
+    rig.cabin = cabin;
+    rig.film(`?view=${view}`, false, reduced);
+    rig.setMode('chase', car);
+    const last = new THREE.Quaternion(), up = new THREE.Vector3();
+    const show = (station: number): number => {
+      rig.route = { way: 'bridge', along: station, station, index: 1026, lateral: 0, height: 0, craft: null, ahead: 0, split: 0 };
+      rig.update(camera, car, car.x, car.z, car.yaw, DT);
+      return up.set(0, 1, 0).applyQuaternion(camera.quaternion).y;
+    };
+    for (let frame = 0; frame < 90; frame++) show(810);
+    for (const direction of [1, -1]) for (let i = 0; i <= 400; i++) {
+      const station = direction === 1 ? 810 + i : 1210 - i;
+      last.copy(camera.quaternion);
+      const vertical = show(station);
+      assert.ok(last.angleTo(camera.quaternion) < 0.06, `${view} at ${station}`);
+      if (station >= 985 && station <= 1070 && !reduced) assert.ok(vertical < -0.9);
+      if (station <= 870 || station >= 1182 || reduced) assert.ok(vertical > 0.9);
+    }
+    rig.snapAfterRespawn(car);
+    assert.ok(show(1026) * (reduced ? 1 : -1) > 0.9);
+    assert.ok(show(1300) > 0.9);
+    rig.route = null;
+    assert.equal(rig.inversion, 0);
+  }
+});
+
+test('wide and upright screens keep the whole rear of the car in frame as the houses swing overhead', () => {
+  const corner = new THREE.Vector3();
+  for (const aspect of [2, 16 / 9, 1, 9 / 16, 0.45]) for (const speed of [0, 55]) {
+    const car = onCoast(990, speed);
+    const camera = new THREE.PerspectiveCamera(60, aspect, 0.1, 2000), rig = new ChaseCamera();
+    rig.chooseView(aspect < 1 ? 'far' : 'chase');
+    rig.setMode('chase', car);
+    for (let station = 730; station <= FOLD.exit[1]; station++) {
+      rig.route = { way: 'bridge', along: station, station, index: 990, lateral: 0, height: 0, craft: null, ahead: 0, split: 0 };
+      rig.update(camera, car, car.x, car.z, car.yaw, DT);
+      camera.updateMatrixWorld();
+      if (station < 820) continue;
+      for (const side of [-0.94, 0.94]) {
+        corner.set(side, 0.17, -2.25).applyAxisAngle(THREE.Object3D.DEFAULT_UP, car.yaw);
+        corner.x += car.x;
+        corner.z += car.z;
+        corner.project(camera);
+        assert.ok(Math.max(Math.abs(corner.x), Math.abs(corner.y)) < 0.99, `${aspect} speed ${speed} at ${station} has rear at ${corner.toArray()}`);
+      }
+    }
+  }
 });

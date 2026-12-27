@@ -11,6 +11,7 @@ import { buildFestaFireworks } from './festa-fireworks.ts';
 import { buildLaunchSigns } from './festa-signs.ts';
 import type { MirageUniforms } from './finish.ts';
 import { buildFleet } from './fleet.ts';
+import { buildFold } from './fold.ts';
 import { buildFork } from './fork.ts';
 import { buildGulls } from './gulls.ts';
 import { buildHelicopter } from './helicopter.ts';
@@ -80,6 +81,7 @@ export const LANDMARKS: readonly LandmarkMaker[] = [
   buildSeaMarks,
   buildRumble,
   buildRiseDust,
+  buildFold,
   buildFork,
   buildSkyRamp,
   buildSlipway,

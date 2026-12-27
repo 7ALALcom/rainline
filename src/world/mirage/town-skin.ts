@@ -195,7 +195,7 @@ totalEmissiveRadiance = mix(totalEmissiveRadiance, townAir * ${v(mist.tint)}, to
 
 const { lamp, street, sky, room, slit, waking } = night;
 
-const LIT = `float townLate = max(uTurn, uDusk * ${n(night.dusk)}), townLamps = max(uTurn, uDusk * ${n(lamp.dusk)});
+const lit = (spill: string): string => `float townLate = max(uTurn, uDusk * ${n(night.dusk)}), townLamps = max(uTurn, uDusk * ${n(lamp.dusk)});
 if (townLate > 0.0) {
   diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, ${v(TOWN_SKIN.luma)}) * ${v(night.grey)}, ${n(night.calm)} * uTurn) * mix(vec3(1.0), ${v(night.stone)}, uTurn);
   float townCell = townU / ${n(lamp.every)} + townSeed * ${n(lamp.shift[0])} + townFace * ${n(lamp.shift[1])}, townLantern = shardHash(vec2(floor(townCell) + townFace * ${n(dice.lamp[0])}, townSeed * ${n(dice.lamp[1])}));
@@ -212,14 +212,14 @@ if (townLate > 0.0) {
   vec3 townGlow = mix(mix(${v(room.warm)}, ${v(room.pale)}, 0.5) * townAlive * ${n(room.mean)}, townTint * townLevel * townInside * townOn * townNow, 1.0 - smoothstep(${pair(melt.glow)}, townPixel));
   totalEmissiveRadiance += townGlow * townTone.b * (1.0 - townClosed * ${n(1 - closed.glows)}) * (1.0 - townBars * uTownLevel.z) * ${n(room.bright)} * townLate;
   float townSlit = mix(smoothstep(${pair(slit.open)}, fract(townRise / ${n(slit.every)})), ${n(slit.mean)}, smoothstep(${pair(slit.melt)}, townPixel)) * (1.0 - smoothstep(townHalf - townFine, townHalf + townFine, abs(townOff))) * step(townSill, townRise) * step(townRise, townHead);
-  totalEmissiveRadiance += townTint * townLevel * townSlit * townShut * townFit * townWall * townOn * townNow * (1.0 - smoothstep(${pair(melt.glow)}, townPixel)) * ${n(slit.bright)} * townLate;
+  totalEmissiveRadiance += townTint * townLevel * townSlit * townShut * townFit * townWall * townOn * townNow * (1.0 - smoothstep(${pair(melt.glow)}, townPixel)) * ${n(slit.bright)} * townLate;${spill}
 }`;
 
 export const townLevel = (near: boolean): readonly [number, number, number] => [near ? 1 : 0, near ? TOWN_SKIN.gain.near : TOWN_SKIN.gain.far, near ? room.bars : 0];
 
 const NEAR = 'if (uTownLevel.x > 0.5)', FAR = 'if (uTownLevel.x < 0.5)';
 
-export const TOWN_FRAGMENT = `vec4 townTone, townSurface = vec4(1.0);
+export const townFragment = (blaze: string, spill: string): string => `vec4 townTone, townSurface = vec4(1.0);
 ${NEAR} {
   townTone = vTone;
   townSurface = texture2D(tTownSurface, vMapUv);
@@ -238,7 +238,7 @@ float townFaint = smoothstep(${n(faint.from)}, ${n(faint.to)}, length(vViewPosit
 vec2 townAcrossX = dFdx(vMapUv) * ${n(faint.wider)}, townAcrossY = dFdy(vMapUv) * ${n(faint.wider)};
 if (townFaint > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, texture2DGradEXT(map, vMapUv, townAcrossX, townAcrossY).rgb, townFaint);
 vec3 townRaw = mix(diffuseColor.rgb, ${v(blind.tone)}, townBlind), townBlaze = totalEmissiveRadiance / max(townRaw, vec3(${n(edge.least)}));
-${fireOnTown(TOWN_SHADE.low, TOWN_SHADE.tall)}
+${blaze}
 float townLuma = dot(townRaw, ${v(TOWN_SKIN.luma)}), townRuddy = smoothstep(${pair(shutters.ruddy)}, townRaw.r / max(townRaw.b, ${n(edge.least)}));
 float townFit = clamp((1.0 - townTone.r) * (1.0 - townTone.b), 0.0, 1.0);
 ${WALLS}
@@ -253,7 +253,9 @@ diffuseColor.rgb = townPlaster * mix(${n(TOWN_SKIN.recess)}, 1.0, townTone.g) * 
 totalEmissiveRadiance = townBlaze * diffuseColor.rgb;
 ${PANES}
 ${FAR} roughnessFactor = mix(roughnessFactor, ${n(glass.rough)}, townTone.b);
-${LIT}`;
+${lit(spill)}`;
+
+export const TOWN_FRAGMENT = townFragment(fireOnTown(TOWN_SHADE.low, TOWN_SHADE.tall), '');
 
 export const TOWN_OCCLUDED = `${NEAR} {
   reflectedLight.indirectDiffuse *= townSurface.r;

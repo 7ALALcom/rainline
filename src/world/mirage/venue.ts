@@ -14,6 +14,7 @@ import { buildBridge } from './bridge.ts';
 import { assembleCoast } from './coast.ts';
 import { DISTANT, settles } from './distant.ts';
 import { createMirageUniforms } from './finish.ts';
+import { loadFoldLight } from './fold-light.ts';
 import { buildGlimmer } from './glimmer.ts';
 import { buildGround } from './ground.ts';
 import { linkGrid, type GridCar } from './grid-programs.ts';
@@ -77,7 +78,7 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
   const landmarks = buildLandmarks({ track, shared, stage }), car = new THREE.Vector3();
   const group = new THREE.Group(), distant = new THREE.Group(), settleBridge = settles(bridge.group, group, distant, DISTANT.bridge);
   group.add(ground.group, tunnel.group, coast.group, city.group, monorail.group, bridge.group, lamps.group, harbour.group, landmarks.group, water.mesh, glimmer.points, distant);
-  const light = loadLight(group, shared), probes = loadProbes(shared);
+  const light = loadLight(group, shared), probes = loadProbes(shared), foldLight = loadFoldLight(shared);
   const last = new THREE.Vector3(NaN, 0, NaN);
   let night = 0;
 
@@ -101,6 +102,7 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
       shared.uTall.value = view.viewportHeight;
       light.update(shared.uTime.value);
       probes.update(shared.uTime.value);
+      foldLight.update(shared.uTime.value, station, night);
       sky.setMoment(moment);
       water.update(moment.night, moment.dusk, sky.glintWay);
       stage.reflection.enabled = night > 0;
@@ -125,6 +127,7 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
     },
     dispose() {
       sky.dispose();
+      foldLight.dispose();
       shared.tProbe.value.dispose();
       group.traverse((object) => {
         if (!(object instanceof THREE.Mesh || object instanceof THREE.Points)) return;

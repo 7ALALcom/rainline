@@ -393,7 +393,8 @@ async function boot(): Promise<void> {
     else camera.setMode('chase', car);
   }
   const endMetres = capture === 'cruise' ? captureEndMetres(window.location.search) : null, captureFrom = car.distance;
-  const driftLap = capture === 'drift' ? createDriftLap(active.track) : capture === 'lap' ? createLapDriver(() => drive.circuit, capturePace(window.location.search), () => controls.read(), () => road.others, captureHunts(window.location.search), wayAsked(window.location.search), drive.ways?.sky.track) : null;
+  const hands = (): CarInput => camera.orient(controls.read());
+  const driftLap = capture === 'drift' ? createDriftLap(active.track) : capture === 'lap' ? createLapDriver(() => drive.circuit, capturePace(window.location.search), hands, () => road.others, captureHunts(window.location.search), wayAsked(window.location.search), drive.ways?.sky.track) : null;
   let scripted: CarInput = IDLE_INPUT;
 
   function launchAt(kmh: number): void {
@@ -590,7 +591,7 @@ async function boot(): Promise<void> {
     else if (capture === 'cruise') {
       const tangent = sampleAt(drive.circuit, car.trackIndex);
       input = cruiseInput(car.lateral, wrapAngle(car.yaw - Math.atan2(tangent.tx, tangent.tz)));
-    } else input = capture ? captureInput(seconds) : controls.read();
+    } else input = capture ? captureInput(seconds) : hands();
     finish.frame(dt);
     const racing = mode === 'racing' && !finish.over;
     if (controls.consume('Enter') && !hud.settingsOpen) advance();
@@ -682,7 +683,7 @@ async function boot(): Promise<void> {
     stage.setExhaustHeat(active.carVisual.root.matrixWorld, active.carVisual.exhausts, drawn.height, car.speed, car.boosting ? 1 : driving.throttle, exposedRain, dt, route.craft ? powerOf(route.craft.parts) : 0);
     active.sky.update(stage.camera, seconds);
     if (active.vehicleProbe && stage.awake) active.carVisual.setReflectionProbe?.(active.vehicleProbe.update(x, groundHeight(), z, seconds, stage.reflection.strength));
-    active.rain.update(stage.camera, seconds, liveRain * (1 - shelter), 1 - daylight);
+    active.rain.update(stage.camera, seconds, liveRain * (1 - shelter), 1 - daylight, camera.inversion);
     const rush = smoothstep(38, CAR.boostTopSpeed, car.speed);
     const lensSpeed = mode === 'racing' && !parked && !active.roam?.inGarage ? car.forwardSpeed : 0;
     stage.setLens(rush, car.boosting, lensSpeed, active.carVisual.root.matrixWorld, dt, active.carVisual.treads, 1 - camera.aside, route.craft?.parts);

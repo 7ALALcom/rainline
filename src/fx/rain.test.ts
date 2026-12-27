@@ -77,3 +77,21 @@ test('a drop close to the lens or far off is wider and much fainter than one in 
   for (const blur of [defocus.metres, veil.metres]) assert.ok((widthMetres / (widthMetres + blur)) ** keeps < 0.35);
   assert.ok(defocus.from < defocus.to && defocus.to < veil.from && veil.from < veil.to);
 });
+
+test('rain keeps falling toward the lower city as the road rolls over without jumping at late lap times', () => {
+  const rain = createRain([1, 1, 1]), camera = new THREE.PerspectiveCamera();
+  const { uniforms } = rain.object.material as THREE.ShaderMaterial;
+  const fall = uniforms['uFall']?.value, drift = uniforms['uDrift']?.value;
+  assert.ok(fall instanceof THREE.Vector3 && drift instanceof THREE.Vector3);
+  let seconds = 300;
+  rain.update(camera, seconds, 1);
+  for (const roll of [0, Math.PI / 2, Math.PI, Math.PI * 1.5, Math.PI * 2]) {
+    const before = drift.clone();
+    camera.rotation.z = roll;
+    camera.updateMatrixWorld();
+    rain.update(camera, seconds += 1 / 60, 1, 1, roll);
+    assert.ok(drift.distanceTo(before) < 0.4);
+    assert.ok(fall.clone().applyQuaternion(camera.quaternion.clone().invert()).y < -12);
+  }
+  rain.dispose();
+});

@@ -4,6 +4,7 @@ import { CLOUD_SHADE_GLSL } from './cloud-shade.ts';
 import { FADE_GLSL, type FadeMeasure } from './crossfade.ts';
 import { blanks, FAMILIES, gathered, KIND, oneOf, whole, type Family, type Text } from './finish-kin.ts';
 import { shareFinishLight } from './finish-light.ts';
+import { blankFoldLight, FOLD_LIGHT_PARS, FOLD_ROAD_LIT, type FoldLightUniforms } from './fold-light.ts';
 import { launchLight, lightFall } from './launch-light.ts';
 import { blankProbes, PROBE_PARS, probeLights } from './probes.ts';
 import { cutFragment, LIFT_GLSL, liftVertex, TURN_GLSL, type Belongs } from './turning.ts';
@@ -45,7 +46,7 @@ export const FRONT_AWAY = -1e6;
 
 export const BLAZE = { reach: 350, leaf: { gain: 0.6, wrap: 0.35, relief: 0.4 }, sky: { wide: 0.003, wideCurve: 4, pale: [0.55, 0.95, 1.1], air: 0.014, airCurve: 16, cloud: 0.018, cloudCurve: 19, veil: [1, 0.9, 0.58], veilCurve: 4, full: 3 } } as const;
 
-export interface MirageUniforms {
+export interface MirageUniforms extends FoldLightUniforms {
   readonly uTurn: THREE.IUniform<number>;
   readonly uOutdoor: THREE.IUniform<number>;
   readonly uIndoor: THREE.IUniform<number>;
@@ -72,6 +73,7 @@ export interface MirageUniforms {
 
 export function createMirageUniforms(): MirageUniforms {
   return {
+    ...blankFoldLight(),
     uTurn: { value: 0 }, uOutdoor: { value: 1 }, uIndoor: { value: 0.05 }, uShade: { value: 0 }, uFront: { value: FRONT_AWAY }, uFlipMetres: { value: 1 }, uTime: { value: 0 }, uTall: { value: 1080 },
     uBaked: { value: 0 }, uDusk: { value: 0 }, uMorning: { value: 0 }, uDayTint: { value: new THREE.Color(1, 1, 1) }, uSunWay: { value: new THREE.Vector3(0, 1, 0) }, uDayWay: { value: new THREE.Vector3(0, 1, 0) },
     tProbe: { value: blankProbes() }, uProbed: { value: 0 }, uProbeTint: { value: new THREE.Color(1, 1, 1) }, uWatch: { value: new THREE.Vector4(0, 0, 1, -1) }, uEye: { value: new THREE.Vector4() },
@@ -211,7 +213,7 @@ export function lampLit<T extends THREE.MeshStandardMaterial>(material: T, share
       .replace('#include <common>', `#include <common>\nvarying vec3 vMirage;\n${LAMP_VERTEX}\n${BAKE.vertex}\n${wear.vertex?.declare ?? ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvMirage = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvStation = aStation;\nvMirageNormal = vec3(0.0, 1.0, 0.0);\nvBakeDay = aBakeDay;\nvBakeNight = aBakeNight;\n${wear.vertex?.body ?? ''}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${UNIFORM_GLSL}\nuniform float uTurn;\n${BAKE.fragment}\n${LAMP_GLSL}\n${wear.pars}\nvarying vec3 vMirage;\nfloat mirageInside = 0.0;\nvec2 mirageShine = vec2(1.0);`)
+      .replace('#include <common>', `#include <common>\n${UNIFORM_GLSL}\nuniform float uTurn;\n${BAKE.fragment}\n${LAMP_GLSL}\n${FOLD_LIGHT_PARS}\n${wear.pars}\nvarying vec3 vMirage;\nfloat mirageInside = 0.0;\nvec2 mirageShine = vec2(1.0);`)
       .replace('#include <fog_fragment>', HAZE)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 diffuseColor.rgb *= ${roadGain(dayGain)};
@@ -233,6 +235,7 @@ iblIrradiance *= mirageSky;
 radiance = mix(vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), radiance, mix(${glsl(LAMPS.sheen.skyHue)}, 1.0, uTurn));
 radiance *= mix(vec3(1.0), ${vec3(LAMPS.sheen.night)}, uTurn) * (mirageSky * mirageShine.y);
 ${BAKE.lights('uTurn', 'uBaked * (1.0 - mirageInside)', vec3(lampGain))}
+${FOLD_ROAD_LIT}
 ${CLOUDED}`);
   };
   return material;

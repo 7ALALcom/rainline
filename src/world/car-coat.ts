@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { changeDirectLights } from '../render/direct-lights.ts';
 import { sendUvOnce } from '../render/lean-vertices.ts';
 import { CAR_SHADE_DECLARE, COAT_SHADE } from './car-shade.ts';
+import { carFoldLight, FOLD_CAR_LIT, FOLD_LIGHT_PARS } from './mirage/fold-light.ts';
 import type { WearKind } from './rival-damage.ts';
 import { ROOM_GLSL, tunnelRoom } from './tunnel-room.ts';
 
@@ -85,6 +86,7 @@ vRestView = (cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz) * mat3(no
 vAhead = normalize(mat3(modelMatrix)[2]);`;
 
 const FRAGMENT_DECLARE = `${CAR_SHADE_DECLARE}
+${FOLD_LIGHT_PARS}
 varying vec3 vRest;
 varying vec3 vRestNormal;
 varying vec3 vRestView;
@@ -261,6 +263,7 @@ if (uCarRoom.z > 0.0) {
 #ifndef USE_CLEARCOAT
   bodyGlow = bodyLamps;
 #endif
+${FOLD_CAR_LIT}
 #if defined( RE_IndirectDiffuse )
   irradiance *= coatShade;
   iblIrradiance *= coatShade;
@@ -368,7 +371,7 @@ export function coat(material: THREE.MeshStandardMaterial, shared: CoatUniforms,
   const compile = material.onBeforeCompile.bind(material), key = material.customProgramCacheKey.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
     compile(shader, renderer);
-    Object.assign(shader.uniforms, shared, dressing.uniforms);
+    Object.assign(shader.uniforms, shared, dressing.uniforms, carFoldLight);
     shader.vertexShader = coatVertex(shader.vertexShader, dressing.vertex);
     shader.fragmentShader = coatFragment(shader.fragmentShader, dressing);
   };
