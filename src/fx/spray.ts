@@ -2,15 +2,15 @@ import * as THREE from 'three';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../render/reflection.ts';
 import { between, seededRandom } from '../world/random.ts';
 import { glslNumber as number, glslVector as vector } from '../world/mirage/glsl.ts';
-import { CLEAR_GLSL, drawFor, HOLDS_WATER, type CraftUniforms } from './craft-light.ts';
+import { CLEAR_GLSL, drawFor, HOLDS_VEIL, HOLDS_WATER, type CraftUniforms } from './craft-light.ts';
 import { TRAIL } from './craft-trail.ts';
 import { SOURCE_COUNT, THROW, THROW_GLSL } from './spray-shape.ts';
 
 export const SPRAY = {
   seed: 40917,
-  sources: [0.42, 0.74, 0.84, 1],
-  drops: { count: [12000, 3400], burst: [6400, 1900], cluster: 12, string: 0.13, loose: 0.06, phase: 0.03, radius: [0.002, 0.0084], most: 0.0017, few: 3.8, shutter: 0.0038, least: 0.62, alpha: 0.86, thinner: 0.8, clears: 0.12, edge: 2.1, jitter: [0.5, 0.5, 0.16], drag: [0.45, 1.5], rim: 0.6, order: 2.15 },
-  mist: { count: [260, 75], burst: [150, 50], wide: [0.36, 0.95], grows: [1.8, 3.6], burstWide: [0.5, 1.2], burstGrows: [1.4, 3.2], high: [0.8, 1.75], beside: { high: 0.82, opacity: 0.56, wide: 1 }, astern: { high: 1, opacity: 0.72, wide: 1.4 }, long: [0.2, 0.6], shutter: 0.011, patch: [0.4, 0.32], opacity: 0.39, burstOpacity: 0.34, drag: [4.4, 7.6], rim: 0.9, order: 2.02, tail: 1.4, second: [0.52, 0.46], torn: [1.3, 2.4, 0.95, 0.3], dense: 0.86, fades: 1, corner: 0.72, lit: { shade: [0.6, 0.72, 0.82], sun: [1.2, 1.17, 1.12], round: 0.8, wrap: 0.35 }, sources: [0.36, 0.5, 0.58, 1], wash: { wide: 1.9, long: 0.3, opacity: 0.17, body: [0.72, 0.62, 0.42] } },
+  sources: [0.42, 0.55, 0.71, 0.84, 1],
+  drops: { count: [12000, 3400], burst: [6400, 1900], cluster: 12, string: 0.13, loose: 0.06, phase: 0.03, radius: [0.002, 0.0096], most: 0.0017, few: 3.8, shutter: 0.005, least: 0.62, alpha: 0.86, thinner: 0.8, clears: 0.12, edge: 2.1, jitter: [0.5, 0.5, 0.16], drag: [0.45, 1.5], rim: 0.6, order: 2.15 },
+  mist: { count: [260, 75], burst: [150, 50], wide: [0.36, 0.95], grows: [1.8, 3.6], burstWide: [0.5, 1.2], burstGrows: [1.4, 3.2], high: [0.8, 1.75], beside: { high: 0.82, opacity: 0.74, wide: 1 }, astern: { high: 1, opacity: 0.72, wide: 1.4 }, long: [0.1, 0.3], shutter: 0.02, stretch: 1.6, patch: [0.4, 0.2], opacity: 0.39, burstOpacity: 0.34, drag: [4.4, 7.6], rim: 0.9, order: 2.02, tail: 1.4, second: [0.52, 0.46], wisps: [0.35, 1.25], round: 1.6, corner: 0.72, lit: { shade: [0.66, 0.74, 0.82], sun: [1.12, 1.1, 1.06], round: 0.8, wrap: 0.6 }, sources: [0.3, 0.42, 0.5, 0.66, 1], wash: { wide: 1.9, long: 0.3, opacity: 0.17, body: [0.72, 0.62, 0.42] }, white: 0.7 },
   life: { run: [0.24, 0.7], burst: [0.75, 1.5], mist: [0.34, 0.95], burstMist: [0.9, 2.3] },
   open: 0.03,
   gathers: [0.02, 0.13],
@@ -123,7 +123,10 @@ void main(){
   wide *= mix(1.0, ${number(mist.wash.wide)}, wash);
   alpha *= mix(1.0, ${number(mist.wash.opacity)}, wash);
   vec4 seen = viewMatrix * vec4(drop.place, 1.0);
-  vec2 flight = (viewMatrix * vec4(drop.now / max(length(drop.now), 0.5), 0.0)).xy, smeared = (viewMatrix * vec4(drop.now - uEyeSpeed, 0.0)).xy * ${number(mist.shutter * 0.5)};
+  vec2 flight = (viewMatrix * vec4(drop.now / max(length(drop.now), 0.5), 0.0)).xy;
+  vec3 passes = (viewMatrix * vec4(drop.now - uEyeSpeed, 0.0)).xyz * ${number(mist.shutter * 0.5)};
+  vec2 smeared = passes.xy + seen.xy * passes.z / max(-seen.z, 0.5);
+  smeared *= min(1.0, ${number(mist.stretch)} * wide / max(length(smeared), 0.01));
   vec2 stretch = flight * wide * mix(${pair(mist.long)}, aLuck.w) * mix(0.5, ${number(mist.wash.long)}, wash) + smeared * (dot(flight, smeared) < 0.0 ? -1.0 : 1.0);
   float metres = length(stretch);
   vec2 way = metres > 0.02 ? stretch / metres : vec2(0.8, 0.6), halves = vec2(wide * 0.5 + metres, wide * 0.5);
@@ -139,7 +142,7 @@ void main(){
   float room = length(max(abs(vec2(dot(off, vec2(ahead.y, -ahead.x)), dot(off, ahead))) - ${vector(SPRAY.body.half)}, 0.0));
   alpha *= smoothstep(${number(SPRAY.body.from)}, ${number(SPRAY.body.from)} + ${number(SPRAY.body.reach)} * wide, room);
   alpha *= smoothstep(${pair(SPRAY.gathers)}, drop.age) * (1.0 - smoothstep(0.35, 1.0, drop.share)) * smoothstep(${pair(near.mist)}, -seen.z) * clearView(drop.place) * clearView(mix(drop.place, place, ${number(mist.corner)}));
-  vTone = vec4(throughAir(litDrop(drop.place, ${number(light.mist)}), -seen.z), alpha);
+  vTone = vec4(throughAir(litDrop(drop.place, ${number(light.mist)}) * ${number(mist.white)}, -seen.z), alpha);
 }`;
 
 export const MIST_FRAGMENT = `uniform sampler2D tSpray;
@@ -150,11 +153,11 @@ varying vec3 vWear;
 varying vec3 vSun;
 void main(){
   vec3 one = texture2D(tSpray, vPart).rgb, two = texture2D(tSpray, vPart * ${vector(mist.second)} + 0.29).rgb;
-  float inside = 1.0 - dot(vAt, vAt), dense = (two.b - 0.5) * ${number(mist.torn[0])} + (one.b - 0.5) * ${number(mist.torn[1])} + inside * ${number(mist.torn[2])} - ${number(mist.torn[3])} - vWear.x * 0.22;
-  dense = mix(dense, two.b * ${number(mist.wash.body[0])} + inside * ${number(mist.wash.body[1])} - ${number(mist.wash.body[2])}, vWear.z);
-  float alpha = vTone.a * smoothstep(0.0, ${number(mist.dense)}, dense) * smoothstep(0.0, ${number(mist.fades)}, inside) * clamp(vWear.y + 0.25, 0.0, 1.0);
+  float inside = max(1.0 - dot(vAt, vAt), 0.0), wash = smoothstep(0.0, 1.0, two.b * ${number(mist.wash.body[0])} + inside * ${number(mist.wash.body[1])} - ${number(mist.wash.body[2])}) * smoothstep(0.0, 1.0, inside);
+  float veil = pow(max(inside, 0.0), ${number(mist.round)}) * mix(${pair(mist.wisps)}, clamp(one.g * 0.45 + two.b * 0.75 - vWear.x * 0.2, 0.0, 1.0));
+  float alpha = vTone.a * mix(veil, wash, vWear.z) * clamp(vWear.y + 0.25, 0.0, 1.0);
   if (alpha < 0.003) discard;
-  vec3 bulge = vec3((vAt + (vec2(one.b, two.b) - 0.5) * 0.7) * ${number(mist.lit.round)}, sqrt(max(inside, 0.0)));
+  vec3 bulge = vec3((vAt + (vec2(one.b, two.b) - 0.5) * 0.7) * ${number(mist.lit.round)}, sqrt(inside));
   float lit = smoothstep(-${number(mist.lit.wrap)}, 1.0, dot(bulge, vSun));
   gl_FragColor = vec4(vTone.rgb * mix(mix(${vector(mist.lit.shade)}, ${vector(mist.lit.sun)}, lit), vec3(1.0), vWear.z) * alpha, alpha);
 }`;
@@ -190,7 +193,7 @@ export interface Sprays {
 
 export function buildSprays(uniforms: CraftUniforms): Sprays {
   const make = (name: string, vertexShader: string, fragmentShader: string, counts: readonly [number, number], cluster: number, order: number, burst: boolean): THREE.Mesh[] => {
-    const own = { value: 0 }, material = new THREE.ShaderMaterial({ name, uniforms: { ...uniforms, uOwn: own }, vertexShader, fragmentShader, defines: burst ? { BURST: 1 } : {}, fog: true, side: THREE.DoubleSide, ...HOLDS_WATER });
+    const own = { value: 0 }, material = new THREE.ShaderMaterial({ name, uniforms: { ...uniforms, uOwn: own }, vertexShader, fragmentShader, defines: burst ? { BURST: 1 } : {}, fog: true, side: THREE.DoubleSide, ...(cluster === 1 ? HOLDS_VEIL : HOLDS_WATER) });
     const [mine, theirs] = counts.map((count) => sprayGeometry(count, cluster));
     return Array.from({ length: TRAIL.bodies }, (_, body) => {
       const mesh = new THREE.Mesh(body === 0 ? mine : theirs, material);

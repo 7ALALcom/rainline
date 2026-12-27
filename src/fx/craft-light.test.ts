@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RIVAL_WAY } from '../../sim/mirage/rival-way.ts';
 import { CHASE } from '../camera/chase-camera.ts';
 import { CRAFT_PLACES } from '../world/craft-pose.ts';
-import { CLEAR_GLSL, CRAFT_GLSL, CRAFT_LIGHT, craftUniforms, drawFor, HASH_GLSL, HOLDS_WATER } from './craft-light.ts';
+import { CLEAR_GLSL, CRAFT_GLSL, CRAFT_LIGHT, craftUniforms, drawFor, HASH_GLSL, HOLDS_VEIL, HOLDS_WATER, LIES_ON_WATER } from './craft-light.ts';
 import { createCraftTrail, TRAIL } from './craft-trail.ts';
 import { createSeaTextures } from './sea-textures.ts';
 
@@ -18,6 +18,15 @@ test('foam in the sun is warm and stays below white, in the shade it is bluish a
 test('spray and foam keep their shape in the blur of the camera: they take the alpha of the picture down', () => {
   assert.deepEqual([HOLDS_WATER.blendSrc, HOLDS_WATER.blendDst, HOLDS_WATER.blendEquationAlpha, HOLDS_WATER.blendSrcAlpha], [THREE.OneFactor, THREE.OneMinusSrcAlphaFactor, THREE.ReverseSubtractEquation, THREE.OneFactor]);
   for (const text of [CRAFT_GLSL, HASH_GLSL, CLEAR_GLSL]) assert.doesNotMatch(text, /undefined|NaN|\[object/);
+});
+
+test('a thin veil leaves the blur of what is behind it alone, foam on the water shares the blur of the sea', () => {
+  const after = ({ blendEquationAlpha, blendSrcAlpha, blendDstAlpha, blendAlpha = 0 }: { readonly blendEquationAlpha: number; readonly blendSrcAlpha: number; readonly blendDstAlpha: number; readonly blendAlpha?: number }, alpha: number): number => {
+    const from: Readonly<Record<number, number>> = { [THREE.OneFactor]: 1, [THREE.SrcAlphaFactor]: alpha, [THREE.OneMinusSrcAlphaFactor]: 1 - alpha, [THREE.ConstantAlphaFactor]: blendAlpha }, own = alpha * (from[blendSrcAlpha] ?? NaN), rest = from[blendDstAlpha] ?? NaN;
+    return blendEquationAlpha === THREE.ReverseSubtractEquation ? rest - own : rest + own;
+  };
+  assert.ok(after(HOLDS_VEIL, 0.2) > 0.95 && after(HOLDS_VEIL, 1) <= 0 && after(HOLDS_WATER, 0.2) < 0.65);
+  assert.ok(after(LIES_ON_WATER, 1) > 0.25 && after(LIES_ON_WATER, 1) < 0.5 && after(LIES_ON_WATER, 0) === 1);
 });
 
 test('one material serves every craft: the mesh says whose trail it draws, and which one is the player', () => {

@@ -45,6 +45,7 @@ export const WATER = {
   },
   lee: { metres: [3, 80], force: { night: 0.84, day: 0.4 }, swell: 0.2 },
   calm: { coarse: 1.6, unseen: { perMetre: 28.6, share: 0.109 }, smear: [0.02, 0.5], tint: [0.7, 0.73, 0.74], open: 1.8, glare: { from: 0.46, press: 0.9 } },
+  held: { most: 0.62, low: [2.6, 6.5], sides: [0.34, 0.92], metres: [9, 34] },
   reach: { least: 0.9, slack: 1.25, ahead: 3, heading: [0.2, 1.7], hull: [6, 13], tall: [1.8, 5], wall: [8, 17] },
   shade: { gone: [2.5, 9], heights: [0.6, 1.7], soft: [-0.6, 0.9], steep: 0.24, body: 0.46, contact: [-0.3, 1.5], dark: 0.5 },
   line: { from: 0.06, wide: 0.42, lace: [1.7, 0.83], tears: [0.4, 0.62], gain: { night: 0.74, day: 0.14 } },
@@ -230,6 +231,7 @@ void main(){
 
 export const FRAGMENT = `#include <common>
 #include <fog_pars_fragment>
+uniform mat4 projectionMatrix;
 uniform sampler2D tWaves; uniform sampler2D tShore; uniform sampler2D tMirror; uniform mat4 uMirror; uniform float uMirrorLevel; uniform float uTime;
 uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFoam; uniform vec3 uSunColour; uniform vec3 uSunWay; uniform float uMirrorOn; uniform vec3 uSkyLow; uniform float uCoastal; uniform float uClear; uniform float uDusk; uniform float uTurn; uniform float uShade; uniform vec3 uDayWay;
 uniform sampler2D tWeather; uniform sampler2D tHulls; uniform vec3 uHullsAt; uniform float uHullInset; uniform float uHullReach; uniform vec4 uQuayAt; uniform vec2 uQuayWay;
@@ -370,7 +372,9 @@ void main(){
   float edge = max(min(hull, quay), 0.0), lace = texture2D(tWaves, vPlace.xz / ${glsl(WATER.line.lace[0])} + uTime * 0.03).x * 0.55 + texture2D(tWaves, vPlace.zx / ${glsl(WATER.line.lace[1])} - uTime * 0.04).y * 0.45;
   float line = (1.0 - smoothstep(${glsl(WATER.line.from)}, ${glsl(WATER.line.wide)} * (0.6 + lace) + footprint, edge)) * ${glsl(WATER.line.wide)} / (${glsl(WATER.line.wide)} + footprint);
   colour = mix(colour, uFoam * (1.0 - 0.4 * shaded), line * mix(smoothstep(${WATER.line.tears.map(glsl).join(', ')}, lace), 0.5, smoothstep(0.2, 0.9, footprint)) * mix(${glsl(WATER.line.gain.night)}, ${glsl(WATER.line.gain.day)}, uCoastal));
-  gl_FragColor = vec4(colour, 1.0);
+  vec3 inView = (viewMatrix * vec4(vPlace, 1.0)).xyz;
+  float holds = ${glsl(WATER.held.most)} * uCoastal * (1.0 - smoothstep(${WATER.held.low.map(glsl).join(', ')}, cameraPosition.y - vPlace.y)) * (1.0 - smoothstep(${WATER.held.sides.map(glsl).join(', ')}, abs(inView.x * projectionMatrix[0][0]) / max(-inView.z, 0.1))) * (1.0 - smoothstep(${WATER.held.metres.map(glsl).join(', ')}, away));
+  gl_FragColor = vec4(colour, 1.0 - holds);
   #include <fog_fragment>
   #ifdef USE_FOG
   if (uTurn < 1.0) {

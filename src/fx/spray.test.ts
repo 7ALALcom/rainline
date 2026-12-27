@@ -43,6 +43,12 @@ test('every source of the sheets throws drops, the mist hangs in round soft puff
   for (const text of [DROP_VERTEX, DROP_FRAGMENT, MIST_VERTEX, MIST_FRAGMENT]) assert.doesNotMatch(text, /undefined|NaN|\[object/);
 });
 
+test('the puffs are drawn out by the camera that races past them, and no puff becomes a line', () => {
+  const { shutter, stretch, round } = SPRAY.mist;
+  assert.ok(shutter > SPRAY.drops.shutter && shutter < 0.024 && stretch < 2 && round > 1);
+  assert.ok(MIST_VERTEX.includes('drop.now - uEyeSpeed'));
+});
+
 test('the spray stays cheap: most of it is drops, the large puffs of mist are few', () => {
   const { drops, mist } = SPRAY;
   for (const [flying, hanging] of [[drops.count, mist.count], [drops.burst, mist.burst]] as const) {

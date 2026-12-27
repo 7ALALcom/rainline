@@ -70,7 +70,7 @@ test('the coat reads the place a part has now and gives the names back afterward
 });
 
 test('only the paint of a full kit shows panel lines, rivets, soot and water, and the texts stay valid without them', () => {
-  const paint = cutFor('Paint'), plain = craftDressing(paint, createCraftLight()), full = craftDressing(paint, createCraftLight(), true);
+  const paint = cutFor('Paint'), plain = craftDressing(paint, createCraftLight()), full = craftDressing(paint, createCraftLight(), 'skinned');
   assert.notEqual(plain.key, full.key);
   assert.ok(!plain.surface.includes('craftSeam') && !plain.declare.includes('craftNoise'));
   assert.ok(full.surface.includes('craftSeam') && full.surface.startsWith(plain.surface) && full.declare.startsWith(plain.declare));
@@ -79,14 +79,23 @@ test('only the paint of a full kit shows panel lines, rivets, soot and water, an
   for (const [open, close] of [['{', '}'], ['(', ')']] as const) assert.equal(full.surface.split(open).length, full.surface.split(close).length, open);
 });
 
+test('rails, ladder and nozzles are polished metal by day and mirror dark water below the horizon, at night they stay as they are', () => {
+  const metal = cutFor('Titanium'), plain = craftDressing(metal, createCraftLight()), shiny = craftDressing(metal, createCraftLight(), 'bright'), added = shiny.surface.slice(plain.surface.length), { tone, rough, sea, level } = CRAFT_COAT.bright;
+  assert.ok(shiny.key !== plain.key && shiny.surface.startsWith(plain.surface) && shiny.declare === plain.declare);
+  assert.ok(Math.max(...sea) < tone / 5 && sea[2] > sea[0] && rough < 0.2 && level[0] < 0 && level[1] > 0);
+  assert.equal(added.match(/^ {2}\w+(?:\.rgb)? \*?= .*craftDay\);$/gm)?.length, 3, 'colour, metalness and roughness all fade out with the day');
+  assert.ok(coatFragment(fragmentShader, shiny).includes(added) && added.includes('1.0 - uCraftWear.x'), 'in the air there is no sea below');
+  for (const [open, close] of [['{', '}'], ['(', ')']] as const) assert.equal(added.split(open).length, added.split(close).length, open);
+});
+
 test('the details of the paint use no name that only some paints bring along', () => {
-  const plain = craftDressing(BARE, createCraftLight()), full = craftDressing(BARE, createCraftLight(), true), added = `${full.declare.slice(plain.declare.length)}\n${full.surface.slice(plain.surface.length)}`;
+  const plain = craftDressing(BARE, createCraftLight()), full = craftDressing(BARE, createCraftLight(), 'skinned'), added = `${full.declare.slice(plain.declare.length)}\n${full.surface.slice(plain.surface.length)}`;
   const words = new Set([...added.matchAll(/(?<![.\w])[A-Za-z_]\w*/g)].map(([word]) => word)), foreign = [...words].filter((word) => !word.startsWith('craft') && !GLSL_WORDS.includes(word)).sort();
   assert.deepEqual(foreign, ['clearcoatNormal', 'coatShade', 'diffuseColor', 'nonPerturbedNormal', 'normal', 'roughnessFactor', 'uCraftJet', 'uCraftWear', 'vRest', 'vViewPosition']);
 });
 
 test('no panel line, rivet or bead is drawn thinner than a pixel', () => {
-  const { surface, declare } = craftDressing(cutFor('Paint'), createCraftLight(), true), { line, rivet, wet } = CRAFT_COAT.skin;
+  const { surface, declare } = craftDressing(cutFor('Paint'), createCraftLight(), 'skinned'), { line, rivet, wet } = CRAFT_COAT.skin;
   assert.ok(declare.includes(`min(${line.width} / max(pixel, 0.0001), 1.0)`));
   assert.ok(surface.includes(`craftPixel / ${rivet.radius}`) && surface.includes(`craftPixel / ${wet.bead.size}`));
   assert.ok(rivet.seen[1] * rivet.radius < rivet.radius * 2 && 0.55 * wet.bead.size < wet.bead.size);

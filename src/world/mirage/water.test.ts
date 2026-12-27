@@ -129,6 +129,13 @@ test('only the sea around the camera stands up, by day, and the far view keeps i
   assert.deepEqual([waterDefines({ touch: false }), waterDefines({ touch: true })], [{ LEANS: '' }, {}]);
 });
 
+test('close to a low camera the sea keeps some of its shape in the blur of the camera, and the sides, the far sea and the high views keep the whole blur', () => {
+  const { most, low, sides, metres } = WATER.held;
+  assert.ok(most > 0.4 && most < 0.8 && low[1] < 8 && sides[0] < 0.5 && sides[1] < 1 && metres[1] < WATER.near.metres[1]);
+  assert.match(FRAGMENT, /float holds = [\d.]+ \* uCoastal \* /);
+  assert.ok(FRAGMENT.includes('gl_FragColor = vec4(colour, 1.0 - holds);'));
+});
+
 test('the glitter of the sun is held below white and the shader holds plain numbers only', () => {
   assert.ok(WATER.glow.day < 1 && WATER.glow.day < WATER.glow.dark);
   assert.doesNotMatch(FRAGMENT, /undefined|NaN|Infinity|\[object|\bcast\b/);

@@ -1,8 +1,7 @@
 import { SEA_LEVEL } from '../../sim/mirage/sky-way.ts';
-import { SPINE } from '../world/craft-spine.ts';
-import { CRAFT_PLACES } from '../world/craft-pose.ts';
 import { glslNumber as number, glslVector as vector, glslVectors } from '../world/mirage/glsl.ts';
 import { CRAFT_GLSL, HASH_GLSL } from './craft-light.ts';
+import { HULLS, HULLS_GLSL } from './twin-hulls.ts';
 import { lineIndex, WATERLINE_GLSL, type HullLineName } from './waterline.ts';
 
 type Point = readonly [number, number, number];
@@ -20,17 +19,19 @@ export interface SpraySource {
   readonly metres: number;
   readonly opacity: number;
   readonly round: number;
+  readonly begins: Span;
   readonly line: HullLineName | null;
 }
 
-const JET = { spread: 0.56, drop: 0.48 } as const;
-const { sponsonNose, sponsonStern, pump } = CRAFT_PLACES, OUTER = sponsonNose[0] + 0.13;
+const JET = { spread: 0.56, drop: 0.48 } as const, INWARDS = { drag: 4.8, first: 1, last: 0.55 } as const, AT_ONCE = [-0.02, -0.01] as const;
+const { inner, outer, bow, stern: end, jet: { at: pump, radius } } = HULLS;
 
 export const SPRAY_SOURCES = {
-  tip: { from: [OUTER, 0.02, sponsonNose[2] - 0.08], to: [OUTER + 0.02, 0.02, -1.7], out: [8.4, 5], up: [9.8, 5.4], carry: [0.5, 0.48], bend: 0.8, drag: 4.6, lasts: 0.52, metres: 1.5, opacity: 0.97, round: 0, line: 'sponson' },
-  edge: { from: [0.3, 0.02, 2.5], to: [0.7, 0.02, -1.5], out: [11.5, 6.5], up: [5, 2.6], carry: [0.36, 0.4], bend: 0.85, drag: 4.8, lasts: 0.44, metres: 1.5, opacity: 0.7, round: 0, line: 'keel' },
-  skirt: { from: [OUTER, 0.02, 1.2], to: [OUTER, 0.02, sponsonStern[2]], out: [10.2, 6], up: [7.4, 4], carry: [0.4, 0.42], bend: 0.8, drag: 4.6, lasts: 0.42, metres: 1.5, opacity: 0.8, round: 0, line: 'sponson' },
-  stern: { from: [pump[0] - SPINE.deck.radius * JET.spread, pump[1] - SPINE.deck.radius * JET.drop, pump[2]], to: [pump[0] + SPINE.deck.radius * JET.spread, pump[1] - SPINE.deck.radius * JET.drop, pump[2]], out: [-3.4, 4.6], up: [8.8, 6.7], carry: [0.02, 0.08], bend: 1, drag: 3, lasts: 0.4, metres: 1.3, opacity: 0.8, round: 0.3, line: null },
+  tip: { from: [outer, 0.02, bow[2]], to: [outer, 0.02, -1.7], out: [8.4, 5], up: [9.8, 5.4], carry: [0.5, 0.48], bend: 0.8, drag: 4.6, lasts: 0.52, metres: 1.5, opacity: 0.97, round: 0, begins: AT_ONCE, line: 'hull' },
+  edge: { from: [inner, 0.02, bow[2]], to: [inner, 0.02, -1.5], out: [-inner * INWARDS.drag * INWARDS.first, -inner * INWARDS.drag * INWARDS.last], up: [3.6, 2], carry: [0.42, 0.46], bend: 0.85, drag: INWARDS.drag, lasts: 0.38, metres: 1.4, opacity: 0.62, round: 0, begins: AT_ONCE, line: 'hull' },
+  skirt: { from: [outer, 0.02, 1.2], to: [outer, 0.02, end], out: [10.2, 6], up: [7.4, 4], carry: [0.4, 0.42], bend: 0.8, drag: 4.6, lasts: 0.42, metres: 1.5, opacity: 0.8, round: 0, begins: AT_ONCE, line: 'hull' },
+  stern: { from: [pump[0] - radius * JET.spread, pump[1] - radius * JET.drop, pump[2]], to: [pump[0] + radius * JET.spread, pump[1] - radius * JET.drop, pump[2]], out: [-3.4, 4.6], up: [8.8, 6.7], carry: [0.02, 0.08], bend: 1, drag: 3, lasts: 0.4, metres: 1.3, opacity: 0.8, round: 0.3, begins: AT_ONCE, line: null },
+  tail: { from: [pump[0], pump[1], pump[2]], to: [pump[0] - radius, pump[1], pump[2]], out: [1.1, 0.3], up: [11, 1.6], carry: [0.03, 0.2], bend: 1, drag: 2.6, lasts: 0.62, metres: 1.8, opacity: 0.86, round: 0, begins: [0.05, 0.21], line: null },
 } as const satisfies Readonly<Record<string, SpraySource>>;
 
 export const THROW = {
@@ -38,15 +39,15 @@ export const THROW = {
   runs: [7, 40],
   soft: [0.34, 1],
   turn: { outside: 0.72, up: 0.6 },
-  pulse: { metres: [2.7, 0.8], range: [0.56, 1.34], out: 0.5 },
+  pulse: { metres: [6.1, 1.9], range: [0.7, 1.26], out: 0.5 },
   slam: { full: 7, up: 0.6, out: 0.35, more: 0.5 },
   rises: 0.04,
   wets: { full: 0.4, least: 0.5 },
   low: { half: [0.8, 3.6], along: [-5, 5.6], out: [2, 10], up: [1.6, 6.4], carry: [0.3, 0.74], drag: 2.2 },
   drips: { half: 1.05, high: [0.18, 0.82], along: 2.15, out: 1.3, up: [-0.4, 1.1], carry: [0.72, 0.94], share: 0.4, drag: 1.1 },
   crown: {
-    bow: [0.35, 0.05, 2.3], side: [1.9, 0.05, 1.5], aft: [1.35, 0.05, -1.7],
-    turn: [16, 118], over: 0.2, quick: 0.72, out: [4, 14], up: [1.8, 11], carry: [0.86, 0.36], carried: 0.72, drag: 1.45, lasts: 1.05,
+    bow: [bow[0], 0.05, bow[2]], side: [outer + 0.3, 0.05, 1.5], aft: [outer, 0.05, end + 0.5],
+    turn: [16, 118], over: 0.2, quick: 0.72, out: [4, 14], up: [1.8, 11], carry: [0.86, 0.36], carried: 0.72, drag: 1.45, lasts: 0.86,
     front: [0.5, 0.42], back: [0.72, 0.5], fingers: [[9, 0.2], [23, 0.16]], strength: [0.55, 0.45],
   },
 } as const;
@@ -59,12 +60,14 @@ export const SOURCE_COUNT = all.length;
 export const THROW_GLSL = `${CRAFT_GLSL}
 ${HASH_GLSL}
 ${WATERLINE_GLSL}
+${HULLS_GLSL}
 const float SEA = ${number(SEA_LEVEL)};
 ${glslVectors('SOURCE_FROM', all.map(({ from }) => from))}
 ${glslVectors('SOURCE_TO', all.map(({ to }) => to))}
 ${vectors4('SOURCE_THROW', all.map(({ out, up }) => [...out, ...up]))}
 ${vectors4('SOURCE_HOLD', all.map(({ carry, bend, drag }) => [...carry, bend, drag]))}
 ${vectors4('SOURCE_LOOK', all.map(({ lasts, metres, opacity, round }) => [lasts, metres, opacity, round]))}
+const vec2 SOURCE_BEGINS[${all.length}] = vec2[${all.length}](${all.map(({ begins }) => vector(begins)).join(', ')});
 const int SOURCE_LINE[${all.length}] = int[${all.length}](${all.map(({ line }) => (line ? lineIndex(line) : -1)).join(', ')});
 struct Strike { vec3 from; vec3 speed; vec3 ahead; vec3 beside; vec3 fans; float drag; float keep; float metre; float hard; };
 vec3 flown(vec3 from, vec3 speed, float drag, float age, out vec3 now){
@@ -85,6 +88,7 @@ Strike struck(int source, float side, float v, float back){
     float cut = cutsAt(line, pose, at.y - SEA, side);
     wetted = smoothstep(0.0, ${number(wets.full)}, cut - HULL_LINE[line].z);
     first.z = min(first.z, cut);
+    first.x = hullSide(first.x, first.z);
     last.z = min(last.z, first.z - ${number(wets.least)});
   }
   vec3 local = mix(first, last, v);

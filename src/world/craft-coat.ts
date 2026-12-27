@@ -15,6 +15,7 @@ export const CRAFT_COAT = {
   aside: [0, 20, 20],
   nearer: { taut: 0.01, lid: 0.02, hinge: 0.032, opening: 0.03, far: 0.0004 },
   steel: 0.85,
+  bright: { tone: 0.72, rough: 0.15, sea: [0.09, 0.115, 0.135], level: [-0.42, 0.1] },
   canopy: { tint: [0.012, 0.026, 0.039], roughness: 0.129, metalness: 0.33 },
   hinge: 0.35,
   hole: 0.0035,
@@ -44,7 +45,7 @@ export const CRAFT_COAT = {
   ],
 } as const;
 
-const { aside, nearer, steel, hinge, hole, lamp, fire, hot, flash, lit, skin } = CRAFT_COAT, { lamps } = CRAFT;
+const { aside, nearer, steel, bright, hinge, hole, lamp, fire, hot, flash, lit, skin } = CRAFT_COAT, { lamps } = CRAFT;
 const beyond = ([x, y, z]: Point): Point => [x + aside[0], y + aside[1], z + aside[2]];
 
 export interface CraftLight {
@@ -124,6 +125,7 @@ const DECLARE = `
 varying vec4 vCraft;
 uniform vec3 uCraftLight;
 uniform vec3 uCraftJet;
+uniform vec2 uCraftWear;
 uniform mat4 modelMatrix;`;
 
 const SURFACE = `
@@ -155,11 +157,19 @@ if (craftPlain) {
   totalEmissiveRadiance += (diffuseColor.rgb + ${glslNumber(lamp.spill.bare)}) * craftDark * coatShade * ((vRest.x > 0.0 ? ${glslVector(lamp.red)} : ${glslVector(lamp.green)}) * uCraftLight.y * ${glslNumber(lamp.spill.wing)} / (dot(craftTip, craftTip) + ${glslNumber(lamp.spill.soft)}) + ${glslVector(lamp.white)} * uCraftLight.z * ${glslNumber(lamp.spill.flash)} / (dot(craftTop, craftTop) + ${glslNumber(lamp.spill.soft)}));
 }`;
 
+const BRIGHT = `
+if (craftKind < 0.5) {
+  vec3 craftSeen = (vec4(reflect(-normalize(vViewPosition), nonPerturbedNormal), 0.0) * viewMatrix).xyz;
+  float craftDay = 1.0 - uCarNight;
+  diffuseColor.rgb *= mix(vec3(1.0), mix(${glslVector(bright.sea)}, vec3(${glslNumber(bright.tone)}), max(smoothstep(${glslNumber(bright.level[0])}, ${glslNumber(bright.level[1])}, craftSeen.y), 1.0 - uCraftWear.x)), craftDay);
+  metalnessFactor = mix(metalnessFactor, 1.0, craftDay);
+  roughnessFactor = mix(roughnessFactor, ${glslNumber(bright.rough)}, craftDay);
+}`;
+
 const { line, sheet, rivet, frames, edge, wet, soot } = skin;
 const n = glslNumber;
 
 const SKIN_DECLARE = `
-uniform vec2 uCraftWear;
 float craftHash(vec2 p){
   p = fract(p * vec2(0.1031, 0.1030));
   p += dot(p, p.yx + 33.33);
@@ -270,11 +280,15 @@ const FINISH = `#undef vRest
 
 const WRAPPED = 'wrapAt(vRest, restAcross, restDown,', PLACED = 'wrapAt(vCraft.xyz, dFdx(vCraft.xyz), dFdy(vCraft.xyz),';
 
-export const craftDressing = (fitted: Dressing, light: CraftLight, skinned = false): Dressing => ({
+export type CraftSkin = 'plain' | 'skinned' | 'bright';
+
+const ADDED: Readonly<Record<CraftSkin, string>> = { plain: '', skinned: SKIN, bright: BRIGHT };
+
+export const craftDressing = (fitted: Dressing, light: CraftLight, skin: CraftSkin = 'plain'): Dressing => ({
   ...fitted,
-  key: `${fitted.key}-craft${skinned ? '-skinned' : ''}`,
-  declare: `${fitted.declare}${DECLARE}${skinned ? SKIN_DECLARE : ''}`,
-  surface: `${fitted.surface.replace(WRAPPED, PLACED)}${SURFACE}${skinned ? SKIN : ''}`,
+  key: `${fitted.key}-craft${skin === 'plain' ? '' : `-${skin}`}`,
+  declare: `${fitted.declare}${DECLARE}${skin === 'skinned' ? SKIN_DECLARE : ''}`,
+  surface: `${fitted.surface.replace(WRAPPED, PLACED)}${SURFACE}${ADDED[skin]}`,
   settled: `${fitted.settled ?? ''}${SETTLED}`,
   finish: `${FINISH}\n${fitted.finish ?? ''}\n${HOLE}`,
   vertex: { declare: `${fitted.vertex?.declare ?? ''}\n${VERTEX.declare}`, body: `${fitted.vertex?.body ?? ''}\n${VERTEX.body}` },

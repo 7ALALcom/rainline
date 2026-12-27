@@ -19,6 +19,7 @@ export const CRAFT_KIT = {
   files: { full: 'models/craft-kit.glb', light: 'models/craft-kit-light.glb' },
   own: 'strada',
   finishes: ['Paint', 'Accent', 'Titanium'],
+  bright: 'Titanium',
   weave: 0.85,
   around: { middle: [0, 0.4, 0.2], radius: 5.4 },
   wayRange: 32767,
@@ -192,10 +193,10 @@ function slipForward(material: THREE.MeshStandardMaterial): void {
 }
 
 export function dressCraft<Finish extends THREE.MeshStandardMaterial>(material: Finish, fitted: Dressing, coats: CoatUniforms, light: CraftLight, harm: WearUniforms = UNHARMED, skinned = false): Finish {
-  const { name } = material, full = skinned && name === 'Paint';
+  const { name } = material, skin = name === CRAFT_KIT.bright ? 'bright' : skinned && name === 'Paint' ? 'skinned' : 'plain';
   fadeReflections(material);
-  coat(material, coats, craftDressing(fitted, light, full));
-  if (full) slipForward(material);
+  coat(material, coats, craftDressing(fitted, light, skin));
+  if (skin === 'skinned') slipForward(material);
   if (fitted.wears) wear(material, harm, wearKind(name), fitted.wears);
   material.name = `Craft${name}`;
   return material;

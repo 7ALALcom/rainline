@@ -16,6 +16,7 @@ export const CRAFT_BOXES = {
   nozzle: { low: [-0.1, 0.12, -2.6], high: [0.6, 0.8, -2.3] },
   loose: 0.22,
   none: 9,
+  doused: 0.13,
   spray: 0.05,
   level: 0.45,
   rival: { nozzle: 2.85, fins: 1.6, steepest: 0.5, spray: 0.15 },
@@ -78,7 +79,7 @@ export class CraftBoxes {
     this.state.set(0, this.car.low[2], 0, 1);
     this.clear();
     if (!unfolded(parts)) return;
-    const { wings, canards, hull, stem, nozzle, spray, nose, empennage, stern } = CRAFT_BOXES, afloat = parts.wheels > 0, loose = afloat ? CRAFT_BOXES.loose : 0;
+    const { wings, canards, hull, stem, nozzle, spray, nose, empennage, stern, none, doused } = CRAFT_BOXES, afloat = parts.wheels > 0, loose = afloat ? CRAFT_BOXES.loose : 0;
     this.state.x = 1;
     this.sea.set(elements[1], elements[5], elements[9], elements[13] - SEA_LEVEL - spray);
     if (parts.wings > 0) {
@@ -90,6 +91,7 @@ export class CraftBoxes {
     if (parts.hull > 0) this.put(AT.hull, afloat ? hull : stem, loose, bowReach(parts));
     if (parts.jet <= 0) {
       if (parts.deck > 0) this.put(AT.nozzle, stern, loose, stern.high[2]);
+      if (parts.deck > doused) this.state.y = -none;
       return;
     }
     this.put(AT.nozzle, nozzle, loose, nozzle.high[2]);

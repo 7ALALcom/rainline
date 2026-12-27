@@ -10,7 +10,7 @@ export const CRAFT_LIGHT = {
   sun: { day: [0.62, 0.53, 0.405], night: [0.03, 0.036, 0.045] },
   sky: { day: [0.262, 0.292, 0.328], night: [0.017, 0.027, 0.05] },
   air: { clear: 70, near: 1.8 },
-  froth: { cavity: [0.34, 1], under: 0.72, most: 0.96 },
+  froth: { cavity: [0.34, 1], under: 0.72, most: 0.96, white: 0.64 },
   veil: { onto: 0.9, through: 0.95, dims: 0.42, ahead: [7, 0.95], cavity: [0.4, 1.12], under: 0.7 },
   clear: { from: 0.04, core: [0.3, 0.72], soft: [0.55, 0.5], until: [0.86, 1], least: 0.1, up: 0.6, behind: [0.45, 0.85] },
   body: { least: 0.1, rival: 0.34, up: 0.84, back: 0.25, half: [0.92, 0.46, 2.35], soft: 0.34, step: 0.45, steps: 6 },
@@ -21,10 +21,15 @@ export const HOLDS_WATER = {
   ...HOLDS_SHAPE, blendSrc: THREE.OneFactor, blendEquationAlpha: THREE.ReverseSubtractEquation, blendSrcAlpha: THREE.OneFactor, premultipliedAlpha: true, depthWrite: false,
 } as const;
 
+export const LIES_ON_WATER = { ...HOLDS_WATER, blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ConstantAlphaFactor, blendAlpha: 0.27 } as const;
+
+export const HOLDS_VEIL = { ...HOLDS_WATER, blendSrcAlpha: THREE.SrcAlphaFactor, blendDstAlpha: THREE.OneFactor } as const;
+
 export interface CraftUniforms {
   readonly tTrail: THREE.IUniform<THREE.Texture>;
   readonly tFoam: THREE.IUniform<THREE.Texture>;
   readonly tSpray: THREE.IUniform<THREE.Texture>;
+  readonly tChurn: THREE.IUniform<THREE.Texture>;
   readonly uTrail: THREE.IUniform<readonly THREE.Vector4[]>;
   readonly uBurst: THREE.IUniform<readonly THREE.Vector4[]>;
   readonly uBurstForce: THREE.IUniform<readonly THREE.Vector4[]>;
@@ -39,9 +44,9 @@ export interface CraftUniforms {
   readonly fogFar: THREE.IUniform<number>;
 }
 
-export function craftUniforms(trail: Pick<CraftTrail, 'texture' | 'heads' | 'bursts' | 'burstForces'>, { foam, spray }: Pick<SeaTextures, 'foam' | 'spray'>): CraftUniforms {
+export function craftUniforms(trail: Pick<CraftTrail, 'texture' | 'heads' | 'bursts' | 'burstForces'>, { foam, spray, churn }: Pick<SeaTextures, 'foam' | 'spray' | 'churn'>): CraftUniforms {
   return {
-    tTrail: { value: trail.texture }, tFoam: { value: foam }, tSpray: { value: spray }, uTrail: { value: trail.heads }, uBurst: { value: trail.bursts }, uBurstForce: { value: trail.burstForces }, uBody: { value: 0 }, uClock: { value: 0 },
+    tTrail: { value: trail.texture }, tFoam: { value: foam }, tSpray: { value: spray }, tChurn: { value: churn }, uTrail: { value: trail.heads }, uBurst: { value: trail.bursts }, uBurstForce: { value: trail.burstForces }, uBody: { value: 0 }, uClock: { value: 0 },
     uDaylight: { value: 1 }, uEyeSpeed: { value: new THREE.Vector3() }, uTall: { value: 1080 }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogNear: { value: 1 }, fogFar: { value: 2000 },
   };
 }
@@ -73,7 +78,7 @@ vec3 throughAir(vec3 colour, float metres){
 float bell(float x, float at, float soft){ float away = (x - at) / soft; return exp(-away * away); }
 vec3 frothShaded(vec3 normal, float cavity, float seen){
   float open = mix(${pair(froth.cavity)}, cavity), lit = max(dot(normal, SUN_WAY), 0.0);
-  return skyTone() * open * mix(${number(froth.under)}, 1.0, max(normal.y, 0.0)) + sunTone() * min(lit, ${number(froth.most)}) * mix(open, 1.0, 0.5) * seen;
+  return ${number(froth.white)} * (skyTone() * open * mix(${number(froth.under)}, 1.0, max(normal.y, 0.0)) + sunTone() * min(lit, ${number(froth.most)}) * mix(open, 1.0, 0.5) * seen);
 }
 vec3 frothLit(vec3 normal, float cavity){ return frothShaded(normal, cavity, 1.0); }
 vec3 veilLit(vec3 normal, vec3 view, float thick, float cavity){

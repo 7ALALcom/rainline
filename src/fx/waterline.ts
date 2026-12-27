@@ -1,8 +1,9 @@
 import { clamp } from '../../sim/math.ts';
 import { CRAFT } from '../world/craft-pose.ts';
 import { glslNumber as number, glslVector as vector } from '../world/mirage/glsl.ts';
+import { HULLS } from './twin-hulls.ts';
 
-const { sponson, keel } = CRAFT;
+const { sponson, keel } = CRAFT, { bow } = HULLS, KNEE = 1.1;
 
 export interface HullLine {
   readonly aside: number;
@@ -17,7 +18,7 @@ export const WATERLINE = {
   least: 0.03,
   piles: 0.045,
   lines: {
-    sponson: { aside: sponson.at[0], deep: sponson.at[1] - sponson.half[1], tail: sponson.tail, knee: 1.1, nose: 1.66, rise: 0.16 },
+    hull: { aside: HULLS.middle, deep: HULLS.deep, tail: sponson.tail, knee: KNEE, nose: bow[2], rise: (bow[1] - HULLS.deep) / (bow[2] - KNEE) },
     keel: { aside: 0, deep: keel.deep, tail: keel.sections.Aft[0], knee: 0.6, nose: 2.5, rise: 0.07 },
   },
 } as const satisfies { readonly least: number; readonly piles: number; readonly lines: Readonly<Record<string, HullLine>> };

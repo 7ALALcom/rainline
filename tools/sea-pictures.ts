@@ -129,7 +129,7 @@ export function openingOf(seed: number, { cells: [across, along], late: [from, t
   };
 }
 
-function lasting(seed: number, size: number, { swirl, holes, holds }: { readonly swirl: Parameters<typeof swirled>[2]; readonly holes: readonly Holes[]; readonly holds: readonly (readonly [number, number, number])[] }): Plane {
+export function lasting(seed: number, size: number, { swirl, holes, holds }: { readonly swirl: Parameters<typeof swirled>[2]; readonly holes: readonly Holes[]; readonly holds: readonly (readonly [number, number, number])[] }): Plane {
   const [us, vs] = swirled(seed, size, swirl), opens = holes.map((each, i) => openingOf(seed + 300 + i, each)), keeps = holds.map(([cells, layers, weight], i) => ({ field: layered(seed + 11 + i * 7, cells, cells, layers, 0.55), weight })), raw = new Float32Array(size * size);
   for (let i = 0; i < raw.length; i++) {
     const u = us[i] ?? 0, v = vs[i] ?? 0;

@@ -1,35 +1,36 @@
 import * as THREE from 'three';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../render/reflection.ts';
 import { glslNumber as number, glslVector as vector } from '../world/mirage/glsl.ts';
-import { CLEAR_GLSL, drawFor, HOLDS_WATER, type CraftUniforms } from './craft-light.ts';
+import { CLEAR_GLSL, drawFor, HOLDS_VEIL, type CraftUniforms } from './craft-light.ts';
 import { TRAIL } from './craft-trail.ts';
 import { SOURCE_COUNT, THROW, THROW_GLSL } from './spray-shape.ts';
 
 export const SHEET = {
   run: { name: 'craft-sheets', grid: [34, 11], curve: 1.35, order: 2 },
   crown: { name: 'craft-crown', grid: [22, 44], layers: [[1, 1, 1], [0.66, 1.2, 0.55]], order: 2.05, step: [0.05, 0.03], across: 7.2, along: 1.35 },
-  tile: [2.7, 3.3],
-  second: { scale: [2.3, 2.1], shift: [0.37, 0.61], share: 0.4, spread: 1.95, lumps: 0.7 },
-  wear: { from: -0.4, to: 1.04, curve: 0.8, rim: [0.5, 0.3, 0.6], root: 0.42, soft: [0.24, 0.18] },
+  tile: [2.1, 4.6],
+  second: { scale: [2.6, 1.8], shift: [0.37, 0.61], share: 0.36, spread: 1.6 },
+  strands: { spread: 1.5, order: 0.26, dark: 0.3 },
+  wear: { from: -0.5, to: 1.02, curve: 0.8, rim: [0.4, 0.22, 0.6], root: 0.42, soft: [0.26, 0.2] },
   even: [0.012, 0.05],
-  thick: { from: 1.1, to: 0.26, curve: 0.5, streaks: [0.8, 1], rim: 0.3, body: [0.34, 1] },
-  folds: { step: 0.055, high: [2.2, 2.6], shade: [0.34, 0.8], tile: 2.3, lean: [0.8, -0.6], deep: 0.5, tint: [0.84, 0.95, 1.04], crown: [0.36, 0.42] },
-  tube: { round: 1.15, solid: 0.94, even: 0.6, edge: [0.42, 0.8], white: 0.75, faces: [0.1, 0.5] },
+  thick: { from: 1.25, to: 0.34, curve: 0.62, streaks: [0.5, 1.1] },
+  folds: { lean: 0.7, shade: [0.2, 0.7], deep: 0.62, tint: [0.86, 0.96, 1.05], crown: 0.5 },
+  tube: { round: 1.15, solid: 0.8, even: 0.3, edge: [0.42, 0.8], faces: [0.1, 0.5] },
   side: 0.16,
-  leaves: 0.05,
+  leaves: 0.012,
   faces: [0.03, 0.2],
-  lumpy: { most: 0.92, by: 0.2 },
   lands: { high: [0.04, 0.3], from: [0.1, 0.4] },
   tears: { high: [0.8, 2.1], more: 0.95 },
-  haze: { most: 0.22, from: 0.2 },
+  haze: { most: 0.2, from: 0.14 },
   near: [0.55, 2.1],
-  under: [0, 0.75, 0.6],
-  crownWear: { from: -0.12, to: 1.06, curve: 0.95, rim: 0.42, ends: 0.55, faces: [0, 0.3], scale: [1.42, 0.8], lumps: [0.24, 0.4], soft: [0.2, 0.1] },
+  under: [0.02, 0.62, 0.42],
+  crownWear: { from: -0.12, to: 1.38, curve: 0.95, rim: 0.42, ends: 0.55, faces: [0, 0.3], scale: [1.42, 1.1], soft: [0.2, 0.16] },
   crownBody: 0.78,
-  light: { onto: 0.86, through: 0.66, dims: 0.72, ahead: [7, 0.95], cavity: [0.4, 1.08], under: 0.66 },
+  crownSmear: { shutter: 0.012, most: 0.34, length: 0.3, share: 0.8 },
+  light: { white: 0.66, even: 0.4, onto: 0.56, through: 0.3, dims: 0.72, ahead: [7, 0.95], under: 0.66 },
 } as const;
 
-const { run, crown, wear, thick, haze, second, folds, crownWear, tube, light } = SHEET, pair = (values: readonly number[]): string => values.map(number).join(', ');
+const { run, crown, wear, thick, haze, second, folds, crownWear, crownSmear, tube, light } = SHEET, pair = (values: readonly number[]): string => values.map(number).join(', ');
 
 const VERTEX = `${THROW_GLSL}
 ${CLEAR_GLSL}
@@ -40,9 +41,13 @@ varying vec3 vPlace;
 varying vec3 vNormal;
 varying vec3 vBeside;
 #ifdef BURST
-vec3 crownAt(float side, float v, float u){
+uniform vec3 uEyeSpeed;
+uniform float uTall;
+varying vec4 vSeen;
+varying vec3 vDrift;
+vec3 crownAt(float side, float v, float u, out vec3 now){
   Strike made = crowned(side, v, u, vec4(0.0));
-  vec3 now, away = made.speed;
+  vec3 away = made.speed;
   away.y *= aLayer.z;
   return flown(made.from, away, made.drag, max(uClock - crownBorn(u), 0.0), now);
 }
@@ -51,10 +56,13 @@ void main(){
   float u = position.x, v = position.y, side = aLayer.x;
 #ifdef BURST
   float age = max(uClock - crownBorn(u), 0.0), share = age / ${number(THROW.crown.lasts)};
-  vPlace = crownAt(side, v, u);
+  vec3 now, unused;
+  vPlace = crownAt(side, v, u, now);
+  vSeen = vec4((viewMatrix * vec4(vPlace, 1.0)).xyz, 0.5 * uTall * projectionMatrix[1][1]);
+  vDrift = (viewMatrix * vec4(now - uEyeSpeed, 0.0)).xyz * ${number(crownSmear.shutter)};
   float nextV = v < 0.5 ? v + ${number(crown.step[1])} : v - ${number(crown.step[1])}, nextU = u < 0.5 ? u + ${number(crown.step[0])} : u - ${number(crown.step[0])};
-  vBeside = (crownAt(side, nextV, u) - vPlace) * (v < 0.5 ? 1.0 : -1.0);
-  vNormal = cross(crownAt(side, v, nextU) - vPlace, vBeside);
+  vBeside = (crownAt(side, nextV, u, unused) - vPlace) * (v < 0.5 ? 1.0 : -1.0);
+  vNormal = cross(crownAt(side, v, nextU, unused) - vPlace, vBeside);
   vSheet = vec4(vec2(v * ${number(crown.across / SHEET.tile[0])} + aLayer.y * 0.37 + side * 0.21, u * ${number(crown.along / SHEET.tile[1])} * 2.0 + aLayer.y * 0.61), u, clamp(share, 0.0, 1.0));
   vWear = vec4(1.0, aLayer.w * ${number(SHEET.crownBody)} * smoothstep(0.0, 0.05, uClock - uBurst[uBody].w), max(1.0 - smoothstep(0.0, 0.2, v), smoothstep(0.78, 1.0, v)), 0.0);
 #else
@@ -67,7 +75,7 @@ void main(){
   vBeside = made.beside + made.fans * (1.0 - exp(-made.drag * age)) / made.drag;
   vNormal = cross(now - made.ahead, vBeside);
   vSheet = vec4(v * look.y / ${number(SHEET.tile[0])} + aLayer.z, made.metre / ${number(SHEET.tile[1])} + aLayer.z * 3.7, v, clamp(age / look.x, 0.0, 1.0));
-  vWear = vec4(min(made.keep, 1.3), look.z * smoothstep(0.0, 0.2, made.keep), 0.0, look.w);
+  vWear = vec4(min(made.keep, 1.3), look.z * smoothstep(0.0, 0.2, made.keep) * smoothstep(SOURCE_BEGINS[source].x, SOURCE_BEGINS[source].y, age), 0.0, look.w);
 #endif
   vBeside = length(vBeside) > 0.00001 ? normalize(vBeside) : vec3(1.0, 0.0, 0.0);
   vWear.y *= clearView(vPlace);
@@ -82,10 +90,14 @@ varying vec4 vWear;
 varying vec3 vPlace;
 varying vec3 vNormal;
 varying vec3 vBeside;
-vec3 curtainLit(vec3 normal, vec3 view, float thick, float cavity){
-  float lit = dot(normal, SUN_WAY), ahead = pow(max(dot(-view, SUN_WAY), 0.0), ${number(light.ahead[0])}), open = mix(${pair(light.cavity)}, cavity);
-  float sunny = max(lit, 0.0) * ${number(light.onto)} + max(-lit, 0.0) * ${number(light.through)} * (1.0 - ${number(light.dims)} * thick) + ahead * ${number(light.ahead[1])} * (1.0 - 0.7 * thick);
-  return skyTone() * open * mix(${number(light.under)}, 1.0, normal.y * 0.5 + 0.5) + sunTone() * sunny * open;
+#ifdef BURST
+varying vec4 vSeen;
+varying vec3 vDrift;
+#endif
+vec3 curtainLit(vec3 normal, vec3 view, float thick, float open){
+  float lit = dot(normal, SUN_WAY), ahead = pow(max(dot(-view, SUN_WAY), 0.0), ${number(light.ahead[0])});
+  float sunny = ${number(light.even)} + max(lit, 0.0) * ${number(light.onto)} + max(-lit, 0.0) * ${number(light.through)} * (1.0 - ${number(light.dims)} * thick) + ahead * ${number(light.ahead[1])} * (1.0 - 0.7 * thick);
+  return ${number(light.white)} * open * (skyTone() * mix(${number(light.under)}, 1.0, normal.y * 0.5 + 0.5) + sunTone() * sunny);
 }
 void main(){
   vec3 toEye = cameraPosition - vPlace;
@@ -94,14 +106,22 @@ void main(){
   vec3 view = toEye / max(away, 0.001);
   float faces = abs(dot(normalize(vNormal), view));
 #ifdef BURST
-  vec2 cloth = vSheet.xy * ${vector(crownWear.scale)}, softs = ${vector(crownWear.soft)}, lumps = ${vector(crownWear.lumps)};
+  vec2 cloth = vSheet.xy * ${vector(crownWear.scale)}, softs = ${vector(crownWear.soft)};
   shown *= smoothstep(${pair(crownWear.faces)}, faces);
+  float deepness = max(-vSeen.z, 0.5);
+  vec2 right = dFdx(cloth), down = dFdy(cloth), passes = (vDrift.xy + vSeen.xy * vDrift.z / deepness) * vSeen.w / deepness, smear = right * passes.x + down * passes.y;
+  smear *= min(1.0, ${number(crownSmear.most)} / max(length(smear), 0.0001));
+  vec2 half2 = smear * 0.5, wide = right + (dot(right, smear) < 0.0 ? -half2 : half2), tall = down + (dot(down, smear) < 0.0 ? -half2 : half2);
+  vec3 one = textureGrad(tSpray, cloth, wide, tall).rgb, two = textureGrad(tSpray, cloth * ${vector(second.scale)} + ${vector(second.shift)}, wide * ${vector(second.scale)}, tall * ${vector(second.scale)}).rgb;
+  float blurred = length(smear * vec2(1.0, ${number(crownSmear.length)})) * ${number(crownSmear.share)};
 #else
-  vec2 cloth = vSheet.xy, softs = ${vector(wear.soft)}, lumps = ${vector([second.lumps, SHEET.lumpy.most])};
+  vec2 cloth = vSheet.xy, softs = ${vector(wear.soft)};
   shown *= mix(smoothstep(${pair(SHEET.faces)}, faces), smoothstep(${pair(tube.faces)}, faces), step(0.01, vWear.w));
-#endif
   vec3 one = texture2D(tSpray, cloth).rgb, two = texture2D(tSpray, cloth * ${vector(second.scale)} + ${vector(second.shift)}).rgb;
-  float order = clamp((mix(mix(one.r, two.r, ${number(second.share)}), mix(one.b, two.b, 0.35), lumps.x) - 0.5) * ${number(second.spread)} + 0.5, 0.0, 1.0), footprint = sqrt(length(dFdx(cloth)) * length(dFdy(cloth)));
+  float blurred = 0.0;
+#endif
+  float strands = clamp((mix(one.g, two.g, 0.5) - 0.5) * ${number(SHEET.strands.spread)} + 0.5, 0.0, 1.0), footprint = max(sqrt(length(dFdx(cloth)) * length(dFdy(cloth))), blurred);
+  float order = clamp((mix(mix(one.r, two.r, ${number(second.share)}), strands, ${number(SHEET.strands.order)}) - 0.5) * ${number(second.spread)} + 0.5, 0.0, 1.0);
 #ifdef BURST
   float rim = 1.0 - smoothstep(0.0, 0.3, vSheet.z), cut = mix(${number(crownWear.from)}, ${number(crownWear.to)}, pow(max(grown, 0.0), ${number(crownWear.curve)})) + rim * ${number(crownWear.rim)} + vWear.z * ${number(crownWear.ends)};
 #else
@@ -110,29 +130,20 @@ void main(){
   shown *= mix(1.0, smoothstep(${pair(SHEET.lands.high)}, vPlace.y - SEA), smoothstep(${pair(SHEET.lands.from)}, grown));
   float cut = mix(${number(wear.from)}, ${number(wear.to)}, pow(max(grown, 0.0), ${number(wear.curve)})) + (rim * (${number(wear.rim[1])} + ${number(wear.rim[2])} * grown) + root * ${number(wear.root)}) * (1.0 - vWear.w) + around * mix(${pair(tube.edge)}, grown) + (1.0 - min(vWear.x, 1.0)) * 0.5 + smoothstep(${pair(SHEET.tears.high)}, vPlace.y - SEA) * ${number(SHEET.tears.more)};
 #endif
-  float soft = mix(softs.x, softs.y, grown), film = smoothstep(cut - soft, cut + soft, order), edge = film * (1.0 - smoothstep(cut + soft, cut + soft * 2.5 + 0.12, order));
-  film = mix(film, clamp(1.0 - cut, 0.0, 1.0), smoothstep(${pair(SHEET.even)}, footprint));
-  vec2 fold = (one.b - vec2(texture2D(tSpray, cloth + vec2(${number(folds.step)}, 0.0)).b, texture2D(tSpray, cloth + vec2(0.0, ${number(folds.step)})).b)) * ${vector(folds.high)};
-#ifdef BURST
-  fold *= ${number(folds.crown[0])};
-#endif
-  float streaks = mix(one.g, two.g, 0.45), body = clamp(mix(${number(thick.from)}, ${number(thick.to)}, pow(max(grown, 0.0), ${number(thick.curve)})) * mix(${pair(thick.streaks)}, streaks) * 1.3 + edge * ${number(thick.rim)}, 0.0, 1.0);
+  float soft = mix(softs.x, softs.y, grown), film = mix(smoothstep(cut - soft, cut + soft, order), clamp(1.0 - cut, 0.0, 1.0), smoothstep(${pair(SHEET.even)}, footprint));
+  float body = clamp(mix(${number(thick.from)}, ${number(thick.to)}, pow(max(grown, 0.0), ${number(thick.curve)})) * mix(${pair(thick.streaks)}, strands), 0.0, 1.0);
   body = max(body, vWear.w * ${number(tube.solid)} * (1.0 - grown * 0.6));
-  float mist = ${number(haze.most)} * smoothstep(${number(haze.from)}, 1.0, one.b) * (1.0 - smoothstep(0.55, 1.0, grown)) * smoothstep(0.0, 0.14, grown) * mix(1.0 - rim, 1.0, vWear.w) * (1.0 - vWear.z);
-  float alpha = max(film * mix(${pair(thick.body)}, body), mist) * shown;
+  float mist = ${number(haze.most)} * (1.0 - smoothstep(0.5, 1.0, grown)) * smoothstep(0.0, ${number(haze.from)}, grown) * mix(1.0 - rim, 1.0, vWear.w) * (1.0 - vWear.z) * mix(0.5, 1.0, one.b), alpha = max(film * body, mist) * shown;
   if (alpha < 0.004) discard;
   vec3 normal = normalize(vNormal);
   normal = dot(normal, view) < 0.0 ? -normal : normal;
-  normal = normalize(normal + vBeside * (fold.x + vWear.w * (vSheet.z * 2.0 - 1.0) * ${number(tube.round)}) + cross(normal, vBeside) * fold.y);
-  float deep = mix(${number(SHEET.under[2])}, 1.0, smoothstep(${number(SHEET.under[0])}, ${number(SHEET.under[1])}, vPlace.y - SEA));
-  float grain = mix(streaks, smoothstep(${pair(folds.shade)}, mix(one.b, two.b, 0.35)), lumps.y * smoothstep(0.0, ${number(SHEET.lumpy.by)}, grown));
-  float shade = smoothstep(${pair(folds.shade)}, texture2D(tSpray, (vPlace.xz + vPlace.y * ${vector(folds.lean)}) / ${number(folds.tile)}).b);
+  normal = normalize(normal + vBeside * ((strands - 0.5) * ${number(folds.lean)} + vWear.w * (vSheet.z * 2.0 - 1.0) * ${number(tube.round)}));
+  float deep = mix(${number(SHEET.under[2])}, 1.0, smoothstep(${number(SHEET.under[0])}, ${number(SHEET.under[1])}, vPlace.y - SEA)), shade = smoothstep(${pair(folds.shade)}, one.b);
 #ifdef BURST
-  shade = mix(1.0, shade, ${number(folds.crown[1])});
+  shade = mix(1.0, shade, ${number(folds.crown)});
 #endif
   shade = mix(shade, 1.0, vWear.w * ${number(tube.even)});
-  vec3 colour = curtainLit(normal, view, body * film, mix(grain, 1.0, vWear.w * ${number(tube.even)})) * deep * mix(${number(folds.deep)} * ${vector(folds.tint)}, vec3(1.0), shade);
-  colour = mix(colour, frothLit(normal, 0.55 + 0.45 * grain), vWear.w * ${number(tube.white)});
+  vec3 colour = curtainLit(normal, view, body * film, mix(${number(SHEET.strands.dark)}, 1.0, strands)) * deep * mix(${number(folds.deep)} * ${vector(folds.tint)}, vec3(1.0), shade);
   gl_FragColor = vec4(throughAir(colour, away) * alpha, alpha);
 }`;
 
@@ -165,7 +176,7 @@ export interface Sheets {
 
 export function buildSheets(uniforms: CraftUniforms): Sheets {
   const make = (name: string, geometry: THREE.InstancedBufferGeometry, order: number, defines: Readonly<Record<string, number>>): THREE.Mesh[] => {
-    const own = { value: 0 }, material = new THREE.ShaderMaterial({ name, uniforms: { ...uniforms, uOwn: own }, vertexShader: VERTEX, fragmentShader: FRAGMENT, defines: { ...defines }, fog: true, side: THREE.DoubleSide, ...HOLDS_WATER });
+    const own = { value: 0 }, material = new THREE.ShaderMaterial({ name, uniforms: { ...uniforms, uOwn: own }, vertexShader: VERTEX, fragmentShader: FRAGMENT, defines: { ...defines }, fog: true, side: THREE.DoubleSide, ...HOLDS_VEIL });
     return Array.from({ length: TRAIL.bodies }, (_, body) => {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = `${name}-${body}`;

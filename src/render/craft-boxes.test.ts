@@ -19,7 +19,7 @@ import { CRAFT_BOXES, CRAFT_GLSL, CraftBoxes, freshReach, reachOf, unfolded } fr
 
 const [WIDE, TALL, LONG] = SHUTTER.carHalfExtents, UNDER = SHUTTER.carCentreY - TALL, OVER = SHUTTER.carCentreY + TALL;
 const PLANE: CraftParts = { wheels: 1, tail: 1, wings: 1, jet: 1, hull: 0, deck: 0 }, BOAT: CraftParts = { wheels: 1, tail: 0, wings: 0, jet: 0, hull: 1, deck: 1 }, HIGH = new THREE.Matrix4().makeTranslation(0, 40, 0);
-const TRIMS = [[0, 0, 0.6, 0, 0], [1, 1, 1, 0, 0], [-1, -1, 0, 0, 0], [1, -1, 1, 0, 0], [-1, 1, 0, 0, 0]] as const, AFLOAT = [...TRIMS, [0, 0, 0.6, 0.07, -0.06], [0, 0, 0.6, -0.07, 0.04]] as const, AROUND = { x: [-1.7, 1.7, 0.2], z: [-2.6, 3.1, 0.2] } as const;
+const TRIMS = [[0, 0, 0.6, 0, 0], [1, 1, 1, 0, 0], [-1, -1, 0, 0, 0], [1, -1, 1, 0, 0], [-1, 1, 0, 0, 0]] as const, AFLOAT = [...TRIMS, [0, 0, 0.6, 0.07, -0.06], [0, 0, 0.6, -0.07, 0.04]] as const, AROUND = { x: [-1.7, 1.7, 0.2], z: [-3.6, 3.1, 0.2] } as const;
 
 const boxes = (): CraftBoxes => new CraftBoxes({ low: [-WIDE, UNDER, -LONG], high: [WIDE, OVER, LONG] });
 const inCar = (x: number, y: number, z: number): boolean => Math.abs(x) < WIDE && y > UNDER && y < OVER && Math.abs(z) < LONG;
@@ -28,6 +28,8 @@ const inCraft = ({ low, high }: CraftBoxes, x: number, y: number, z: number): bo
   const to = high[i], beside = Math.abs(x);
   return to !== undefined && beside > from.x && y > from.y && z > from.z && beside < to.x && y < to.y && z < to.z;
 });
+
+const inFire = ({ state }: CraftBoxes, ...place: readonly [number, number, number]): boolean => place[2] < state.y && place.every((at, i) => Math.abs(at - (SHUTTER.fireCentre[i] ?? 0)) < (SHUTTER.fireHalfExtents[i] ?? 0));
 
 async function kitOf(size: keyof typeof CRAFT_KIT.files, car: string): Promise<CraftModel> {
   await MeshoptDecoder.ready;
@@ -83,7 +85,7 @@ test('every part of the kit, at every metre of the way, at full rudder and tilte
   assert.deepEqual([...outside], []);
 });
 
-test('the sea and the deck of the ramp are never taken for the boat', async () => {
+test('the sea and the deck of the ramp are never taken for the boat or for its flame', async () => {
   const craft = boxes(), into = new THREE.Matrix4(), spot = new THREE.Vector3(), taken: string[] = [];
   let looked = 0;
   await flySky({ fps: 20, until: SKY.wheels + 60 }, ({ body, route, rig }) => {
@@ -96,7 +98,7 @@ test('the sea and the deck of the ramp are never taken for the boat', async () =
       spot.y = Math.max(rig.floor?.(spot.x, spot.z) ?? SEA_LEVEL, SEA_LEVEL);
       spot.applyMatrix4(into);
       looked++;
-      if (aboveSea(craft, spot.x, spot.y, spot.z) && inCraft(craft, spot.x, spot.y, spot.z)) taken.push(`${route.along.toFixed(0)}: ${spot.toArray().map((metres) => metres.toFixed(2)).join(' ')}`);
+      if (aboveSea(craft, spot.x, spot.y, spot.z) && inCraft(craft, spot.x, spot.y, spot.z) || inFire(craft, spot.x, spot.y, spot.z)) taken.push(`${route.along.toFixed(0)}: ${spot.toArray().map((metres) => metres.toFixed(2)).join(' ')}`);
     }
   });
   assert.ok(looked > 20000, `${looked}`);
@@ -122,6 +124,24 @@ test('the fire of the exhaust begins behind the petals while the nozzle is out',
   assert.ok(craft.state.y < tips && craft.state.y > tips - 0.2 && inCraft(craft, 0.2, 0.5, tips));
   craft.follow(HIGH, { ...PLANE, jet: 0 });
   assert.equal(craft.state.y, -LONG);
+});
+
+test('with the bow up the sea behind the boat stands where the flames would, and only the car and the plane have any', () => {
+  const craft = boxes(), afloat = new THREE.Matrix4().makeRotationX(-0.1).setPosition(0, SEA_LEVEL + 0.08, 0), into = afloat.clone().invert(), { doused } = CRAFT_BOXES, [, tall, back] = SHUTTER.fireCentre, [, , long] = SHUTTER.fireHalfExtents;
+  const burns = (): boolean[] => [-2.5, -2.9, -3.3, -3.6].map((z) => {
+    const { x, y, z: far } = new THREE.Vector3(0.2, 0, z).applyMatrix4(afloat).setY(SEA_LEVEL).applyMatrix4(into);
+    return inFire(craft, x, y, far);
+  });
+  craft.follow(afloat, { ...BOAT, deck: doused });
+  assert.deepEqual(burns(), [true, true, true, true]);
+  craft.follow(afloat, BOAT);
+  assert.deepEqual(burns(), [false, false, false, false]);
+  assert.ok(craft.state.y < back - long);
+  for (const parts of [freshParts(), PLANE, { ...PLANE, jet: 0 }, { ...BOAT, hull: 0, deck: doused }]) {
+    craft.follow(HIGH, parts);
+    assert.ok(inFire(craft, 0, tall, back));
+  }
+  assert.equal(doused, CRAFT_KIT.douses[1], 'the flames of the car come back at the same moment');
 });
 
 test('a rival counts as large as it is: wings in the air, bow on the water, and on the road only the car', () => {
