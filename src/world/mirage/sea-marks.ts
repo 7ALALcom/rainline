@@ -107,7 +107,7 @@ float isPaint = ${zoneIs(painted)}, isHull = ${zoneIs(hull)}, isDark = ${zoneIs(
 float markBlot = markAround(vec2(1.7), markGrain), markRuns = markAround(vec2(9.5, 0.6), markGrain + 3.0), markFine = markAround(vec2(13.0, 9.0), markGrain + 9.0);
 vec3 markCoat = vMarkCoat * mix(${pair(wear.chalk)}, markBlot * 0.7 + markFine * 0.3);
 markCoat = mix(markCoat, vec3(dot(markCoat, vec3(0.4, 0.45, 0.15))) * 1.5 + 0.012, ${number(wear.pale)} * smoothstep(0.35, 0.8, markBlot));
-markCoat = mix(markCoat, ${vector(wear.rust)} * (0.6 + 0.8 * markFine), ${number(wear.most)} * (1.0 - isPlastic) * mix(1.0, ${number(wear.hull)}, isHull) * smoothstep(${pair(wear.rusts)}, markRuns * 0.62 + markFine * 0.38 + 0.1 * isPaint * smoothstep(1.4, 0.7, markUp)));
+markCoat = mix(markCoat, ${vector(wear.rust)} * (0.6 + 0.8 * markFine), ${number(wear.most)} * (1.0 - isPlastic) * mix(1.0, ${number(wear.hull)}, isHull) * smoothstep(${pair(wear.rusts)}, markRuns * 0.62 + markFine * 0.38 + 0.1 * isPaint * (1.0 - smoothstep(0.7, 1.4, markUp))));
 markCoat = mix(markCoat, ${vector(wear.salt)}, (1.0 - smoothstep(${pair(wear.salted)}, markUp + markRuns * 0.8)) * mix(0.34, 0.08, isPlastic));
 markCoat = mix(markCoat, ${vector(paint.deck)} * (0.55 + 0.9 * markBlot), 0.88 * isHull * smoothstep(${pair(wear.deck)}, vZone.y));
 float markWet = 1.0 - smoothstep(${pair(wear.wet)}, markUp + 0.14 * isPlastic + (markBlot - 0.5) * 0.24 + (markFine - 0.5) * 0.16);

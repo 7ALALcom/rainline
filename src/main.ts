@@ -488,7 +488,7 @@ async function boot(): Promise<void> {
       const repaired = car.damage > 0 || debris.count > 0;
       mend();
       audio.play(raceEvent.best ? 'best-lap' : 'lap-complete', 0.8);
-      hud.toast(`${raceEvent.best ? 'Best lap' : 'Lap'}  ${clockText(raceEvent.seconds)}${road.lapNote}${repaired ? '  ·  repaired' : ''}`, raceEvent.best ? 'best' : 'good');
+      if (!drive.voyage) hud.toast(`${raceEvent.best ? 'Best lap' : 'Lap'}  ${clockText(raceEvent.seconds)}${road.lapNote}${repaired ? '  ·  repaired' : ''}`, raceEvent.best ? 'best' : 'good');
     }
   }
 
@@ -679,7 +679,7 @@ async function boot(): Promise<void> {
     aim(dt, dt);
     stage.setExhaustHeat(active.carVisual.root.matrixWorld, active.carVisual.exhausts, drawn.height, car.speed, car.boosting ? 1 : driving.throttle, exposedRain, dt, route.craft ? powerOf(route.craft.parts) : 0);
     active.sky.update(stage.camera, seconds);
-    if (active.vehicleProbe && stage.awake) active.carVisual.setReflectionProbe?.(active.vehicleProbe.update(focus.x, fold.raised ? focus.y : groundHeight(), focus.z, seconds, stage.reflection.strength));
+    if (active.vehicleProbe && stage.awake) active.carVisual.setReflectionProbe?.(active.venue.voyage?.away ? active.vehicleProbe.rest() : active.vehicleProbe.update(focus.x, fold.raised ? focus.y : groundHeight(), focus.z, seconds, stage.reflection.strength));
     active.rain.update(stage.camera, seconds, liveRain * (1 - shelter), 1 - daylight);
     const rush = smoothstep(38, CAR.boostTopSpeed, car.speed);
     const lensSpeed = mode === 'racing' && !parked && !active.roam?.inGarage ? car.forwardSpeed : 0;

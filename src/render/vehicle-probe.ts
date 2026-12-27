@@ -153,6 +153,13 @@ export class VehicleProbe {
     return this.shown();
   }
 
+  rest(): null {
+    PROBE_TWIN.uProbeShare.value = 0;
+    PROBE_TWIN.uProbeGain.value = 1;
+    for (const moved of PROBE_TWIN.uProbeMoved.value) moved.set(0, 0, 0);
+    return null;
+  }
+
   prime(mirror: THREE.IUniform<number>): void {
     const camera = this.camera.children[this.face];
     if (this.interval > 0 && camera instanceof THREE.PerspectiveCamera) this.draw(camera, this.face, mirror);

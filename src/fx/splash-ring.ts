@@ -26,7 +26,7 @@ export const RING = {
 const { reach, crest, inside, lace, boil } = RING, pair = (values: readonly number[]): string => values.map(number).join(', ');
 
 const SHAPE = `float ringReach(float age){ return ${number(reach.from)} + ${number(reach.more)} * (1.0 - exp(-age * ${number(reach.pace)})); }
-float ringUneven(vec2 round){ float turn = atan(round.x, round.y) * 1.5915494; return mix(${pair(crest.uneven)}, wander(turn + 40.0) * 0.6 + wander(turn * 2.7 + 80.0) * 0.4) * smoothstep(4.99, 4.4, abs(turn)); }
+float ringUneven(vec2 round){ float turn = atan(round.x, round.y) * 1.5915494; return mix(${pair(crest.uneven)}, wander(turn + 40.0) * 0.6 + wander(turn * 2.7 + 80.0) * 0.4) * (1.0 - smoothstep(4.4, 4.99, abs(turn))); }
 float ringHigh(float r, float age, float force){
   return ${number(crest.high)} * force * bell(r, ringReach(age), ${number(crest.soft[0])} + ${number(crest.soft[1])} * age) * exp(-age / ${number(crest.lasts)}) * smoothstep(0.0, ${number(RING.rises)}, age);
 }`;

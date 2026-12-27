@@ -156,6 +156,17 @@ test('without a probe the shader reads one picture only, and a still one, which 
   assert.ok(PROBE.still > 0.2 && PROBE.still < 1);
 });
 
+test('while the car is away from the coast it shows the one sky of the place it is in, at full strength', () => {
+  const { probe, mirror, developed } = probed();
+  probe.setInterval(0.1);
+  for (const seconds of [0, 0.2, 0.3]) for (let side = 0; side < SIDES; side++) probe.update(20 * seconds, 0, 0, seconds, mirror);
+  const taken = developed.length;
+  assert.equal(probe.rest(), null);
+  assert.ok(PROBE_TWIN.uProbeShare.value === 0 && PROBE_TWIN.uProbeGain.value === 1 && developed.length === taken);
+  assert.ok(PROBE_TWIN.uProbeMoved.value.every((moved) => moved.length() === 0));
+  assert.ok(probe.update(400, 0, 0, 30, mirror));
+});
+
 test('every read of the reflection in the shader goes through the fade', () => {
   const chunk = THREE.ShaderChunk.envmap_physical_pars_fragment, faded = fadeProbe(chunk), reads = chunk.split('textureLod( envMap').length - 1;
   assert.ok(reads >= 2);

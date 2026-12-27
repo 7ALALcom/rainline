@@ -14,7 +14,8 @@ const { dives, metres, lands } = VOYAGE, fromSky = (along: number): number => al
 
 export const VOYAGE_SCENES = {
   sea: { from: [fromSky(SKY.splashes - 30), fromSky(SKY.splashes + 24)], until: [30, 104], distance: 1.5, height: -0.28, side: 0, aim: 0, ahead: 3.4, look: -0.4, turn: 0, fov: 5 },
-  dive: { from: [0, 34], until: [66, 128], distance: 0.9, height: 1.1, side: -2.7, aim: -0.5, ahead: 1.2, look: -0.7, turn: 0, fov: 0 },
+  duck: { from: [2, 26], until: [44, 84], distance: -0.4, height: -1.7, side: -0.6, aim: 0, ahead: 2, look: 0.2, turn: 0, fov: 2 },
+  dive: { from: [42, 90], until: [92, 152], distance: 0.9, height: 1.1, side: -2.7, aim: -0.5, ahead: 1.2, look: -0.7, turn: 0, fov: 0 },
   reef: { from: [84, 170], until: [410, 500], distance: 3.4, height: 0.5, side: 0, aim: 0, ahead: 6, look: 0.5, turn: 0.12, fov: 7 },
   whale: { from: [292, 340], until: [392, 440], distance: 0.8, height: -1, side: -1.2, aim: -0.4, ahead: 5, look: 3.1, turn: 0, fov: 4 },
   brink: { from: [436, 500], until: [540, 600], distance: 2.3, height: 1.2, side: 0, aim: 0, ahead: 4, look: -1.6, turn: 0, fov: 6 },

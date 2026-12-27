@@ -21,15 +21,15 @@ export const SEAMS: readonly Seam[] = [
   { kind: 'cloud', at: MARK.wings, holds: 20, before: 60, after: 52 },
 ];
 
-export const WASH = { rises: 0.85, holds: 0.3, clears: 4.6, until: 118, edge: 1.3, near: 0.36, inside: 2.2 } as const;
+export const WASH = { rises: 0.85, holds: 0.25, clears: 3.4, until: 118, edge: 1.3, near: 0.36, inside: 2.2 } as const;
 
 export const SEAM_LOOK = {
   distance: 1.6,
   cells: 12,
   open: 4096,
-  silt: { dark: [0.05, 0.038, 0.026], light: [0.34, 0.27, 0.19] },
+  silt: { dark: [0.012, 0.0098, 0.0075], light: [0.15, 0.122, 0.088], spark: [5.2, 1.9, 0.5], glow: 1.7, soft: 0.75, thin: 22 },
   glare: { colour: [1, 0.93, 0.8], bright: 9 },
-  ash: { dark: [0.045, 0.036, 0.034], hot: [6.2, 1.7, 0.32] },
+  ash: { dark: [0.03, 0.024, 0.023], lit: [0.34, 0.12, 0.04], hot: [6.2, 1.7, 0.32], thin: 9 },
   cloud: { shade: [0.62, 0.68, 0.77], light: [1.12, 1.05, 0.98] },
   wash: { deep: [0.006, 0.062, 0.1], shallow: [0.05, 0.31, 0.36], foam: [0.5, 0.68, 0.7], fizz: [0.62, 0.86, 0.86], skin: [0.6, 0.74, 0.76], wave: 0.16, band: 0.026, shade: 0.55, curl: 0.5, curls: 1.6 },
 } as const;
@@ -124,13 +124,15 @@ void main(){
     colour += ${vec(SEAM_LOOK.wash.skin)} * (0.3 + 0.9 * fine) * (1.0 - smoothstep(0.0, ${SEAM_LOOK.wash.band}, abs(under - ${SEAM_LOOK.wash.band} * 0.5)));
     cover = max(smoothstep(shut * 1.5 - 0.12, shut * 1.5 + 0.2, field), smoothstep(0.9, 1.0, uShare)) * smoothstep(-0.012, 0.012, under);
   } else if (uKind == 1) {
-    colour = mix(${vec(SEAM_LOOK.silt.dark)}, ${vec(SEAM_LOOK.silt.light)}, smoothstep(0.25, 0.8, body));
+    float spark = smoothstep(0.76, 0.92, layers(vec2(stream.x * ${SEAM_LOOK.silt.thin.toFixed(1)}, stream.y * 1.4 - uFlow), ${cells(SEAM_LOOK.silt.thin)})) * smoothstep(0.12, 0.5, far);
+    colour = mix(${vec(SEAM_LOOK.silt.dark)}, ${vec(SEAM_LOOK.silt.light)} * (0.25 + 1.5 * exp(-${SEAM_LOOK.silt.glow} * far)), smoothstep(0.2, 0.85, body)) + ${vec(SEAM_LOOK.silt.spark)} * spark;
+    cover = max(smoothstep(1.0 - uShare * 1.6, 1.0 - uShare * 1.6 + ${SEAM_LOOK.silt.soft}, body + 0.12 * smoothstep(0.0, 1.4, far)), smoothstep(0.8, 1.0, uShare));
   } else if (uKind == 2) {
     colour = ${vec(SEAM_LOOK.glare.colour)} * ${SEAM_LOOK.glare.bright.toFixed(1)};
     cover = smoothstep(0.0, 1.0, uShare * uShare * (1.5 - 0.5 * min(far, 1.0)));
   } else if (uKind == 3) {
-    float hot = smoothstep(0.62, 0.8, layers(stream * 5.0 + 31.0, ${cells(5)}));
-    colour = mix(${vec(SEAM_LOOK.ash.dark)} * (0.6 + 1.6 * body), ${vec(SEAM_LOOK.ash.hot)}, hot * 0.5);
+    float hot = smoothstep(0.68, 0.86, layers(vec2(stream.x * ${SEAM_LOOK.ash.thin.toFixed(1)}, stream.y * 3.0) + 31.0, ${cells(SEAM_LOOK.ash.thin)})), deep = smoothstep(0.3, 0.75, broad);
+    colour = mix(${vec(SEAM_LOOK.ash.dark)}, ${vec(SEAM_LOOK.ash.lit)}, deep * smoothstep(0.25, 0.8, fine)) + ${vec(SEAM_LOOK.ash.hot)} * hot * (0.25 + 0.75 * smoothstep(0.1, 0.9, far));
   } else {
     colour = mix(${vec(SEAM_LOOK.cloud.shade)}, ${vec(SEAM_LOOK.cloud.light)}, smoothstep(0.3, 0.72, body));
   }
