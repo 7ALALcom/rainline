@@ -12,6 +12,7 @@ import { DIAL_FACES, glyphSheet, glyphTexture, GLYPHS, needleAngle } from './dia
 import { GAUGE_FACE, gaugeSheet } from './gauge-sheet.ts';
 import { glsl, pair, vector } from './glsl.ts';
 import type { Dress } from './light.ts';
+import { SMUDGE_DECLARE, SMUDGE_LAID, SMUDGE_PAPER } from './smudge.ts';
 import type { LampUniforms } from './trim.ts';
 
 export const GAUGES = {
@@ -86,7 +87,7 @@ float needleShade(vec2 at, float turned, vec4 needle, vec3 thrown){
   float along = dot(from, way), aside = abs(from.x * way.y - from.y * way.x);
   float arm = (1.0 - smoothstep(needle.z - thrown.z, needle.z + thrown.z, aside)) * smoothstep(needle.x - thrown.z, needle.x + thrown.z, along) * (1.0 - smoothstep(needle.y - thrown.z, needle.y + thrown.z, along));
   return max(arm, needle.w > 0.0 ? 1.0 - smoothstep(needle.w - thrown.z, needle.w + thrown.z, length(from)) : 0.0);
-}`;
+}${SMUDGE_DECLARE}`;
 
 const DIAL = `
   vec2 spot = faceAt * 2.0 - 1.0, across = faceAcross * 2.0, down = faceDown * 2.0;
@@ -141,15 +142,17 @@ export const GLASS = `
 
 const SURFACE = `
 float paperLit = 1.0;
-vec2 dialStep = fwidth(vMapUv) * vec2(4.0, 2.0);
-if (!onScreen) {${GLASS}
+vec2 dialStep = fwidth(vMapUv) * vec2(4.0, 2.0), smudgeAt = vCabinPlace.xy;
+float smudgeSeen = max(length(dFdx(smudgeAt)), length(dFdy(smudgeAt)));
+if (!onScreen) {${SMUDGE_PAPER}
+${GLASS}
 }
 totalEmissiveRadiance += diffuseColor.rgb * (onScreen ? vec3(uBacklight.y) : ${vector(GAUGES.face.colour)} * uBacklight.x);
 diffuseColor.rgb *= paperLit;
 if (onMain) {${DIAL}
 }
 if (onScreen) {${SCREEN}
-}`;
+}${SMUDGE_LAID}`;
 
 export const NO_GEAR = `
 if (onScreen && all(lessThan(abs(faceAt - ${vector([COURSE_SCREEN.gear.at[0], COURSE_SCREEN.label.gear])}), ${vector(COURSE_SCREEN.label.room)}))) diffuseColor.rgb = mix(diffuseColor.rgb, ${vector(new THREE.Color(COURSE_SCREEN.back[0]).toArray())}, mix(step(${sign}, uGear.x), step(${sign}, uGear.y), uGear.z));`;

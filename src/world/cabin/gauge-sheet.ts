@@ -13,6 +13,7 @@ export const GAUGE_SHEET = {
   heat: [1536, 0, DIAL_FACES.heat.pixels, DIAL_FACES.heat.pixels],
   screen: [1024, 512, ...COURSE_SCREEN.size],
   margin: 4,
+  soft: 1.35,
 } as const;
 
 export function areaShare([left, top, wide, tall]: Area): Area {
@@ -50,7 +51,7 @@ const inset = [GAUGE_SHEET.margin / GAUGE_SHEET.size[0], GAUGE_SHEET.margin / GA
 export const GAUGE_FACE = `
 bool onMain = vMapUv.x < ${glsl(mainWide)}, onScreen = !onMain && vMapUv.y > ${glsl(screenTop)};
 vec2 faceStart = onMain ? vec2(0.0) : ${vector([screenLeft, screenTop])}, faceSize = onMain ? ${vector([mainWide, mainTall])} : ${vector([screenWide, screenTall])};
-vec2 faceAt = (vMapUv - faceStart) / faceSize, faceAcross = dFdx(vMapUv), faceDown = dFdy(vMapUv);
+vec2 faceAt = (vMapUv - faceStart) / faceSize, faceAcross = dFdx(vMapUv) * ${glsl(GAUGE_SHEET.soft)}, faceDown = dFdy(vMapUv) * ${glsl(GAUGE_SHEET.soft)};
 vec2 faceSpot = onScreen ? clamp(vMapUv, ${vector([screenLeft + inset[0], screenTop + inset[1]])}, ${vector([screenLeft + screenWide - inset[0], screenTop + screenTall - inset[1]])}) : vMapUv;
 diffuseColor.rgb *= textureGrad(map, faceSpot, faceAcross, faceDown).rgb;
 faceAcross /= faceSize;
