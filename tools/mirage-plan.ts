@@ -27,6 +27,7 @@ import { townShare } from './coast/land.ts';
 import { LIGHT_POINTS, lightPoints } from './light-points.ts';
 import { DAY, DUSK, NIGHT, SKY_SHOT, skyTurn } from '../src/world/mirage/sky.ts';
 import { buildTunnel } from '../src/world/mirage/tunnel.ts';
+import { VILLAGE_SHOW } from '../src/world/mirage/village.ts';
 
 type Triple = readonly [number, number, number];
 
@@ -39,7 +40,7 @@ const SURFACE: Readonly<Record<string, string>> = {
   headwall: 'stone', 'front-plates': 'concrete', 'bridge-curb': 'concrete', 'bridge-piers': 'concrete', barrier: 'concrete', monorail: 'concrete', trim: 'concrete', facade: 'concrete', paving: 'sidewalk', quay: 'sidewalk', pier: 'sidewalk', road: 'asphalt', house: 'house', 'harbour-wall': 'stucco', 'harbour-trim': 'stucco', 'harbour-quay': 'stucco',
 };
 const GLOW = { shop: [0.34, 0.22, 0.12], room: [0.062, 0.041, 0.022], house: [0.05, 0.03, 0.014] } as const;
-const OFFSET = 0.07, INWARD = 0.2, STATE = { day: 100, night: 1560, tunnel: 890 } as const, LATE = ['barrier', 'monorail'], UNBAKED = ['flora', 'paint', 'bridge-footings', 'bridge-gussets', FOOTING.name, STREET_FLAGS.name, PAPER.name, RAIL_LAMPS.name, SHOULDER.name];
+const OFFSET = 0.07, INWARD = 0.2, STATE = { day: 100, night: 1560, tunnel: 890 } as const, LATE = ['barrier', 'monorail'], UNBAKED = ['flora', 'paint', 'bridge-footings', 'bridge-gussets', FOOTING.name, STREET_FLAGS.name, PAPER.name, RAIL_LAMPS.name, SHOULDER.name, VILLAGE_SHOW.name];
 const BESIDE = { flank: [16, 50], out: [-24, 16] } as const;
 const SOUP = { reach: 900, flat: 1e-7, brightest: 0.9, sea: [0.03, 0.06, 0.07] } as const;
 

@@ -4,12 +4,13 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { buildTrack, frameAlong } from '../../../sim/track.ts';
+import { balconyColours, COLOURS } from './balcony-colours.ts';
 import { HOUSE_ROW, loadDress } from './dress.ts';
 import { createMirageUniforms } from './finish.ts';
 import { loadKit } from './kit.ts';
 import { DAY } from './sky.ts';
 import { TOWN_BAYS } from './town-bays.ts';
-import { balcony, balconyAt, buildTownLife, frontOf, HUNG_LIGHT, LAUNDRY_WIND, LEDGE_LIGHT, roofOf, tank, TOWN_LIFE, washing } from './town-life.ts';
+import { balcony, balconyAt, buildTownLife, CLOTH_PAINT, frontOf, HUNG_LIGHT, LAUNDRY_WIND, LEDGE_LIGHT, roofOf, tank, TOWN_LIFE, washing } from './town-life.ts';
 import { TOWN_SKIN } from './town-skin.ts';
 import { loneHouses } from './town.ts';
 
@@ -95,7 +96,7 @@ test('the harbour street renders the moving fabric on instanced, probe-lit lines
       const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
       Reflect.apply(mesh.material.onBeforeCompile, mesh.material, [shader, null]);
       assert.equal(shader.uniforms.uTime, shared.uTime);
-      assert.ok(shader.vertexShader.includes(LAUNDRY_WIND.body) && shader.fragmentShader.includes('probeLight('));
+      assert.ok(shader.vertexShader.includes(LAUNDRY_WIND.body) && shader.fragmentShader.includes('probeLight(') && shader.fragmentShader.includes(CLOTH_PAINT));
       for (let i = 0; i < mesh.count; i++) {
         mesh.getMatrixAt(i, place);
         const centre = new THREE.Vector3().setFromMatrixPosition(place);
@@ -156,6 +157,14 @@ test('a house far from every other is lone, a street is not', () => {
     houses[row * wide + HOUSE_ROW.z] = z;
   });
   assert.deepEqual(loneHouses(houses), [false, false, false, false, true]);
+});
+
+test('a cloth too far away for its own pixels keeps real paint, so no black dots twinkle in the haze', () => {
+  const { size, columns, palettes, stripe } = COLOURS, made = balconyColours(palettes[1], 0), colour = made.getAttribute('color'), seen = 2 * 250 * Math.tan(Math.PI / 6) / 1080, across = size[0] / columns;
+  let steepest = 0;
+  for (let i = 0; i < columns; i++) steepest = Math.max(steepest, Math.abs(colour.getX(i + 1 + 5 * (columns + 1)) - colour.getX(i + 5 * (columns + 1))));
+  assert.ok(stripe * columns > 1 && steepest * seen / 2 / across > 1, 'read half a pixel past its corner, the paint leaves what paint can be');
+  assert.match(CLOTH_PAINT, /^diffuseColor\.rgb = clamp\(diffuseColor\.rgb, 0\.0, 1\.0\);/);
 });
 
 test('washing is faded by day, never a row of pure colours', () => {

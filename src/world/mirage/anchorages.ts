@@ -6,6 +6,7 @@ import { coarseLocator } from './ground-plan.ts';
 import { HARBOUR, harbourPlace } from './harbour.ts';
 import { portMatrix } from './port.ts';
 import { besideLine, clearOfLine, seaLine } from './sea-line.ts';
+import { edgeAt, facingAt, spotAt, VILLAGE, villageWaters } from './village-plan.ts';
 import { depthAt } from './water.ts';
 
 type Span = readonly [number, number];
@@ -106,6 +107,14 @@ function atWall(track: Track, random: Random): FleetBoat[] {
   }).filter(() => random() < share);
 }
 
+export function villageBoats(track: Track): FleetBoat[] {
+  const { berths, berth: { gap, sway, turn, lamp } } = VILLAGE;
+  return berths.map(([station, size, paint], i): FleetBoat => {
+    const [x, z] = spotAt(track, station, edgeAt(station) - gap - KINDS.fisher.stern * size), [dx, dz] = facingAt(track, station, 0);
+    return { kind: 'fisher', x, z, yaw: Math.atan2(dx, dz) + Math.sin(i * turn) * sway, size, paint, lamp: i % lamp === 0, moored: true, tender: false, raft: -1 };
+  });
+}
+
 function atPort(): (x: number, z: number) => boolean {
   const inPort = portMatrix().invert(), place = new THREE.Vector3(), { from, to, sea } = ANCHORED.port;
   return (x, z) => {
@@ -151,5 +160,6 @@ export function planFleet(track: Track, shore: Uint8Array): FleetBoat[] {
     frameAlong(track, from + i * every, at);
     if (random() < share) anchor([kind], at.x + at.nx * aside, at.z + at.nz * aside, 12, kind === 'dinghy' ? undefined : scale);
   }
-  return fleet;
+  const taken = villageWaters(track);
+  return [...fleet.filter(({ x, z }) => !taken(x, z)), ...villageBoats(track)];
 }

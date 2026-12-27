@@ -14,6 +14,7 @@ import { HULL_MAP, hullMap } from './hull-map.ts';
 import { PROBE_PARS } from './probes.ts';
 import { offShore, SEA_WEATHER, seaWeather } from './sea-weather.ts';
 import { handOver } from './sky.ts';
+import { quayRings } from './village-works.ts';
 
 export const WATER = {
   size: 3000,
@@ -206,7 +207,7 @@ const glsl = (value: number): string => (Number.isInteger(value) ? value.toFixed
 const tint = (colour: readonly number[]): string => `vec3(${colour.map(glsl).join(', ')})`;
 
 function hullTexture(track: Track, shore: Uint8Array): { readonly texture: THREE.DataTexture; readonly at: THREE.Vector3 } {
-  const { pixels, at } = hullMap(planFleet(track, shore)), texture = new THREE.DataTexture(pixels, HULL_MAP.size, HULL_MAP.size, THREE.RedFormat);
+  const { pixels, at } = hullMap(planFleet(track, shore), quayRings(track)), texture = new THREE.DataTexture(pixels, HULL_MAP.size, HULL_MAP.size, THREE.RedFormat);
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
   texture.unpackAlignment = 1;
   texture.needsUpdate = true;

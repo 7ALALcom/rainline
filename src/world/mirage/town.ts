@@ -33,6 +33,16 @@ type Level = (typeof TOWN.levels)[number]['name'];
 
 export const quarterOf = (place: SitePlace): Quarter => (!insideHarbour(place) ? 'hill' : place.lateral < TOWN.street ? 'street' : 'quay');
 
+export interface OwnPaint {
+  readonly wash: number;
+  readonly hue: number;
+  readonly sunk: number;
+}
+
+export interface PaintedDress extends Dress {
+  readonly own?: readonly OwnPaint[];
+}
+
 export interface TownAssets {
   readonly kit: Kit;
   readonly near: { readonly map: THREE.Texture; readonly normalMap: THREE.Texture; readonly surface: THREE.Texture };
@@ -76,19 +86,19 @@ export function loneHouses(houses: Float32Array, neighbours = houseNeighbours(ho
   return neighbours.map((rows) => rows.filter(({ away }) => away < TOWN.lone.reach).length < TOWN.lone.fewest);
 }
 
-export function buildTown(assets: TownAssets, dress: Dress, shared: MirageUniforms, track: Track): TownView {
+export function buildTown(assets: TownAssets, dress: PaintedDress, shared: MirageUniforms, track: Track): TownView {
   const group = new THREE.Group(), wide = Object.keys(HOUSE_ROW).length, { houses, note } = dress, count = houses.length / wide, read = (row: number, field: keyof typeof HOUSE_ROW): number => houses[row * wide + HOUSE_ROW[field]] ?? 0;
   const up = new THREE.Vector3(0, 1, 0), paint = new THREE.Color(), tints = new Float32Array(count * 4), kinds = new Float32Array(count), byPiece = note.houses.map((): number[] => []);
   const places = housePlaces(houses), neighbours = houseNeighbours(places, Math.max(TOWN.lone.reach, TOWN_PAINT.near, TOWN_PAINT.shutters.near)), lone = loneHouses(houses, neighbours);
   const shapes = (level: Level): (THREE.BufferGeometry | undefined)[] => note.houses.map((name) => assets.kit.get(`${name}-${level}`)?.[0]?.geometry), bays = baySheet(shapes('near'), shapes('far')), shade = townShade(dress, shapes('far'));
   const seeds = places.map((_, row) => read(row, 'seed')), { steps, colours } = TOWN_SKIN.shutters, hues = shutterHues(places, seeds, colours.length, neighbours), site = harbourSite(track);
   const churches = places.map((_, row) => TOWN.churches.some((name) => name === note.houses[read(row, 'piece')]));
-  const washes = washHouses(places, seeds, churches, places.map(([x, z]) => quarterOf(site(x, z))), neighbours);
+  const washes = washHouses(places, seeds, churches, places.map(([x, z]) => quarterOf(site(x, z))), neighbours), { own = [] } = dress, ownFrom = count - own.length;
   const spots = createSpots(count, (row, into) => { into.makeRotationAxis(up, read(row, 'yaw')).setPosition(read(row, 'x'), read(row, 'y'), read(row, 'z')); });
   for (let row = 0; row < count; row++) {
-    const { r, g, b } = washed(washes[row] ?? 0, paint.set(note.paints[read(row, 'paint')] ?? '#ffffff'), read(row, 'seed'));
+    const given = own[row - ownFrom], { r, g, b } = washed(given?.wash ?? washes[row] ?? 0, paint.set(note.paints[read(row, 'paint')] ?? '#ffffff'), read(row, 'seed'));
     tints.set([r, g, b, read(row, 'seed')], row * 4);
-    kinds[row] = read(row, 'piece') + (hues[row] ?? 0) / steps;
+    kinds[row] = read(row, 'piece') + (given?.hue ?? hues[row] ?? 0) / steps;
     spots.cut[row] = lone[row] ? -1 : 0;
     byPiece[read(row, 'piece')]?.push(row);
   }

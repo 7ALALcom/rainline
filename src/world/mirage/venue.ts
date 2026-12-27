@@ -27,6 +27,7 @@ import { buildNight } from './night.ts';
 import { loadProbes } from './probes.ts';
 import { createMirageSky } from './sky.ts';
 import { buildTunnel } from './tunnel.ts';
+import { villageDress } from './village-dress.ts';
 import { buildWater } from './water.ts';
 
 export const MIRAGE = {
@@ -69,7 +70,7 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
   if (openingCar && stage.linkOpening) void linkGrid(openingCar, sky.gridLight, lamps.group, ground.group, stage.linkOpening);
   const tunnel = buildTunnel(track, shared);
   yield;
-  const coast = yield* assembleCoast(track, shared, mirageAssets());
+  const coast = yield* assembleCoast(track, shared, { ...mirageAssets(), dress: villageDress(track, mirageAssets().dress) });
   yield;
   const harbour = buildHarbour(track, shared);
   const city = buildNight(track, shared, stage.reflection), bridge = buildBridge(track, shared), monorail = buildMonorail(track, shared);

@@ -3,7 +3,7 @@ import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { between, seededRandom } from '../random.ts';
 import { balconyColours, COLOURS } from './balcony-colours.ts';
 import { fadedDepth } from './crossfade.ts';
-import { HOUSE_ROW, type Dress } from './dress.ts';
+import { HOUSE_ROW } from './dress.ts';
 import type { Facing } from './facing.ts';
 import { finish, type FinishOptions, type MirageUniforms } from './finish.ts';
 import { glslNumber, glslVector } from './glsl.ts';
@@ -11,13 +11,14 @@ import { createHerds, createSpots, measure, patchesOf } from './herd.ts';
 import { Solid, type Triple } from './solid.ts';
 import { type Bay, baysOf, TOWN_BAYS } from './town-bays.ts';
 import { TOWN_SKIN } from './town-skin.ts';
-import { loneHouses, type TownAssets } from './town.ts';
+import { loneHouses, type PaintedDress, type TownAssets } from './town.ts';
 
 export const TOWN_LIFE = {
   seed: 512,
   step: 6,
   reach: 330,
   cell: 48,
+  clear: 2,
   aerials: { share: 0.86, second: 0.42, inset: 0.34, turn: 0.6, sunk: 0.1, below: 0.2, tall: [1.7, 3.3], mast: 0.05, boom: [0.7, 1.25], bars: 5, bar: [0.36, 0.86], thin: 0.024, colour: [0.17, 0.165, 0.16] },
   tanks: { share: 0.4, wide: 0.86, tall: 1.15, foot: 0.24, inset: 0.26, flat: 0.12, near: 0.5, lowest: 0.6, sides: 14, rim: [0.03, 0.05], shoulder: 0.8, lid: [0.36, 0.95], knob: 0.09, colours: [[0.34, 0.36, 0.37], [0.5, 0.47, 0.42], [0.13, 0.15, 0.17]] },
   laundry: { share: 0.62, most: 3, wide: 3.2, cloths: 5, start: 0.02, filled: [0.55, 0.94], sag: 0.03, loose: 0.047, uneven: 0.04, drop: [0.45, 1.05], out: 0.42, storey: 3.1, above: 0.72, inset: 0.24, flat: 0.12, rope: 0.018, kinds: 4, colours: [[0.72, 0.7, 0.65], [0.66, 0.67, 0.68], [0.24, 0.32, 0.42], [0.46, 0.12, 0.09], [0.6, 0.44, 0.2], [0.3, 0.38, 0.28], [0.7, 0.62, 0.56], [0.21, 0.44, 0.53], [0.57, 0.31, 0.26]], keep: 0.47, day: [0.6, 0.56, 0.52] },
@@ -33,6 +34,9 @@ export const TOWN_LIFE = {
 export const HUNG_LIGHT = `#if defined( RE_IndirectDiffuse )
   irradiance = mix(irradiance, dot(irradiance, ${glslVector(TOWN_SKIN.luma)}) * ${glslVector(TOWN_SKIN.light.filled.high)}, ${glslNumber(TOWN_SKIN.light.filled.share)} * (1.0 - uTurn) * (1.0 - uDusk));
 #endif`;
+
+export const CLOTH_PAINT = `diffuseColor.rgb = clamp(diffuseColor.rgb, 0.0, 1.0);
+diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, ${glslVector(TOWN_SKIN.luma)})), diffuseColor.rgb, ${glslNumber(TOWN_LIFE.laundry.keep)}) * mix(${glslVector(TOWN_LIFE.laundry.day)}, vec3(1.0), uTurn);`;
 
 export const LEDGE_LIGHT = `reflectedLight.directDiffuse *= mix(vec3(1.0), ${glslVector(TOWN_SKIN.light.sun)}, (1.0 - uTurn) * (1.0 - ${glslNumber(TOWN_SKIN.light.dusk)} * uDusk));
 ${HUNG_LIGHT}`;
@@ -155,7 +159,7 @@ export interface TownLifeView {
   update(at: Facing): void;
 }
 
-export function buildTownLife(assets: Pick<TownAssets, 'kit'>, dress: Dress, shared: MirageUniforms): TownLifeView {
+export function buildTownLife(assets: Pick<TownAssets, 'kit'>, dress: PaintedDress, shared: MirageUniforms): TownLifeView {
   const group = new THREE.Group(), random = seededRandom(TOWN_LIFE.seed), row = Object.keys(HOUSE_ROW).length, { houses, note } = dress, { aerials, tanks, laundry, balconies } = TOWN_LIFE, chance = seededRandom(balconies.seed), up = new THREE.Vector3(0, 1, 0), still = new THREE.Quaternion(), read = (at: number, field: keyof typeof HOUSE_ROW): number => houses[at * row + HOUSE_ROW[field]] ?? 0;
   const festa = seededRandom(COLOURS.seed), hung = 2 + laundry.kinds;
   const forms = note.houses.map((name) => {
@@ -166,18 +170,18 @@ export function buildTownLife(assets: Pick<TownAssets, 'kit'>, dress: Dress, sha
     const near = assets.kit.get(`${name}-near`)?.[0]?.geometry, doors = (near ? baysOf(near) : []).filter(({ side, storey, low, high, sill, shut, leaved }) => side === 0 && storey > 0 && (shut || leaved) && high - low < balconies.widest && sill > balconies.sill[0] && sill < balconies.sill[1]);
     return { doors, roof: roofOf(geometry), front: frontOf(geometry), box, size: box.getSize(new THREE.Vector3()), middle: box.getCenter(new THREE.Vector3()) };
   });
-  const parts: { readonly kind: number; readonly matrix: THREE.Matrix4 }[] = [], lone = loneHouses(houses);
+  const parts: { readonly kind: number; readonly matrix: THREE.Matrix4 }[] = [], lone = loneHouses(houses), { own = [] } = dress, ownFrom = houses.length / row - own.length;
   for (let at = 0; at < houses.length / row; at++) {
     const form = forms[read(at, 'piece')];
     if (!form || lone[at]) continue;
-    const { size, middle, box } = form, house = new THREE.Matrix4().makeRotationAxis(up, read(at, 'yaw')).setPosition(read(at, 'x'), read(at, 'y'), read(at, 'z'));
+    const lowest = (own[at - ownFrom]?.sunk ?? Number.NEGATIVE_INFINITY) + TOWN_LIFE.clear, { size, middle, box } = form, house = new THREE.Matrix4().makeRotationAxis(up, read(at, 'yaw')).setPosition(read(at, 'x'), read(at, 'y'), read(at, 'z'));
     const put = (kind: number, place: Spot, scale: Spot, turn = 0): void => {
       parts.push({ kind, matrix: new THREE.Matrix4().compose(new THREE.Vector3(...place), turn === 0 ? still : new THREE.Quaternion().setFromAxisAngle(up, turn), new THREE.Vector3(...scale)).premultiply(house) });
     };
     const across = (share: number): number => middle.x + size.x * (random() - 0.5) * 2 * (0.5 - share), deep = (share: number): number => middle.z + size.z * (random() - 0.5) * 2 * (0.5 - share);
     for (const share of [aerials.share, aerials.second]) {
       const ax = across(aerials.inset), az = deep(aerials.inset), foot = form.roof(ax, az), tall = between(random, aerials.tall[0], aerials.tall[1]), turn = between(random, -aerials.turn, aerials.turn), boom = between(random, aerials.boom[0], aerials.boom[1]);
-      if (random() > share || !Number.isFinite(foot)) continue;
+      if (random() > share || foot < lowest || !Number.isFinite(foot)) continue;
       put(0, [ax, foot + tall / 2 - aerials.sunk, az], [aerials.mast, tall, aerials.mast]);
       put(0, [ax, foot + tall - aerials.below, az], [aerials.thin, aerials.thin, boom], turn);
       for (let bar = 0; bar < aerials.bars; bar++) {
@@ -190,7 +194,7 @@ export function buildTownLife(assets: Pick<TownAssets, 'kit'>, dress: Dress, sha
     const hungRows: [number, number][] = [];
     for (let line = 0; line < laundry.most; line++) {
       const lx = across(laundry.inset), ly = laundry.storey * (1 + Math.floor(random() * Math.max(1, size.y / laundry.storey - 2))) + laundry.above, half = laundry.wide / 2, wall = form.front(lx, ly), kind = 2 + Math.floor(random() * laundry.kinds);
-      if (random() > laundry.share || !Number.isFinite(wall) || lx - half < box.min.x || lx + half > box.max.x) continue;
+      if (random() > laundry.share || ly < lowest || !Number.isFinite(wall) || lx - half < box.min.x || lx + half > box.max.x) continue;
       if ([-half, half].some((off) => Math.abs(form.front(lx + off, ly) - wall) > laundry.flat)) continue;
       if (hungRows.some(([x, y]) => y === ly && Math.abs(x - lx) < laundry.wide + laundry.rope)) continue;
       hungRows.push([lx, ly]);
@@ -201,7 +205,7 @@ export function buildTownLife(assets: Pick<TownAssets, 'kit'>, dress: Dress, sha
     let built = chance() < balconies.houses ? 0 : balconies.most;
     for (const door of form.doors) {
       const [x, y] = balconyAt(door), wall = form.front(x, y + balconies.tall), chosen = chance() < balconies.share, washed = chance() < balconies.washed, kind = 2 + Math.floor(chance() * laundry.kinds);
-      if (!chosen || built >= balconies.most || !Number.isFinite(wall) || [-1, 1].some((off) => Math.abs(form.front(x + off * balconies.wide / 2, y + balconies.tall) - wall) > balconies.flat)) continue;
+      if (!chosen || y < lowest || built >= balconies.most || !Number.isFinite(wall) || [-1, 1].some((off) => Math.abs(form.front(x + off * balconies.wide / 2, y + balconies.tall) - wall) > balconies.flat)) continue;
       put(hung, [x, y, wall], [1, 1, 1]);
       if (washed) put(kind, [x, y + balconies.tall, wall + balconies.deep + balconies.over], [balconies.cloth[0], balconies.cloth[1], 1]);
       else if (!dressed && festa() < COLOURS.share) {
@@ -215,7 +219,7 @@ export function buildTownLife(assets: Pick<TownAssets, 'kit'>, dress: Dress, sha
   const gone = { world: 'both', fade: 'detail', probes: true } as const satisfies FinishOptions, spots = createSpots(parts.length, (row, into) => { into.copy(parts[row]?.matrix ?? new THREE.Matrix4()); }), herds = createHerds(shared);
   spots.cut.fill(1);
   const steel = finish(new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...aerials.colour), roughness: 0.6, metalness: 0.2, alphaToCoverage: true }), shared, 'town-aerial', { ...gone, family: 'strands', slim: true, fragment: 'diffuseColor.a *= clamp(vSlim * 2.6, 0.0, 1.0);' });
-  const cloth = finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: linen.roughness, side: THREE.DoubleSide }), shared, 'town-laundry', { ...gone, lit: HUNG_LIGHT, fragment: `diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, ${glslNumber(laundry.keep)}) * mix(${glslVector(laundry.day)}, vec3(1.0), uTurn);`, vertex: LAUNDRY_WIND });
+  const cloth = finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: linen.roughness, side: THREE.DoubleSide }), shared, 'town-laundry', { ...gone, lit: HUNG_LIGHT, fragment: CLOTH_PAINT, vertex: LAUNDRY_WIND });
   const vat = finish(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6 }), shared, 'town-tank', { ...gone, fragment: `float tankWho = shardHash(floor(vMirage.xz / 3.0));\ndiffuseColor.rgb = tankWho < 0.4 ? vec3(${tanks.colours[0].join(', ')}) : tankWho < 0.75 ? vec3(${tanks.colours[1].join(', ')}) : vec3(${tanks.colours[2].join(', ')});` });
   const { every, wide: thin, least, melts, colour: iron } = balconies.bars, railing = glslNumber(balconies.panel - 0.5), ledge = finish(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, alphaToCoverage: true }), shared, 'town-balcony', {
     ...gone, lit: LEDGE_LIGHT, vertex: { declare: 'varying vec2 vLedge;', body: 'vLedge = uv;' }, declare: 'varying vec2 vLedge;',

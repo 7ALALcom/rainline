@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { SKY } from '../../../sim/mirage/sky-way.ts';
-import { buildTrack, type Track } from '../../../sim/track.ts';
-import { ANCHORAGES, ANCHORED, floats, headingAt, KINDS, MOORINGS, planFleet, type BoatKind } from './anchorages.ts';
+import { buildTrack, locate as locateOn, type Track } from '../../../sim/track.ts';
+import { ANCHORAGES, ANCHORED, floats, headingAt, KINDS, MOORINGS, planFleet, villageBoats, type BoatKind } from './anchorages.ts';
 import { boatMatrix } from './fleet.ts';
 import { coarseLocator } from './ground-plan.ts';
 import { HARBOUR, harbourPlace } from './harbour.ts';
@@ -15,6 +15,7 @@ import type { LandNote } from './land.ts';
 import { openPack } from './pack.ts';
 import { portMatrix } from './port.ts';
 import { lineAway, seaLine } from './sea-line.ts';
+import { edgeAt, VILLAGE } from './village-plan.ts';
 import { depthAt } from './water.ts';
 
 await MeshoptDecoder.ready;
@@ -22,7 +23,7 @@ await MeshoptDecoder.ready;
 const bytes = (path: string): ArrayBuffer => new Uint8Array(readFileSync(path)).buffer;
 const shore = new Uint8Array(openPack<LandNote>(bytes('public/mirage/coast/land.bin'), MeshoptDecoder).part('shore'));
 const track = buildTrack(MIRAGE_COAST), fleet = planFleet(track, shore), bay = fleet.filter(({ moored }) => !moored), locate = coarseLocator(track);
-const BERTH = { clear: 0.9, near: 1.6, deep: 1 } as const;
+const BERTH = { clear: 0.9, near: 1.6, deep: 1 } as const, own = new Set(villageBoats(track).map(({ x }) => x));
 
 function lineSide({ samples }: Track, x: number, z: number): number {
   let least = Infinity, side = 0;
@@ -87,7 +88,7 @@ test('the way of the plane and the speedboat stays free, with a few boats close 
 });
 
 test('the boats at the harbour wall lie with their stern to it, side by side', () => {
-  const wall = harbourPlace(track), [ox, oz] = wall.place(0, 0), [ix, iz] = wall.place(0, 1), corner = new THREE.Vector3(), moored = fleet.filter((boat) => boat.moored), front = HARBOUR.quay.back - HARBOUR.quay.deep / 2;
+  const wall = harbourPlace(track), [ox, oz] = wall.place(0, 0), [ix, iz] = wall.place(0, 1), corner = new THREE.Vector3(), moored = fleet.filter((boat) => boat.moored && !own.has(boat.x)), front = HARBOUR.quay.back - HARBOUR.quay.deep / 2;
   const behind = (x: number, z: number): number => (x - ox) * (ix - ox) + (z - oz) * (iz - oz);
   assert.ok(moored.length > 15, String(moored.length));
   moored.forEach((boat, i) => {
@@ -99,4 +100,22 @@ test('the boats at the harbour wall lie with their stern to it, side by side', (
     const next = moored[i + 1];
     if (next) assert.ok(Math.hypot(next.x - boat.x, next.z - boat.z) > boat.size * KINDS[boat.kind].half + next.size * KINDS[next.kind].half + 0.3, `boat ${i} touches its neighbour`);
   });
+});
+
+test('the fishing boats of the village lie with their stern to the quay, clear of it, of each other and of the way', () => {
+  const boats = fleet.filter(({ x }) => own.has(x)), line = seaLine(track), corner = new THREE.Vector3(), { half, stern } = KINDS.fisher;
+  assert.equal(boats.length, VILLAGE.berths.length);
+  boats.forEach((boat, i) => {
+    const matrix = boatMatrix(boat);
+    for (const side of [-1, 1]) {
+      corner.set(side * half * 0.78, 0, -stern).applyMatrix4(matrix);
+      const { progress, lateral } = locateOn(track, corner.x, corner.z, null), off = edgeAt(progress) - lateral;
+      assert.ok(off > 0.6 && off < 2.2, `boat ${i} lies ${off.toFixed(2)} m off the quay`);
+      corner.set(side * half, 0, stern).applyMatrix4(matrix);
+      assert.ok(lineAway(line, corner.x, corner.z, 1700, SKY.closes) > 29, `boat ${i} sticks into the way`);
+    }
+    assert.ok(depthAt(shore, boat.x, boat.z) > BERTH.deep, `boat ${i} is aground`);
+    for (const other of fleet) if (other !== boat) assert.ok(Math.hypot(other.x - boat.x, other.z - boat.z) > (boat.size + other.size) * half * 0.9, `boat ${i} touches another`);
+  });
+  assert.ok(new Set(boats.map(({ paint }) => paint)).size >= 7);
 });

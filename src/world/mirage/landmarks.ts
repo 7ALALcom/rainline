@@ -28,6 +28,7 @@ import { buildSkyRamp } from './sky-ramp.ts';
 import { buildSlipway } from './slipway.ts';
 import { buildSwell } from './swell.ts';
 import { buildTrackingStation } from './tracking-station.ts';
+import { buildVillage } from './village.ts';
 
 export interface LandmarkView {
   readonly dt: number;
@@ -79,6 +80,7 @@ export const LANDMARKS: readonly LandmarkMaker[] = [
   buildNightMarks,
   buildPort,
   buildFleet,
+  buildVillage,
   buildSeaMarks,
   buildRumble,
   buildRiseDust,

@@ -45,15 +45,43 @@ export interface HullMap {
   readonly at: readonly [x: number, z: number, half: number];
 }
 
-export function hullMap(fleet: readonly FleetBoat[]): HullMap {
-  const { size, inset, reach, long, margin } = HULL_MAP, pixels = new Uint8Array(size * size).fill(255), xs = fleet.map(({ x }) => x), zs = fleet.map(({ z }) => z);
-  const west = Math.min(...xs), east = Math.max(...xs), south = Math.min(...zs), north = Math.max(...zs), at = [(west + east) / 2, (south + north) / 2, Math.max(east - west, north - south) / 2 + margin] as const, step = at[2] * 2 / size, around = Math.ceil((reach + long) / step);
+export type Ring = readonly (readonly [x: number, z: number])[];
+
+const spanOf = (values: readonly number[]): readonly [low: number, high: number] => [Math.min(...values), Math.max(...values)];
+
+export function hullMap(fleet: readonly FleetBoat[], walls: readonly Ring[] = []): HullMap {
+  const { size, inset, reach, long, margin } = HULL_MAP, pixels = new Uint8Array(size * size).fill(255);
+  const [west, east] = spanOf(fleet.map(({ x }) => x)), [south, north] = spanOf(fleet.map(({ z }) => z)), at = [(west + east) / 2, (south + north) / 2, Math.max(east - west, north - south) / 2 + margin] as const, step = at[2] * 2 / size, around = Math.ceil((reach + long) / step);
+  const cell = (metres: number, middle: number): number => Math.floor((metres - middle + at[2]) / step), centre = (index: number, middle: number): number => (index + 0.5) * step - at[2] + middle, first = (index: number): number => Math.max(index, 0), last = (index: number): number => Math.min(index, size - 1);
+  const mark = (i: number, away: number): void => {
+    const value = Math.round(clamp((away + inset) / (reach + inset), 0, 1) * 255);
+    if (value < (pixels[i] ?? 255)) pixels[i] = value;
+  };
   for (const { x, z, yaw, size: scale, kind } of fleet) {
-    const column = Math.floor((x - at[0] + at[2]) / step), row = Math.floor((z - at[1] + at[2]) / step), cos = Math.cos(yaw), sin = Math.sin(yaw);
-    for (let r = Math.max(row - around, 0); r <= Math.min(row + around, size - 1); r++) for (let c = Math.max(column - around, 0); c <= Math.min(column + around, size - 1); c++) {
-      const dx = (c + 0.5) * step - at[2] + at[0] - x, dz = (r + 0.5) * step - at[2] + at[1] - z, away = hullAway((dx * cos - dz * sin) / scale, (dx * sin + dz * cos) / scale, kind) * scale;
-      const value = Math.round(clamp((away + inset) / (reach + inset), 0, 1) * 255), i = r * size + c;
-      if (value < (pixels[i] ?? 255)) pixels[i] = value;
+    const column = cell(x, at[0]), row = cell(z, at[1]), cos = Math.cos(yaw), sin = Math.sin(yaw);
+    for (let r = first(row - around); r <= last(row + around); r++) for (let c = first(column - around); c <= last(column + around); c++) {
+      const dx = centre(c, at[0]) - x, dz = centre(r, at[1]) - z;
+      mark(r * size + c, hullAway((dx * cos - dz * sin) / scale, (dx * sin + dz * cos) / scale, kind) * scale);
+    }
+  }
+  for (const ring of walls) {
+    const [left, right] = spanOf(ring.map(([x]) => x)), [low, high] = spanOf(ring.map(([, z]) => z)), from = first(cell(left - reach, at[0])), under = first(cell(low - reach, at[1])), wide = last(cell(right + reach, at[0])) - from + 1, tall = last(cell(high + reach, at[1])) - under + 1;
+    if (wide < 1 || tall < 1) continue;
+    const far = reach * reach, away = new Float32Array(wide * tall).fill(far), sides = ring.map((to, i) => ({ from: ring[(i + ring.length - 1) % ring.length] ?? to, to }));
+    for (const { from: [ax, az], to: [bx, bz] } of sides) {
+      const along = bx - ax, across = bz - az, square = Math.max(along * along + across * across, LEAST);
+      for (let r = first(cell(Math.min(az, bz) - reach, at[1])); r <= last(cell(Math.max(az, bz) + reach, at[1])); r++) for (let c = first(cell(Math.min(ax, bx) - reach, at[0])); c <= last(cell(Math.max(ax, bx) + reach, at[0])); c++) {
+        const dx = centre(c, at[0]) - ax, dz = centre(r, at[1]) - az, share = clamp((dx * along + dz * across) / square, 0, 1), i = (r - under) * wide + c - from;
+        away[i] = Math.min(away[i] ?? far, (dx - along * share) ** 2 + (dz - across * share) ** 2);
+      }
+    }
+    for (let r = 0; r < tall; r++) {
+      const z = centre(under + r, at[1]), crossed = sides.flatMap(({ from: [ax, az], to: [bx, bz] }) => (az > z !== bz > z ? [ax + (bx - ax) * (z - az) / (bz - az)] : [])).sort((a, b) => a - b);
+      for (let c = 0, passed = 0; c < wide; c++) {
+        const x = centre(from + c, at[0]), metres = Math.sqrt(away[r * wide + c] ?? far);
+        while ((crossed[passed] ?? Infinity) < x) passed++;
+        mark((under + r) * size + from + c, passed % 2 === 1 ? -metres : metres);
+      }
     }
   }
   return { pixels, at };

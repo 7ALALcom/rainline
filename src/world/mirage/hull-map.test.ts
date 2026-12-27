@@ -8,7 +8,7 @@ import { buildTrack } from '../../../sim/track.ts';
 import { readModel } from '../../render/models.ts';
 import { planFleet } from './anchorages.ts';
 import { boatMatrix, FLEET, RIG } from './fleet.ts';
-import { HULL_MAP, hullAway, hullMap, HULLS } from './hull-map.ts';
+import { HULL_MAP, hullAway, hullMap, HULLS, type Ring } from './hull-map.ts';
 import type { LandNote } from './land.ts';
 import { shapeOf } from './landmark-skin.ts';
 import { openPack } from './pack.ts';
@@ -55,4 +55,19 @@ test('every kind of hull has its own outline: long ones reach further and the bo
     assert.ok(bow - stern < HULL_MAP.long * 2);
   }
   assert.ok(hullAway(1.74, 0, 'launch') < 0 && hullAway(1.74, 0, 'yacht') > 0);
+});
+
+test('walls lie in the same map as the hulls: their distance grows outside and turns negative inside', () => {
+  const { reach, inset, size } = HULL_MAP, wall: Ring = [[-60, 40], [-20, 40], [-20, 52], [-30, 52], [-30, 70], [-60, 70]], { pixels, at: [x0, z0, half] } = hullMap(fleet, [wall]), step = half * 2 / size, slack = step * 0.75 + (reach + inset) / 255;
+  const cell = (metres: number, middle: number): number => Math.floor((metres - middle + half) / step), read = (x: number, z: number): number => (pixels[cell(z, z0) * size + cell(x, x0)] ?? 255) / 255 * (reach + inset) - inset;
+  const alone = hullMap(fleet).pixels, bare = (x: number, z: number): boolean => alone[cell(z, z0) * size + cell(x, x0)] === 255;
+  const spots = [[-40, 37, 3], [-40, 30, 10], [-17, 46, 3], [-16, 37, 5], [-25, 55, 3], [-40, 45, -inset], [-58, 68, -inset], [-24, 46, -inset], [-90, 55, reach]] as const;
+  assert.ok(spots.every(([x, z]) => bare(x, z)), 'a boat lies beside the wall of this test');
+  for (const [x, z, away] of spots) assert.ok(Math.abs(read(x, z) - away) < slack, `${x}, ${z}: ${read(x, z).toFixed(2)} for ${away}`);
+});
+
+test('a map without walls is the map of the boats alone', () => {
+  const alone = hullMap(fleet), far = hullMap(fleet, [[[9000, 9000], [9010, 9000], [9010, 9010]]]);
+  assert.deepEqual(far.pixels, alone.pixels);
+  assert.deepEqual(hullMap(fleet, []).at, alone.at);
 });
