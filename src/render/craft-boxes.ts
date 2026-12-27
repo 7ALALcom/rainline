@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, lerp } from '../../sim/math.ts';
 import { foredeckShare, type CraftParts } from '../../sim/mirage/craft.ts';
 import { SEA_LEVEL } from '../../sim/mirage/sky-way.ts';
+import type { VoyageKit } from '../../sim/mirage/voyage.ts';
 import type { Corner } from './screen-bounds.ts';
 
 export const CRAFT_BOXES = {
@@ -14,6 +15,9 @@ export const CRAFT_BOXES = {
   stem: { low: [-0.1, 0.2, 1.4], high: [0.62, 0.56, 3.05] },
   bow: { from: 0.48, to: 0.71, short: 2.05 },
   nozzle: { low: [-0.1, 0.12, -2.6], high: [0.6, 0.8, -2.3] },
+  drill: { low: [-0.1, -1.95, 2.2], high: [2.6, 3.15, 4.7] },
+  rockets: { low: [0.05, 0.6, -3.35], high: [1.2, 1.72, -1.4] },
+  sunk: 1.6,
   loose: 0.22,
   none: 9,
   doused: 0.13,
@@ -24,7 +28,7 @@ export const CRAFT_BOXES = {
 
 type Box = { readonly low: Corner; readonly high: Corner };
 
-const BOXES = 6, AT = { wings: 0, canards: 1, hull: 2, nozzle: 3, nose: 4, tail: 5 } as const;
+const BOXES = 8, AT = { wings: 0, canards: 1, hull: 2, nozzle: 3, nose: 4, tail: 5, drill: 6, rockets: 7 } as const;
 
 export const CRAFT_GLSL = `uniform vec4 uCraft; uniform vec4 uCraftSea; uniform vec3 uCraftLow[${BOXES}], uCraftHigh[${BOXES}];
 bool withinCraft(vec3 place){
@@ -75,13 +79,16 @@ export class CraftBoxes {
     this.clear();
   }
 
-  follow({ elements }: THREE.Matrix4, parts: CraftParts | null | undefined): void {
+  follow({ elements }: THREE.Matrix4, parts: CraftParts | null | undefined, kit?: VoyageKit): void {
     this.state.set(0, this.car.low[2], 0, 1);
     this.clear();
     if (!unfolded(parts)) return;
-    const { wings, canards, hull, stem, nozzle, spray, nose, empennage, stern, none, doused } = CRAFT_BOXES, afloat = parts.wheels > 0, loose = afloat ? CRAFT_BOXES.loose : 0;
+    const { wings, canards, hull, stem, nozzle, spray, nose, empennage, stern, drill, rockets, sunk, none, doused } = CRAFT_BOXES, afloat = parts.wheels > 0, loose = afloat ? CRAFT_BOXES.loose : 0;
     this.state.x = 1;
-    this.sea.set(elements[1], elements[5], elements[9], elements[13] - SEA_LEVEL - spray);
+    if (SEA_LEVEL - elements[13] > sunk) this.sea.set(0, 1, 0, none);
+    else this.sea.set(elements[1], elements[5], elements[9], elements[13] - SEA_LEVEL - spray);
+    if (kit && kit.head > 0) this.put(AT.drill, drill, 0, drill.high[2]);
+    if (kit && kit.rockets > 0) this.put(AT.rockets, rockets, 0, rockets.high[2]);
     if (parts.wings > 0) {
       this.put(AT.wings, wings, 0, wings.high[2], wingTop(parts));
       this.put(AT.nose, nose, loose, nose.high[2]);

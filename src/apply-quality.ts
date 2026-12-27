@@ -1,11 +1,13 @@
 import type { QualityTier } from './render/quality.ts';
 import { clearSkyBlend } from './render/quality/clear-sky-blend.ts';
+import { rocketFlameSteps } from './render/quality/rocket-flame-steps.ts';
 import { shadowMapSize } from './render/quality/shadow-map-size.ts';
 import { shutter } from './render/quality/shutter.ts';
 import { tarSeal } from './render/quality/tar-seal.ts';
 import { vehicleReflectionInterval } from './render/quality/vehicle-reflection-interval.ts';
 import type { Stage } from './render/stage.ts';
 import type { ActiveVenue } from './venue-session.ts';
+import { flameSteps } from './world/voyage/flame-steps.ts';
 
 export function applyQualityTier(stage: Stage, active: ActiveVenue, tier: QualityTier): void {
   stage.applyTier(tier);
@@ -14,4 +16,5 @@ export function applyQualityTier(stage: Stage, active: ActiveVenue, tier: Qualit
   active.vehicleProbe?.setInterval(vehicleReflectionInterval(tier));
   active.venue.road.tarSeal.value = Number(tarSeal(tier));
   active.venue.road.streaks.value = Number(shutter(tier));
+  flameSteps.value = rocketFlameSteps(tier);
 }

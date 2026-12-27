@@ -23,6 +23,7 @@ const SURFACE = { road: roadLift, deck: deckHeight } as const;
 export interface CarLamps {
   readonly group: THREE.Group;
   update(station: number, flight?: Flight | null): void;
+  rest(): void;
 }
 
 export interface Flight extends Place {
@@ -81,6 +82,9 @@ export function createCarLamps(track: Track, blaze: Blaze): CarLamps {
         lamp.color.lerp(tint.setRGB(...aloft.colour), taken);
         lamp.intensity = lerp(near.power, aloft.power, taken);
       });
+    },
+    rest() {
+      for (const lamp of lamps) lamp.intensity = 0;
     },
   };
 }

@@ -108,6 +108,18 @@ export function sailsOn(along: number | null): boolean {
   return v < MARK.under || v > MARK.wings + ROAD_RACE.wakes;
 }
 
+export function fitOnce(work: () => Promise<void> | undefined) {
+  let fitted = false, fitting: Promise<void> | null = null;
+  const run = async (): Promise<void> => {
+    await work();
+    fitted = true;
+  };
+  return {
+    get fitted() { return fitted; },
+    fit: (): Promise<void> => fitting ??= run().catch((error: unknown) => console.error(error)),
+  };
+}
+
 export function createRoadRace({ stage, hud, capture, search, drive, paint, bank, passed }: RoadRaceOptions) {
   const random = capture ? seededRandom(ROAD_RACE.captureSeed) : Math.random, passBys = createPassByTracker(), calls = createRoadCalls(), haze = createRoadHaze();
   let here: ActiveVenue | null = null, road: ReturnType<typeof createRoadTraffic> | null = null, field: Rivals | null = null;
@@ -120,10 +132,11 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
   helm.rotation.order = 'YXZ';
   let over = false, staged: StagedHits | null = null, pools: RivalPools | null = null, fx: RivalFx | null = null;
 
-  const opens = voyageAsked(search), finishAt = (): number | null => (here && racing && laps ? laps * here.track.length : null);
+  const opens = voyageAsked(search), waits = capture && !startsOnGrid(search), finishAt = (): number | null => (here && racing && laps ? laps * here.track.length : null);
+  const kit = fitOnce(() => here?.carVisual.fitVoyage?.((part) => stage.settleIn(part)));
   const loadVoyage = async (): Promise<void> => {
     const trip = drive().prime();
-    if (trip) await here?.venue.voyage?.load(trip);
+    if (trip && here) await Promise.all([here.venue.voyage?.load(trip), kit.fit()]);
   };
   const away = (): boolean => drive().voyage !== null, forkWay = (): ForkWay => (drive().way.name === 'bridge' ? 'bridge' : 'sky');
 
@@ -187,7 +200,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
   }
 
   const ready = async (): Promise<void> => {
-    await Promise.all([traffic ? carsLoading : null, racing ? rivalsLoading : null, capture && opens && drive().way.name !== 'bridge' ? loadVoyage() : null]);
+    await Promise.all([traffic ? carsLoading : null, racing ? rivalsLoading : null, waits && opens && drive().way.name !== 'bridge' ? loadVoyage() : null]);
   };
 
   let changing = false, requested = 0;
@@ -265,7 +278,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
         if (pass) passed(pass.heavy, pass.intensity);
       }
       if (!traffic && !racing) return;
-      const taken = contacts.take(), { call, points } = calls.step({ distance: car.distance, lateral: car.lateral, speed: car.speed, sunk: (last?.ride.sunk ?? 0) > 0, traffic, rivals: racing?.rivals ?? [], contacts: taken, way: drive().way.name, aloft: isAloft(last?.ride.craft) }, dt);
+      const taken = contacts.take(), { call, points } = calls.step({ distance: car.distance, lateral: car.lateral, speed: car.speed, sunk: (last?.ride.sunk ?? 0) > 0 || away(), traffic, rivals: racing?.rivals ?? [], contacts: taken, way: drive().way.name, aloft: isAloft(last?.ride.craft) }, dt);
       staged?.seen(taken);
       for (const hit of taken.hits) fx?.hit(hit, here.track, car.distance);
       if (over) return;
@@ -276,8 +289,8 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       const gone = here?.venue.voyage?.away === true;
       if (cars) cars.group.visible = traffic !== null && !gone;
       if (rivals) rivals.group.visible = racing !== null && !gone;
-      if (opens && running && !capture) void loadVoyage();
-      drive().plan(finishAt(), opens && !over && here?.venue.voyage?.ready === true);
+      if (opens && running && !waits) void loadVoyage();
+      drive().plan(finishAt(), opens && !over && kit.fitted && here?.venue.voyage?.ready === true);
       if (!here) {
         stage.setMovers([]);
         return;

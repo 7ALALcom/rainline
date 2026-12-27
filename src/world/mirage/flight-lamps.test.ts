@@ -60,3 +60,12 @@ test('the lights fly along close to the car, so they never move over the quay or
   assert.equal(inFlightLight(SKY.nose), 0);
   assert.equal(inFlightLight(SKY.leaps), 1);
 });
+
+test('away from the coast both lamps go dark and still count, so no shader is built again', () => {
+  const lamps = createCarLamps(main, dark), lights = lamps.group.children.filter((lamp) => lamp instanceof THREE.PointLight);
+  lamps.update(sky.toMain(1500), carAt(1500).car);
+  assert.ok(lights.some(({ intensity }) => intensity > 0));
+  lamps.rest();
+  assert.equal(lights.length, 2);
+  for (const { intensity, visible } of lights) assert.ok(intensity === 0 && visible);
+});

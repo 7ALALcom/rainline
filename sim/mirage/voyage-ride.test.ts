@@ -84,3 +84,16 @@ test('hard steering never leaves the room beside the path, and letting go of the
   assert.ok(Math.max(...tight.map(({ lateral }) => Math.abs(lateral))) < 3.4, `${Math.max(...tight.map(({ lateral }) => Math.abs(lateral)))} m aside in the shaft`);
   assert.ok(away.every(({ y }) => Math.abs(y - SEA_LEVEL) < 14));
 });
+
+test('the trip is promised at the fork only while it is open and still fits into the race', async () => {
+  const drive = await createCourseDrive(track, true), car = createCar(track), finish = track.length * 3, station = 900;
+  moveAlongTrack(car, track, station);
+  drive.plan(finish);
+  assert.equal(drive.travels(car), false);
+  drive.plan(finish, true);
+  for (const [lap, open] of [[0, true], [1, true], [2, false]] as const) {
+    car.distance = station + lap * track.length;
+    assert.equal(drive.travels(car), open, `lap ${lap + 1}`);
+  }
+  drive.dispose();
+});

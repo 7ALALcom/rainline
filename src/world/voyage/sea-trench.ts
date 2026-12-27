@@ -16,7 +16,7 @@ export const ROCK = {
   dark: [0.075, 0.07, 0.068], brown: [0.2, 0.145, 0.095], pale: [0.3, 0.26, 0.2],
   silt: { colour: [0.27, 0.235, 0.178], level: [0.56, 0.94] },
   rust: { colour: [0.4, 0.15, 0.035], from: 0.56, to: 0.8, tall: 34, wide: 8 },
-  reef: { from: -132, to: -92, tile: 4.4 },
+  reef: { from: -132, to: -92, tile: 4.4, broad: 18.7, far: [26, 80], hollows: [0.3, 1.32] },
   lava: { from: -196, to: -219, colour: [0.052, 0.047, 0.045] },
 } as const;
 
@@ -47,7 +47,8 @@ vec3 seaRock(vec3 place, vec3 facing, float molten){
   rockRough = mix(0.93, 0.7, smoothstep(0.55, 0.85, spots.r));
   float grown = smoothstep(${number(skin.from)}, ${number(skin.to)}, place.y + (spots.r - 0.5) * 26.0);
   if (grown > 0.0) {
-    vec3 cover = threeWay(tReef, place / ${number(skin.tile)}, share).rgb * mix(0.6, 1.2, wide.b);
+    float away = smoothstep(${skin.far.map(number).join(', ')}, distance(place, cameraPosition));
+    vec3 cover = mix(threeWay(tReef, place / ${number(skin.tile)}, share).rgb, threeWay(tReef, place.zyx / ${number(skin.broad)}, share.zyx).rgb, 0.3 + 0.62 * away) * mix(${skin.hollows.map(number).join(', ')}, smoothstep(0.28, 0.72, wide.b));
     colour = mix(colour, cover, grown * smoothstep(0.25, 0.6, spots.g + grown * 0.4));
     rockBump = mix(rockBump, threeBump(tReefBump, place / ${number(skin.tile)}, share, 0.95), grown * 0.8);
   }

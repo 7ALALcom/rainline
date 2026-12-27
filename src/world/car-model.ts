@@ -6,6 +6,8 @@ import { cockpit, corner } from './coupe.ts';
 import * as THREE from 'three';
 import type { CarInput, CarState } from '../../sim/car.ts';
 import { freshParts, powerOf } from '../../sim/mirage/craft.ts';
+import { voyageAlong } from '../../sim/mirage/voyage-path.ts';
+import { freshKit } from '../../sim/mirage/voyage.ts';
 import { createSuspension, resetSuspension, stepSuspension, type RideSample, type WheelFootprint } from '../../sim/suspension.ts';
 import { carHull } from '../../sim/world/car-hull.ts';
 import { clamp, damp, lerp, smoothstep } from '../../sim/math.ts';
@@ -44,6 +46,7 @@ import { HEADLIGHT_ON_WATER, headlightOnRoad } from './road-water.ts';
 import { roomPools } from './tunnel-room.ts';
 import { createTyreLoads, pressTyre, softWheel, tyreSink, type TyreSkin } from './tyre-squash.ts';
 import { shapeWheels } from './wheel-parts.ts';
+import type { FittedKit } from './voyage/kit.ts';
 import { SPIN, spinSpokes, SPOKES, spunShape, type PartedWheel, type SpunWheel, type WheelSpin } from './wheel-spin.ts';
 
 export interface CarPaint {
@@ -213,10 +216,12 @@ export interface CarVisual {
   setDaylight?(day: number): void;
   setGlintCeiling?(ceiling: number | null): void;
   fitCraft?(settleIn: (part: THREE.Object3D) => Promise<void>): Promise<void>;
+  fitVoyage?(settleIn: (part: THREE.Object3D) => Promise<void>): Promise<void>;
 }
 
 const GLAZED: readonly string[] = ['Glass', 'EngineGlass', 'BayGlass', 'Optic'];
 const OWN_SHADOW = 0;
+const breath = (): Promise<void> => new Promise((resume) => { setTimeout(resume, 0); });
 
 function standardMaterials(object: THREE.Object3D, glass: THREE.Object3D[]): THREE.MeshStandardMaterial[] {
   const found = new Set<THREE.MeshStandardMaterial>();
@@ -247,7 +252,8 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   evenPanes(gltf.scene, ['Glass']);
   const coated = restBody(gltf.scene), coatUniforms = createCoatUniforms(undefined, CAR_LOOK.gloss), paintShop = createPaintShop(marks);
   const root = new THREE.Group();
-  const chassis = new THREE.Group();
+  const chassis = new THREE.Group(), veils = new THREE.Group();
+  chassis.add(veils);
   root.add(chassis);
   const wheels: Wheel[] = [];
   for (const node of [...gltf.scene.children]) {
@@ -314,12 +320,12 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     coat(material, coatUniforms, fitted);
     if (fitted.wears) wear(material, UNHARMED, wearKind(material.name), fitted.wears);
   }
-  const softenSun = softenGlints(materials), stowed = freshParts(), fold = { turn: 0, inward: 0, up: 0 }, trim = { steer: 0, climb: 0 };
+  const softenSun = softenGlints(materials), stowed = freshParts(), unfitted = freshKit(), fold = { turn: 0, inward: 0, up: 0 }, trim = { steer: 0, climb: 0 };
   const craftCloth = (name: CraftFinish): OwnCloth => {
     const from = named(name).find(({ vertexColors }) => !vertexColors) ?? new THREE.MeshPhysicalMaterial(), plain = dressed(name);
     return { from, fitted: suit(from)?.cut(plain) ?? plain };
   };
-  let craft: OwnCraft | null = null, craftFitting: Promise<void> | null = null;
+  let craft: OwnCraft | null = null, craftFitting: Promise<void> | null = null, voyage: FittedKit | null = null, voyageFitting: Promise<void> | null = null;
   for (const material of named('Headlight')) {
     material.emissive.setRGB(1, 0.96, 0.88);
     material.emissiveIntensity = CAR_LOOK.headlightEmissive;
@@ -399,6 +405,14 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   brakeGlow.position.set(0, CAR_LOOK.brakeGlowHeight, -CAR_LOOK.brakeGlowBehind);
   chassis.add(brakeGlow);
 
+  const fitCraft = (settleIn: (part: THREE.Object3D) => Promise<void>): Promise<void> => craftFitting ??= loadCraftKits(holdsLess(ownDevice()) ? 'light' : 'full', [CRAFT_KIT.own]).then(async (models) => {
+    const model = models.get(CRAFT_KIT.own);
+    if (!model) return;
+    const kit = ownCraft(model, craftCloth, coatUniforms, { root, view: OWN_SHADOW });
+    chassis.add(kit.group);
+    await settleIn(kit.group);
+    craft = kit;
+  });
   const nitroGlow = new THREE.PointLight(CAR_LOOK.nitroGlowColour, 0, CAR_LOOK.nitroGlowReach, 2);
   nitroGlow.position.set(...CAR_LOOK.nitroGlowPosition);
   chassis.add(nitroGlow, createCowl());
@@ -469,7 +483,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
 
   return {
     root,
-    overlays: [contactShadow, glow, beam, tailSplash, ...cones, ...glass, ...hazes, ...backfire.flames, ...embers.sparks],
+    overlays: [contactShadow, glow, beam, tailSplash, ...cones, ...glass, ...hazes, ...backfire.flames, ...embers.sparks, veils],
     damage,
     wheels: wheelPoints,
     treads,
@@ -506,16 +520,25 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       softenSun(ceiling, lacquer);
       craft?.soften(ceiling, lacquer);
     },
-    fitCraft(settleIn) {
-      craftFitting ??= loadCraftKits(holdsLess(ownDevice()) ? 'light' : 'full', [CRAFT_KIT.own]).then(async (models) => {
-        const model = models.get(CRAFT_KIT.own);
-        if (!model) return;
-        const kit = ownCraft(model, craftCloth, coatUniforms, { root, view: OWN_SHADOW });
+    fitCraft,
+    fitVoyage(settleIn) {
+      voyageFitting ??= Promise.all([import('./voyage/kit.ts'), fitCraft(settleIn)]).then(async ([{ buildVoyageKit, loadVoyageKit }]) => {
+        const model = await loadVoyageKit(holdsLess(ownDevice()) ? 'light' : 'full');
+        if (!craft) throw new Error('the voyage kit has no craft to go on');
+        const steps = buildVoyageKit(model, { craft, coats: coatUniforms, root, view: OWN_SHADOW });
+        let step = steps.next();
+        while (!step.done) {
+          await breath();
+          step = steps.next();
+        }
+        const kit = step.value;
         chassis.add(kit.group);
+        veils.add(kit.veils);
         await settleIn(kit.group);
-        craft = kit;
+        await settleIn(kit.veils);
+        voyage = kit;
       });
-      return craftFitting;
+      return voyageFitting;
     },
     setHatchOpen(open) {
       hatch?.setOpen(open);
@@ -604,6 +627,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       trim.climb = damp(trim.climb, shape ? clamp(-shape.pitch / craftTrim.climb, -1, 1) : 0, craftTrim.rate, dt);
       craft?.follow();
       craft?.pose(parts, shape?.thrust ?? 0, trim, car.distance);
+      voyage?.update({ kit: shape?.kit ?? unfitted, parts, v: voyageAlong(car.progress), speed: car.speed, steer: trim.steer, pitch: trim.climb, dt });
       for (const [i, wheel] of wheels.entries()) {
         const radius = wheel.restY || CAR_LOOK.fallbackWheelRadius, travel = suspension.travel[i]?.x ?? 0;
         wheel.pivot.position.x = wheel.restX;
@@ -662,6 +686,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       for (const material of reverses) material.emissiveIntensity = CAR_LOOK.reverseEmissive * reverseLevel;
 
       nitroGlow.intensity = CAR_LOOK.nitroGlowIntensity * lerp(1, CAR_LOOK.nitroGlowByDay, daylightFinish) * backfire.glow;
+      voyage?.warm(nitroGlow, CAR_LOOK.nitroGlowPosition);
       for (const material of tipMetals) material.emissiveIntensity = CAR_LOOK.tipGlow.gain * backfire.heat ** 2;
     },
     localToWorld(x, y, z, out) {

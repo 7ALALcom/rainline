@@ -25,7 +25,7 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
   const inner = await createCircuitDrive(home.track, garage, branches ? foldPatch : undefined), { ride } = inner, craft = createCraft();
   const place: CraftPlace = { along: 0, lateral: 0, speed: 0, drift: 0 }, frame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
   const nose: VoyageLead = { turn: 0, rise: 0 };
-  let way: Way = home, afloat = false, askew = 0, swum = 0, trip: VoyageWay | null = null, finish: number | null = null, open: boolean = VOYAGE.open, landed = Number.NaN;
+  let way: Way = home, afloat = false, askew = 0, swum = 0, trip: VoyageWay | null = null, finish: number | null = null, open = false, landed = Number.NaN;
 
   const voyage = (): VoyageWay => (trip ??= createVoyageWay(road, (ways ?? { sky: home }).sky));
   const stationOf = (car: CarState): number => way.toMain(car.progress);
@@ -220,7 +220,8 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
     ways, home, ride, step, reset, enter, stationOf, dispose: inner.dispose,
     get trip(): VoyageWay | null { return trip; },
     get voyage(): VoyageWay | null { return way === trip ? trip : null; },
-    plan(metres: number | null, opens: boolean = VOYAGE.open): void { finish = metres; open = opens; },
+    plan(metres: number | null, opens = false): void { finish = metres; open = opens; },
+    travels: (car: CarState): boolean => open && ways !== null && way !== trip && voyageFits(voyage(), car.distance + Math.max(0, ways.sky.toMain(VOYAGE.dives) - stationOf(car)), finish),
     prime: (): VoyageWay | null => (ways ? voyage() : null),
     sampleRide: (index: number, x: number, z: number, yaw: number) => inner.sampleRide(index, x, z, yaw, way.track),
     get way(): Way { return way; },

@@ -11,12 +11,12 @@ import type { Sea } from './sea-water.ts';
 
 export const STREET = {
   seed: 9013,
-  posts: { from: 104, to: 440, every: 15.5, beside: 1.7, high: 8.4, arm: 1.12, lean: [0.12, 0.52], falls: 0.1, sunk: 0.8, sway: 0.5, apart: 9 },
+  posts: { from: 104, to: 440, every: 15.5, chunk: 84, beside: 2.1, high: 7.1, arm: 1.12, lean: [0.12, 0.52], falls: 0.1, sunk: 0.8, sway: 0.5, apart: 9 },
   lantern: { low: 0.2, wide: 0.35, tall: 0.74, cap: 0.36, glass: [0.33, 0.4, 0.34] },
   rails: [[96, 156, 1], [150, 199, -1], [214, 250, 1], [281, 338, -1], [318, 362, 1], [374, 440, -1], [382, 436, 1]],
   rail: { beside: 0.55, high: 0.72, step: 2, sag: 0.34, tilt: 0.85, zinc: [0.3, 0.31, 0.285], metres: 17, profile: [[0, 0.21], [0.075, 0.135], [0.075, 0.075], [0, 0], [0.075, -0.075], [0.075, -0.135], [0, -0.21]], post: 0.08 },
   rust: { colour: [0.2, 0.082, 0.035], dark: [0.07, 0.05, 0.04] },
-  boulders: { kinds: 3, chunk: 56, great: 0.95, detail: { great: 3, small: 2 }, near: 260, light: 110, size: [0.35, 1.9], flat: 0.62, spread: [0.7, 4.6] },
+  boulders: { kinds: 3, chunk: 56, great: 0.95, detail: { great: 3, small: 2 }, near: 236, light: 110, size: [0.35, 1.9], flat: 0.62, spread: [0.7, 4.6] },
 } as const;
 
 const rusty = (sea: Sea, pictures: SkinPictures, key: string, much: number, options: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial => grownFinish(sea, pictures, {
@@ -57,19 +57,23 @@ export function planPosts(bed: SeaBed): THREE.Matrix4[] {
   return poses;
 }
 
-export function buildPosts(sea: Sea, bed: SeaBed, pictures: SkinPictures): THREE.InstancedMesh {
-  const poses = planPosts(bed), mesh = new THREE.InstancedMesh(lampPost(), grownFinish(sea, pictures, {
+export function buildPosts(sea: Sea, bed: SeaBed, pictures: SkinPictures): THREE.Group {
+  const group = new THREE.Group(), poses = planPosts(bed), shape = lampPost(), per = Math.round(STREET.posts.chunk / STREET.posts.every), iron = grownFinish(sea, pictures, {
     key: 'post', vertexPars: 'attribute float aTip; varying float vGlass;', vertex: 'vGlass = aTip;', pars: 'varying float vGlass;', colour: `
   vec3 share = threeShares(skinFacing, 5.0), worn = mottled(vVoyage / 1.3);
-  vec3 iron = mix(${vector(STREET.rust.dark)}, ${vector(STREET.rust.colour)}, smoothstep(0.3, 0.85, worn.b));
-  diffuseColor.rgb = overgrown(mix(iron, ${vector(STREET.lantern.glass)} * mix(0.5, 1.2, worn.g), vGlass), vVoyage, share, mix(0.36, 0.16, vGlass));
+  vec3 metal = mix(${vector(STREET.rust.dark)}, ${vector(STREET.rust.colour)}, smoothstep(0.3, 0.85, worn.b));
+  diffuseColor.rgb = overgrown(mix(metal, ${vector(STREET.lantern.glass)} * mix(0.5, 1.2, worn.g), vGlass), vVoyage, share, mix(0.36, 0.16, vGlass));
   skinRough = mix(0.9, 0.24, vGlass);`,
-  }), poses.length);
-  poses.forEach((pose, i) => { mesh.setMatrixAt(i, pose); });
-  mesh.name = 'Leaning promenade lamps';
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.computeBoundingSphere();
-  return mesh;
+  });
+  for (let first = 0; first < poses.length; first += per) {
+    const own = poses.slice(first, first + per), mesh = new THREE.InstancedMesh(shape, iron, own.length);
+    own.forEach((pose, i) => { mesh.setMatrixAt(i, pose); });
+    mesh.name = 'Leaning promenade lamps';
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.computeBoundingSphere();
+    group.add(mesh);
+  }
+  return group;
 }
 
 export function buildRails(sea: Sea, bed: SeaBed, pictures: SkinPictures): THREE.Mesh {

@@ -27,7 +27,8 @@ import { createRivalGap } from './rival-gap.ts';
 import { createRadioToast } from './radio-toast.ts';
 import { createSettingsPanel } from './settings-panel.ts';
 import { createSpeedCluster, type ClusterView } from './speed-cluster.ts';
-import { voyageAsked, type Route } from '../road-route.ts';
+import type { Route } from '../road-route.ts';
+import { inWhite } from '../world/voyage/seam-plan.ts';
 import type { TrackOption } from './track-picker.ts';
 import { createTripReadout } from './trip-readout.ts';
 import { createWayHints } from './way-hints.ts';
@@ -154,7 +155,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   const settings = createSettingsPanel({ storage: localStorageOrNull(), tiers: QUALITY_TIERS.map((tier) => tier.name), touch, moves: { kicks: tracks.kicks, flies: flies(tracks.current) } });
   const cluster = createSpeedCluster(), map = createCourseMap(), lap = createLapReadout(), trip = createTripReadout(), score = createScoreReadout(scoreLabel(tracks.kicks));
   const jump = createJumpGuide(), gap = createRivalGap();
-  const hints = createWayHints(touch, voyageAsked(window.location.search)), callouts = createCallouts(touch, hints.element), craftCalls = createCraftCalls(), radio = createRadioToast(), frameRate = createFrameRate(settings.frameRate);
+  const hints = createWayHints(touch), callouts = createCallouts(touch, hints.element), craftCalls = createCraftCalls(), radio = createRadioToast(), frameRate = createFrameRate(settings.frameRate);
   const order = createCallOrder(({ text, tone }) => callouts.toast(text, tone)), toast = (text: string, tone: ToastTone): void => order.offer('race', { text, tone });
   const swipe = make('div', 'venue-swipe');
   let veilTimer = 0;
@@ -308,10 +309,11 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       cluster.write(view);
       lap.write(view);
       trip.write(tripAt, UNITS.current);
+      root.classList.toggle('in-white', inWhite(tripAt));
       score.write(view);
       callouts.write(view, mode === 'racing');
       const place = mode === 'racing' && branches ? view.route : undefined;
-      hints.write(place && place.way !== 'voyage' && !onFold(place.along) ? forkSide({ ...place, along: lowerStation(place.along) }, view.lap) : null, place !== undefined && craftCalls.tips(place));
+      hints.write(place && place.way !== 'voyage' && !onFold(place.along) ? forkSide({ ...place, along: lowerStation(place.along) }, view.lap) : null, place !== undefined && craftCalls.tips(place), view.route?.world);
     },
     countdown: callouts.countdown,
     announce: callouts.announce,

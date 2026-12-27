@@ -11,13 +11,13 @@ export const VOYAGE_LOOPS = [
 
 export type VoyageLoop = (typeof VOYAGE_LOOPS)[number];
 
-const [cave, floor] = MARK.crystals, [lake, crust] = MARK.lava, [melt, solid] = MARK.core;
+const [cave, floor] = MARK.crystals, [lake, crust] = MARK.lava, [melt, solid] = MARK.core, WELL = [789, 813] as const, GALLERY = [846, 898] as const, SURFACE = crust - 8, STATION = 3570, FLASHES = [2609, 2670] as const;
 
 export const VOYAGE_SOUND = {
   boat: [MARK.sinks - 4, MARK.under - 8],
   deep: { gain: 0.62, comes: [24, 66], goes: [606, 664] },
   screw: { gain: 0.5, idle: 0.62, rate: [0.86, 1.1], goes: [628, 664] },
-  drill: { gain: 0.78, free: 0.3, freeRate: 1.16, rate: [0.9, 1.08], bites: [[MARK.bites - 3, MARK.bites + 6], [floor + 2, floor + 14], [crust - 8, crust + 10]], frees: [[cave - 2, cave + 10], [lake - 2, lake + 10], [melt - 60, melt + 20]], goes: [2470, 2550] },
+  drill: { gain: 0.78, free: 0.3, freeRate: 1.16, rate: [0.9, 1.08], bites: [[MARK.bites - 3, MARK.bites + 6], [WELL[1] - 4, WELL[1] + 6], [GALLERY[1] - 6, GALLERY[1] + 6], [floor + 2, floor + 14], [SURFACE, crust + 10]], frees: [[WELL[0] - 2, WELL[0] + 8], [GALLERY[0] - 2, GALLERY[0] + 10], [cave - 2, cave + 10], [lake - 2, lake + 10], [melt - 60, melt + 20]], goes: [2470, 2550] },
   cave: { gain: 0.75, comes: [cave - 2, cave + 26], goes: [floor - 24, floor + 6] },
   lava: { gain: 0.85, comes: [lake - 30, lake + 16], goes: [crust - 16, crust + 90], chase: { gain: 0.8, comes: [solid + 20, solid + 180], goes: [MARK.bursts - 10, MARK.bursts + 70], rate: 1.24 } },
   core: { gain: 0.95, comes: [crust + 60, VOYAGE.centre - 40], goes: [VOYAGE.centre + 30, solid + 90], rate: [0.86, 1.12] },
@@ -51,6 +51,10 @@ export const VOYAGE_SHOTS: readonly TripShot[] = [
   { at: 556, name: 'voyage-unfold', gain: 1 },
   { at: 604, name: 'voyage-spin', gain: 0.62 },
   { at: MARK.bites, name: 'voyage-bite', gain: 1.4 },
+  { at: WELL[0], name: 'voyage-break', gain: 0.7, rate: 1.16 },
+  { at: WELL[1], name: 'voyage-bite', gain: 0.62, rate: 1.12 },
+  { at: GALLERY[0], name: 'voyage-break', gain: 0.85, rate: 1.06 },
+  { at: GALLERY[1], name: 'voyage-bite', gain: 0.75, rate: 1.04 },
   { at: cave, name: 'voyage-break', gain: 1.2 },
   { at: cave + 44, name: 'voyage-crystal', gain: 0.5, rate: 0.92, pan: -0.6 },
   { at: cave + 74, name: 'voyage-crystal', gain: 0.42, rate: 1.1, pan: 0.6 },
@@ -58,13 +62,15 @@ export const VOYAGE_SHOTS: readonly TripShot[] = [
   { at: cave + 146, name: 'voyage-crystal', gain: 0.45, rate: 1.02, pan: 0.5 },
   { at: floor + 4, name: 'voyage-bite', gain: 1.1, rate: 0.92 },
   { at: lake, name: 'voyage-break', gain: 1.2, rate: 0.84 },
-  { at: lake + 172, name: 'voyage-lava-splash', gain: 1.15 },
-  { at: crust, name: 'voyage-bite', gain: 1, rate: 0.84 },
+  { at: SURFACE, name: 'voyage-lava-splash', gain: 1.25 },
+  { at: crust + 10, name: 'voyage-bite', gain: 0.8, rate: 0.84 },
   { at: 1784, name: 'voyage-heart', gain: 1.25, paced: true },
   { at: MARK.bursts - 6, name: 'voyage-erupt', gain: 1.5 },
   { at: MARK.bursts + 24, name: 'voyage-ignite', gain: 1.15 },
+  { at: FLASHES[0], name: 'thunder-1', gain: 0.75, rate: 1.1, pan: -0.45 },
+  { at: FLASHES[1], name: 'thunder-2', gain: 0.8, rate: 1.04, pan: 0.4 },
   { at: 3330, name: 'voyage-dawn', gain: 0.85, paced: true },
-  { at: 3570, name: 'voyage-station', gain: 0.7, pan: 0.4 },
+  { at: STATION, name: 'voyage-station', gain: 0.7, pan: -0.45 },
   { at: MARK.wings - 4, name: 'voyage-boom', gain: 1.2 },
   { at: MARK.wings + 30, name: 'voyage-home', gain: 0.75 },
 ];
@@ -112,7 +118,7 @@ function set(into: TripVoice, volume: number, rate: number): void {
   into.rate = rate;
 }
 
-const NO_KIT: VoyageKit = { screws: 0, head: 0, grips: 0, rockets: 0, heat: 0 };
+const NO_KIT: VoyageKit = { screws: 0, head: 0, rockets: 0, heat: 0 };
 
 export function mixTrip(v: number | null | undefined, craft: Pick<Craft, 'thrust' | 'kit'> | null | undefined, speed: number, pace: number, into: TripMix): TripMix {
   const { voices } = into, { deep, screw, drill, cave: crystals, lava, core, rocket, orbit, fire, radio, slowPitch, boat, nitro } = VOYAGE_SOUND;

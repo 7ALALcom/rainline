@@ -1,4 +1,4 @@
-.corner { position: absolute; display: flex; flex-direction: column; text-shadow: var(--legible); }
+.corner { position: absolute; display: flex; flex-direction: column; text-shadow: var(--legible); transition: opacity var(--fade); }
 .top-left { top: var(--edge); left: var(--edge); align-items: flex-start; }
 .top-right { top: var(--edge); right: var(--edge); align-items: flex-end; }
 .bottom-left { bottom: var(--edge); left: var(--edge); align-items: flex-start; gap: 14px; }

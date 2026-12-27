@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
 import type { CraftParts } from '../../sim/mirage/craft.ts';
+import type { VoyageKit } from '../../sim/mirage/voyage.ts';
 import { CameraShutter, type Mover } from './camera-shutter.ts';
 import { createEdgeAntialias, hdrSampleCounts, supportedSamples } from './antialias.ts';
 import { CoastalAir, type CoastalSun } from './coastal-air.ts';
@@ -209,7 +210,7 @@ export interface Stage {
   hideFromAo(object: THREE.Object3D): void;
   clearAoHidden(): void;
   resetShutter(): void;
-  setLens(rush: number, boosting: boolean, forwardSpeed: number, vehicle: THREE.Matrix4, seconds: number, treads?: THREE.Vector4, streaks?: number, parts?: CraftParts): void;
+  setLens(rush: number, boosting: boolean, forwardSpeed: number, vehicle: THREE.Matrix4, seconds: number, treads?: THREE.Vector4, streaks?: number, parts?: CraftParts, kit?: VoyageKit): void;
   setMovers(movers: readonly Mover[]): void;
   accompany(mover: Mover): void;
   setLensDrops(amount: number, speed: number): void;
@@ -469,10 +470,10 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     hideFromAo(object) { ao.hidden.push(object); },
     clearAoHidden() { ao.hidden.length = 0; },
     resetShutter() { shutter.reset(); },
-    setLens(hurry, boosting, speed, vehicle, seconds, treads, streaks = 1, parts?) {
+    setLens(hurry, boosting, speed, vehicle, seconds, treads, streaks = 1, parts?, kit?) {
       setLensUniform('uBarrel', barrelStrength(camera.fov));
       shutter.shine(coastalSun?.direction, coastalSun?.strength ?? 0);
-      const shutterScale = shutter.update(camera, vehicle, seconds, speed, tierShutter(tier), treads, parts), rush = hurry * streaks, forwardSpeed = speed * streaks, surge = heat.boost(boosting, seconds) * streaks;
+      const shutterScale = shutter.update(camera, vehicle, seconds, speed, tierShutter(tier), treads, parts, kit), rush = hurry * streaks, forwardSpeed = speed * streaks, surge = heat.boost(boosting, seconds) * streaks;
       setLensUniform('uShutter', shutterScale * (1 + (RENDER.nitroShutter - 1) * surge));
       setLensUniform('uSwing', shutter.swinging);
       setLensUniform(LENS_NEAR_FOCUS, inside.focus);

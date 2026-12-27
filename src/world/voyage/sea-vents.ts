@@ -83,7 +83,7 @@ export function* buildVents(tools: Pick<RealmTools, 'path'>, sea: Sea, bed: SeaB
   const cluster = wormCluster();
   yield;
   pacer.rest();
-  group.add(buildWorms(sea, vents, bed, cluster));
+  group.add(...buildWorms(sea, vents, bed, cluster));
   const middle = basisAt(tools.path, TRENCH.shelf, 'down', freshBasis()).point, { colour, power, reach, up } = VENT.crackGlow, crack: Glow = { at: new THREE.Vector3(middle.x, bed.shelf + up, middle.z), colour: new THREE.Color(...colour).multiplyScalar(power), reach };
   return { group, vents, glows: [...vents.slice(0, 5).map(({ glow: own }) => own), crack] };
 }
@@ -97,7 +97,7 @@ export function wormCluster(): THREE.BufferGeometry {
   return penGeometry(pen);
 }
 
-function buildWorms(sea: Sea, vents: readonly Vent[], bed: SeaBed, cluster: THREE.BufferGeometry): THREE.InstancedMesh {
+function buildWorms(sea: Sea, vents: readonly Vent[], bed: SeaBed, cluster: THREE.BufferGeometry): THREE.InstancedMesh[] {
   const random = seededRandom(VENT.seed + 6), poses: THREE.Matrix4[] = [], per = sea.light ? worms.light : worms.perSite, turned = new THREE.Quaternion(), leant = new THREE.Quaternion(), stands = new THREE.Vector3();
   for (const [i, { at }] of vents.entries()) for (let k = 0; k < per; k++) {
     const { v, angle } = SITES.sites[i] ?? SITES.sites[0], spot = { x: 0, y: 0, z: 0 }, away = between(random, worms.away[0], worms.away[1]), turn = random() * Math.PI * 2, big = between(random, worms.size[0], worms.size[1]);
@@ -107,13 +107,16 @@ function buildWorms(sea: Sea, vents: readonly Vent[], bed: SeaBed, cluster: THRE
     turned.setFromAxisAngle(UP, random() * 7);
     poses.push(new THREE.Matrix4().compose(new THREE.Vector3(spot.x, spot.y - 0.15, spot.z), leant.clone().multiply(turned), new THREE.Vector3(big, big, big)));
   }
-  const mesh = new THREE.InstancedMesh(cluster, underWater(new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0 }), sea, {
+  const skin = underWater(new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0 }), sea, {
     key: 'worms', vertexPars: 'attribute float aTip; varying float vTip;', fragmentPars: 'varying float vTip;',
     vertex: 'vTip = aTip;\n  transformed.xz += vec2(sin(uVoyageTime * 1.4 + instanceMatrix[3].x + position.x * 9.0), cos(uVoyageTime * 1.1 + instanceMatrix[3].z + position.z * 9.0)) * 0.05 * aTip * aTip;',
     colour: `diffuseColor.rgb = mix(${vector(worms.tube)} * mix(0.5, 1.05, vTip) * (0.8 + 0.2 * sin(vTip * 70.0)), ${vector(worms.plume)}, smoothstep(${number(worms.from)}, ${number(worms.from + 0.05)}, vTip));`,
-  }), poses.length);
-  poses.forEach((pose, k) => { mesh.setMatrixAt(k, pose); });
-  mesh.computeBoundingSphere();
-  mesh.name = 'Giant tube worms';
-  return mesh;
+  });
+  return vents.map((_, i) => {
+    const mesh = new THREE.InstancedMesh(cluster, skin, per);
+    for (let k = 0; k < per; k++) mesh.setMatrixAt(k, poses[i * per + k] ?? new THREE.Matrix4());
+    mesh.computeBoundingSphere();
+    mesh.name = 'Giant tube worms';
+    return mesh;
+  });
 }

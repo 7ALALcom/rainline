@@ -84,8 +84,8 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
   yield;
   const landmarks = buildLandmarks({ track, shared, stage, rush: ground.road.rush }), car = new THREE.Vector3();
   const group = new THREE.Group(), home = new THREE.Group(), voyage = createVoyageWorld(stage, VOYAGE_REALMS), distant = new THREE.Group(), settleBridge = settles(bridge.group, home, distant, DISTANT.bridge);
-  home.add(ground.group, tunnel.group, coast.group, city.group, monorail.group, bridge.group, lamps.group, harbour.group, landmarks.group, water.mesh, glimmer.points, distant);
-  group.add(home, voyage.group);
+  home.add(ground.group, tunnel.group, coast.group, city.group, monorail.group, bridge.group, harbour.group, landmarks.group, water.mesh, glimmer.points, distant);
+  group.add(home, lamps.group, voyage.group);
   const light = loadLight(home, shared), probes = loadProbes(shared), foldLight = loadFoldLight(shared);
   const last = new THREE.Vector3(NaN, 0, NaN), bend = new THREE.Matrix4(), heading = new THREE.Vector3();
   let night = 0;
@@ -114,6 +114,7 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
       home.visible = !voyage.away;
       sky.setRealm(realm);
       if (voyage.away) {
+        lamps.rest();
         stage.reflection.enabled = false;
         return 0;
       }

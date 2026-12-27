@@ -60,7 +60,11 @@ test('no voice of the trip jumps', () => {
 });
 
 test('the drill bites in rock and runs free in the caves', () => {
-  assert.equal(drillBite(800), 1);
+  assert.equal(drillBite(740), 1);
+  assert.equal(drillBite(803), 0);
+  assert.equal(drillBite(830), 1);
+  assert.equal(drillBite(872), 0);
+  assert.equal(drillBite(950), 1);
   assert.equal(drillBite(1120), 0);
   assert.equal(drillBite(1300), 1);
   assert.equal(drillBite(1550), 0);

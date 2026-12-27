@@ -9,14 +9,14 @@ const SARDINE: Keys = [[0, 0.02], [0.08, 0.07], [0.22, 0.105], [0.42, 0.12], [0.
 const SALEMA: Keys = [[0, 0.03], [0.08, 0.115], [0.2, 0.175], [0.4, 0.21], [0.62, 0.17], [0.82, 0.065], [0.9, 0.045]];
 
 export const FISH = {
-  ball: { seed: 6011, count: 2700, light: 900, v: 304, across: 1.5, high: 2.2, reach: [13.5, 9.6], hollow: 0.34, size: [0.34, 0.5], turns: 0.34, wave: 0.9, opens: 6.4, shown: [170, 372], sides: 4, rows: [0, 0.14, 0.45, 0.9], thins: [[24, 1], [110, 0.4]] as Keys },
+  ball: { seed: 6011, count: 2500, light: 900, v: 304, across: 1.5, high: 2.2, reach: [13.5, 9.6], hollow: 0.34, size: [0.34, 0.5], turns: 0.34, wave: 0.9, opens: 6.4, shown: [170, 372], sides: 4, rows: [0, 0.14, 0.45, 0.9], thins: [[20, 1], [84, 0.4]] as Keys },
   stripes: { seed: 6029, count: 240, light: 110, v: 176, across: 4, high: 1.8, reach: [15, 4.2], hollow: 0, size: [0.42, 0.66], turns: 0, wave: 1.1, opens: 5.6, shown: [60, 262], sides: 6, rows: [0, 0.07, 0.2, 0.42, 0.66, 0.84, 0.9], thins: [[40, 1], [120, 0.7]] as Keys, swims: [-0.52, 0.02, 0.24], pace: 0.3 },
   swim: { beat: 11, bend: 0.085, waves: 5.2 },
   flees: { ahead: [30, 6], behind: [-60, -34], turn: 0.85 },
   thin: 0.46,
   tail: { long: 0.17, high: 0.15 },
   silver: { back: [0.045, 0.075, 0.085], flank: [0.74, 0.78, 0.8], belly: [0.82, 0.83, 0.8] },
-  gold: { back: [0.16, 0.16, 0.1], flank: [0.62, 0.62, 0.56], stripe: [0.86, 0.52, 0.045], lines: 9 },
+  gold: { back: [0.085, 0.105, 0.075], flank: [0.56, 0.58, 0.5], belly: [0.3, 0.33, 0.31], stripe: [0.84, 0.49, 0.04], lines: 9, lane: [0.5, 0.72], share: 0.42 },
 } as const;
 
 export function fishShape(outline: Keys, sides: number, steps: readonly number[]): THREE.BufferGeometry {
@@ -86,9 +86,12 @@ const SILVER = `
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), 1.0 - smoothstep(0.012, 0.02, length(vec2(vOwn.y - 0.018, vOwn.z - 0.42))));`;
 
 const GOLD = `
-  float up = vFish.y > 1.5 ? 0.0 : vFish.y, line = abs(fract(vOwn.y * ${number(gold.lines * 2.6)} + 0.25) - 0.5) * 2.0;
-  diffuseColor.rgb = mix(${vector(gold.flank)}, ${vector(gold.back)}, smoothstep(0.45, 0.95, up));
-  diffuseColor.rgb = mix(diffuseColor.rgb, ${vector(gold.stripe)}, smoothstep(0.42, 0.62, line) * (vFish.y > 1.5 ? 0.3 : 1.0) * (1.0 - smoothstep(0.32, 0.4, vOwn.z)));
+  float up = vFish.y > 1.5 ? 0.0 : vFish.y, lane = vOwn.y * ${number(gold.lines * 2.6)} + 0.25, line = abs(fract(lane) - 0.5) * 2.0;
+  float gilt = mix(smoothstep(${gold.lane.map(number).join(', ')}, line), ${number(gold.share)}, clamp(fwidth(lane) * 1.4 - 0.2, 0.0, 1.0));
+  vec3 speck = mottle(vOwn.yz * 2.7 + vOwn.x * 5.0);
+  diffuseColor.rgb = mix(mix(${vector(gold.belly)}, ${vector(gold.flank)}, smoothstep(-0.85, -0.1, up)), ${vector(gold.back)}, smoothstep(0.3, 0.85, up + (speck.g - 0.5) * 0.5));
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${vector(gold.stripe)}, gilt * (vFish.y > 1.5 ? 0.3 : 0.94) * (1.0 - smoothstep(0.32, 0.4, vOwn.z)));
+  diffuseColor.rgb *= mix(0.72, 1.12, speck.b) * (1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.012, abs(vOwn.z - 0.3 + 1.6 * vOwn.y * vOwn.y))));
   if (vFish.y > 1.5) diffuseColor.rgb = mix(${vector(gold.stripe)}, ${vector(gold.back)}, 0.45);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), 1.0 - smoothstep(0.02, 0.032, length(vec2(vOwn.y - 0.03, vOwn.z - 0.4))));`;
 

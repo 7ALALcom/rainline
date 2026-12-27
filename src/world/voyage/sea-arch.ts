@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { fetchParcel } from '../../render/parcel.ts';
 import type { KitNote } from '../mirage/kit.ts';
-import { openPack } from '../mirage/pack.ts';
+import { openPack, type Pack } from '../mirage/pack.ts';
 import { freshSpot, type SeaBed } from './sea-bed.ts';
-import type { Pacer } from './sea-grid.ts';
+import { paced, type Pacer } from './sea-grid.ts';
 import { grownFinish, type SkinPictures } from './sea-skin.ts';
 import { standOn } from './sea-town.ts';
 import type { Sea } from './sea-water.ts';
@@ -15,11 +15,18 @@ export const ARCH = {
   v: 262, scale: 1.46, sunk: 2.7, slide: 0.4, turn: 0.035,
 } as const;
 
-export async function loadStones(url: string = ARCH.model, name: string = ARCH.piece): Promise<THREE.BufferGeometry[]> {
-  const [bytes] = await Promise.all([fetchParcel(url), MeshoptDecoder.ready]), pack = openPack<KitNote>(bytes, MeshoptDecoder), stones: THREE.BufferGeometry[] = [];
-  pack.note.pieces.forEach((piece, i) => {
-    if (piece.name !== name) return;
-    const { low, high, uvLow, uvHigh } = piece, packed = pack.part(`${i}p`), sheet = pack.part(`${i}t`), way = pack.part(`${i}n`), count = packed.length / 4, places = new Float32Array(count * 3), normals = new Float32Array(count * 3), flat = new Float32Array(count * 2), geometry = new THREE.BufferGeometry();
+export async function loadStones(url: string = ARCH.model): Promise<Pack<KitNote>> {
+  const [bytes] = await Promise.all([fetchParcel(url), MeshoptDecoder.ready]);
+  return openPack<KitNote>(bytes, MeshoptDecoder);
+}
+
+export function* cutStones(pack: Pack<KitNote>, name: string = ARCH.piece): Generator<void, THREE.BufferGeometry[]> {
+  const stones: THREE.BufferGeometry[] = [];
+  for (const [i, piece] of pack.note.pieces.entries()) {
+    if (piece.name !== name) continue;
+    const { low, high, uvLow, uvHigh } = piece, packed = pack.part(`${i}p`);
+    yield;
+    const sheet = pack.part(`${i}t`), way = pack.part(`${i}n`), count = packed.length / 4, places = new Float32Array(count * 3), normals = new Float32Array(count * 3), flat = new Float32Array(count * 2), geometry = new THREE.BufferGeometry();
     for (let v = 0; v < count; v++) {
       for (let k = 0; k < 3; k++) {
         places[v * 3 + k] = (low[k] ?? 0) + (packed[v * 4 + k] ?? 0) / 65535 * ((high[k] ?? 0) - (low[k] ?? 0));
@@ -30,9 +37,11 @@ export async function loadStones(url: string = ARCH.model, name: string = ARCH.p
     geometry.setAttribute('position', new THREE.BufferAttribute(places, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     geometry.setAttribute('uv', new THREE.BufferAttribute(flat, 2));
+    yield;
     geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(pack.part(`${i}i`)), 1));
     stones.push(geometry);
-  });
+    yield;
+  }
   return stones;
 }
 
@@ -41,8 +50,8 @@ export function archPlace(bed: SeaBed): THREE.Matrix4 {
   return standOn(bed, v, bed.roadAt(v) + slide, Math.PI / 2 + turn, new THREE.Matrix4()).multiply(new THREE.Matrix4().makeScale(scale, scale, scale).setPosition(0, -sunk * scale, 0));
 }
 
-export function* buildArch(sea: Sea, bed: SeaBed, pictures: SkinPictures, stones: readonly THREE.BufferGeometry[], sheet: { readonly colour: THREE.Texture; readonly bump: THREE.Texture }, pacer: Pacer): Generator<void, THREE.Group> {
-  const group = new THREE.Group(), place = archPlace(bed), corner = new THREE.Vector3(), at = freshSpot();
+export function* buildArch(sea: Sea, bed: SeaBed, pictures: SkinPictures, pack: Pack<KitNote>, sheet: { readonly colour: THREE.Texture; readonly bump: THREE.Texture }, pacer: Pacer): Generator<void, THREE.Group> {
+  const group = new THREE.Group(), stones = yield* paced(cutStones(pack), pacer), place = archPlace(bed), corner = new THREE.Vector3(), at = freshSpot();
   group.name = 'Drowned aqueduct';
   const stone = grownFinish(sea, pictures, {
     key: 'arch', mapped: true, vertexPars: 'attribute float aAbove; varying float vAbove;', vertex: 'vAbove = aAbove;', pars: 'varying float vAbove;',

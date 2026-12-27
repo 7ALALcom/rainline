@@ -47,7 +47,7 @@ export const VOYAGE_SLOW = {
   touch: { most: 0.4, down: [5112, 5140], up: [metres + 2, metres + 40] },
 } as const satisfies Record<string, { readonly most: number; readonly down: Span; readonly up: Span }>;
 
-export const VOYAGE_JOLTS = { places: [[24, 2.2], [MARK.bites, 4.6], [bore, 3], [cave + 4, 3.2], [lake, 2.4], [lake + 172, 3], [crust, 2.6], [MARK.bursts, 5], [MARK.bursts + 26, 3.4], [MARK.wings - 2, 2.6], [metres - 4, 1.6]], farthest: 24 } as const satisfies { readonly places: readonly Span[]; readonly farthest: number };
+export const VOYAGE_JOLTS = { places: [[24, 2.2], [MARK.bites, 4.6], [bore, 3], [cave + 4, 3.2], [lake, 2.4], [crust - 8, 3.2], [crust + 10, 1.8], [MARK.bursts, 5], [MARK.bursts + 26, 3.4], [MARK.wings - 2, 2.6], [metres - 4, 1.6]], farthest: 24 } as const satisfies { readonly places: readonly Span[]; readonly farthest: number };
 
 export const VOYAGE_ROOM = { beside: 1.7, high: 3.2, from: [2.6, 5.4] } as const;
 

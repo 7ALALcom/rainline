@@ -14,7 +14,8 @@ export const PLUME = {
   size: [0.8, 7.4], grows: 0.8, spin: 0.09,
   dark: [0.2, 0.186, 0.172],
   dense: 0.94, opens: [0, 0.05], thins: [0.42, 1],
-  lamp: 620, flat: 0.24, ambient: [0.02, 0.034, 0.045], glow: 7.5,
+  lamp: 760, flat: 0.24, ambient: [0.05, 0.072, 0.086], glow: 3.4,
+  under: { colour: [1.0, 0.4, 0.12], power: 1.9, fades: 5.2 },
   cells: 4, cell: 0.982, cut: 0.004, near: [2.5, 7],
   order: 30, shown: 446,
 } as const;
@@ -49,6 +50,7 @@ void main(){
   vec3 far = vec3(shade, 0.1 + 0.9 * exp(-near.a * 3.0)), to = uCraft + uCraftAhead * ${number(WATER.flood.ahead)} - vVoyage;
   float even = (near.r + near.g + near.b + shade.r + shade.g) * 0.2, metres = max(length(to), 0.1), wide = smoothstep(-0.8, 0.6, -dot(to, uCraftAhead) / metres);
   vec3 lit = ${vector(PLUME.ambient)} * (near.g + 0.5 * even) + ${vector(WATER.flood.colour)} * exp(-${vector(WATER.flood.take)} * metres) * (uLamps * ${number(PLUME.lamp)} * wide / (metres * metres + ${number(WATER.flood.soft)}) * mix(sixWay(to / metres, near.rgb, far), even, ${number(PLUME.flat)}));
+  lit += ${vector(PLUME.under.colour)} * (${number(PLUME.under.power)} * exp(-vPuff.x * ${number(PLUME.under.fades)})) * mix(sixWay(vec3(0.0, -1.0, 0.0), near.rgb, far), even, 0.35);
   for (int i = 0; i < ${GLOWS}; i++) {
     vec3 way, warm = glowLight(i, vVoyage, way);
     lit += warm * ${number(PLUME.glow)} * mix(sixWay(way, near.rgb, far), even, 0.25);

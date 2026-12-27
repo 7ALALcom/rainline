@@ -52,7 +52,7 @@ export const MIRAGE_SKY = {
   skyStep: 1 / 48,
   moonBlend: [0.3, 0.7],
   shelteredFogShare: 0.82,
-  aloft: { from: 60, to: 220, haze: 0.2 },
+  aloft: { from: 60, to: 200, haze: 0.08 },
   dayTint: [1.0, 0.98, 1.0],
   duskTint: [1.22, 1.12, 1.1],
   probeDay: [0.814, 0.819, 0.86],

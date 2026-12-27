@@ -167,6 +167,16 @@ test('while the car is away from the coast it shows the one sky of the place it 
   assert.ok(probe.update(400, 0, 0, 30, mirror));
 });
 
+test('high above the coast the reflection brightens little by little, on the road it never does', () => {
+  const { probe, mirror } = probed(), gains = [0, 27.5, 60, 90, 120, 300].map((height) => {
+    probe.setInterval(0.1);
+    probe.update(0, height, 0, 0, mirror);
+    return PROBE_TWIN.uProbeGain.value;
+  });
+  assert.deepEqual([gains[0], gains[1], gains.at(-1)], [1, 1, PROBE.aloft.gain]);
+  assert.ok(gains.every((gain, i) => gain >= (gains[i - 1] ?? 1)));
+});
+
 test('every read of the reflection in the shader goes through the fade', () => {
   const chunk = THREE.ShaderChunk.envmap_physical_pars_fragment, faded = fadeProbe(chunk), reads = chunk.split('textureLod( envMap').length - 1;
   assert.ok(reads >= 2);

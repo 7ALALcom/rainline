@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { smoothAt, type Keys } from '../../../sim/mirage/voyage.ts';
 import { glslNumber as number, glslVector as vector } from '../mirage/glsl.ts';
 import { basisAt, freshBasis, type RealmTools } from './realm.ts';
+import { paced, type Pacer } from './sea-grid.ts';
 import { drawBall, freshPen, penGeometry } from './sea-pen.ts';
 import { underWater, type Sea } from './sea-water.ts';
 
@@ -23,10 +24,11 @@ export const TURTLE = {
 
 const PART = { shell: 0, limb: 1 } as const;
 
-export function turtleShape(): THREE.BufferGeometry {
+export function* turtleShape(): Generator<void, THREE.BufferGeometry> {
   const pen = freshPen(), place = (x: number, y: number, z: number, wide: number, high: number, long: number, yaw = 0, roll = 0): THREE.Matrix4 => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, roll)), new THREE.Vector3(wide, high, long));
   drawBall(pen, TURTLE.shell.detail, ({ y, z }) => (1 - 0.13 * Math.max(0, -z) ** 2) * (y < 0 ? 0.985 : 1 + 0.05 * Math.exp(-((z * 3) ** 2))), () => PART.shell, new THREE.Matrix4().makeScale(0.37, 0.17, 0.46));
   for (let i = 1; i < pen.places.length; i += 3) pen.places[i] = (pen.places[i] ?? 0) * ((pen.places[i] ?? 0) < 0 ? 0.45 : 1);
+  yield;
   drawBall(pen, 5, ({ y, z }) => 1 - 0.18 * Math.max(0, z) - 0.1 * Math.max(0, -y), () => PART.limb, place(0, 0.025, 0.62, 0.082, 0.074, 0.13));
   drawBall(pen, 4, () => 1, () => PART.limb, place(0, 0, 0.47, 0.085, 0.066, 0.13));
   for (const side of [1, -1]) {
@@ -34,6 +36,7 @@ export function turtleShape(): THREE.BufferGeometry {
     drawBall(pen, 6, ({ x }) => 1 - 0.12 * Math.abs(x), () => PART.limb, place(side * 0.56, -0.01, 0.2, 0.33, 0.021, 0.095, side * 0.3));
     for (let i = first; i < pen.places.length; i += 3) pen.places[i + 2] = (pen.places[i + 2] ?? 0) - Math.max(0, Math.abs(pen.places[i] ?? 0) - 0.34) ** 2 * 1.25;
     drawBall(pen, 4, () => 1, () => PART.limb, place(side * 0.27, -0.025, -0.44, 0.17, 0.017, 0.07, side * 0.95));
+    yield;
   }
   drawBall(pen, 2, () => 1, () => PART.limb, place(0, -0.01, -0.5, 0.02, 0.018, 0.07));
   return penGeometry(pen);
@@ -71,8 +74,8 @@ export function turtlePose(path: RealmTools['path'], v: number, into: THREE.Matr
 
 const pose = { basis: freshBasis(), ahead: new THREE.Vector3(), side: new THREE.Vector3(), up: new THREE.Vector3(), at: new THREE.Vector3(), scale: new THREE.Vector3() };
 
-export function buildTurtle({ path }: Pick<RealmTools, 'path'>, sea: Sea): Swimmer {
-  const mesh = new THREE.Mesh(turtleShape(), underWater(new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0 }), sea, {
+export function* buildTurtle({ path }: Pick<RealmTools, 'path'>, sea: Sea, pacer: Pacer): Generator<void, Swimmer> {
+  const mesh = new THREE.Mesh(yield* paced(turtleShape(), pacer), underWater(new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0 }), sea, {
     key: 'turtle', vertexPars: 'attribute float aTip; varying float vTip; varying vec3 vTurtle, vFlat;', vertex: `${VERTEX}\n  vFlat = normal;`, fragmentPars: 'varying float vTip; varying vec3 vTurtle, vFlat;', colour: `seaCap = 0.5;\n${COLOUR}`, last: 'gl_FragColor.a = 0.04;',
   }));
   mesh.name = 'Sea turtle';

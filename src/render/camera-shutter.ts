@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../sim/math.ts';
 import type { CraftParts } from '../../sim/mirage/craft.ts';
+import type { VoyageKit } from '../../sim/mirage/voyage.ts';
 import { CraftBoxes, freshReach, reachOf } from './craft-boxes.ts';
 import { screenBounds } from './screen-bounds.ts';
 
@@ -191,7 +192,7 @@ export class CameraShutter {
   private previousFov = 0;
   private active = false;
 
-  update(camera: THREE.PerspectiveCamera, vehicle: THREE.Matrix4, seconds: number, speed: number, enabled: boolean, treads?: THREE.Vector4, parts?: CraftParts): number {
+  update(camera: THREE.PerspectiveCamera, vehicle: THREE.Matrix4, seconds: number, speed: number, enabled: boolean, treads?: THREE.Vector4, parts?: CraftParts, kit?: VoyageKit): number {
     const engaged = enabled && Math.abs(speed) > SHUTTER.engageSpeed[0] && seconds > 0 && seconds <= SHUTTER.maxInterval;
     const continuous = this.active && engaged
       && camera.position.distanceToSquared(this.position) < SHUTTER.cutTravel ** 2
@@ -201,7 +202,7 @@ export class CameraShutter {
     this.worldFromClip.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     this.vehicleFromClip.copy(vehicle).invert().multiply(this.worldFromClip);
     standOn(this.treads, SHUTTER.carCentreY - SHUTTER.carHalfExtents[1], treads);
-    this.craft.follow(vehicle, parts);
+    this.craft.follow(vehicle, parts, kit);
     this.seat.copy(this.sun).transformDirection(this.clipFromMover.copy(vehicle).invert());
     this.sunward.set(this.seat.x, this.seat.y, this.seat.z, this.sunward.w);
     this.pace = continuous ? smoothstep(...SHUTTER.engageSpeed, Math.abs(speed)) : 0;

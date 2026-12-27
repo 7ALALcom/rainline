@@ -93,7 +93,7 @@ export async function* buildSea(tools: RealmTools): AsyncGenerator<void, Realm> 
   pacer.rest();
   const whales = yield* buildWhales(tools, sea, cups, pacer);
   yield;
-  const turtle = buildTurtle(tools, sea);
+  const turtle = yield* buildTurtle(tools, sea, pacer);
   yield;
   pacer.rest();
   const gardens = yield* buildGardens(sea, bed, { ...pictures, growth, brain, cups }, town.anchors, (v) => basisAt(tools.path, v, 'down', basis).point.y, pacer);

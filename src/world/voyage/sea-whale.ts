@@ -37,7 +37,7 @@ export const WHALE = {
   },
   young: { across: -2.7, high: -2.25, along: -0.5, roll: -0.1, yaw: 0.07, slips: 0.5, wave: 17 },
   net: [0.06, 0.066, 0.064],
-  shown: [268, 461],
+  shown: [268, 461], girth: 0.82,
   paint: { dark: [0.033, 0.039, 0.047], grey: [0.085, 0.095, 0.105], pale: [0.42, 0.425, 0.4], groove: [0.2, 0.2, 0.19], grooves: 11, end: 0.56, ripples: 0.26 },
 } as const;
 
@@ -241,12 +241,13 @@ export function* buildWhales({ path }: Pick<RealmTools, 'path'>, sea: Sea, cups:
     normal: 'normal = normalize((viewMatrix * vec4(swollen(normalize((vec4(normal, 0.0) * viewMatrix).xyz), vVoyage, whaleHigh), 0.0)).xyz);',
     rough: 'roughnessFactor = whaleRough;', last: LAST,
   }), 2);
+  const room = mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), WHALE.long * WHALE.girth);
   mesh.name = 'Humpback whale and her calf';
-  mesh.frustumCulled = false;
   const update = (v: number): void => {
     mesh.visible = breath.visible = v > WHALE.shown[0] && v < WHALE.shown[1];
     if (!mesh.visible) return;
     mesh.setMatrixAt(0, whalePose(path, v, false, mother));
+    room.center.setFromMatrixPosition(mother);
     mesh.setMatrixAt(1, whalePose(path, v, true, matrix));
     mesh.instanceMatrix.needsUpdate = true;
   };

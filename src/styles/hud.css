@@ -77,6 +77,7 @@ body:not([data-scene='shown']) #game { opacity: 0; }
     radial-gradient(ellipse 30vmax 24vmax at 100% 100%, rgba(6, 8, 10, 0.5), transparent);
 }
 .hud:is([data-mode='racing'], [data-mode='countdown']) .corner-shade { opacity: 1; }
+.hud.in-white[data-mode='racing'] :is(.corner-shade, .corner) { opacity: 0; }
 
 .curtain, .veil { background: #05070b; }
 .hud[data-veil='on'] .veil { opacity: 1; }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { smoothstep } from '../../sim/math.ts';
+import { lerp, smoothstep } from '../../sim/math.ts';
 import { createCleanCube } from './clean-cube.ts';
 import { cubeEnvironment } from './sky-environment.ts';
 
@@ -14,6 +14,7 @@ export const PROBE = {
   refreshTravel: 14,
   fadeSeconds: 0.22,
   still: 0.4,
+  aloft: { height: [40, 140], gain: 1.7 },
   passing: { beside: 16, sky: 420, rise: [0.04, 0.5], farthest: 48 },
 } as const;
 
@@ -137,12 +138,12 @@ export class VehicleProbe {
   }
 
   update(x: number, ground: number, z: number, seconds: number, mirror: THREE.IUniform<number>): THREE.Texture | null {
+    this.at.set(x, ground + PROBE.height, z);
     const fading = this.fade(seconds);
     if (this.interval <= 0) {
       for (const moved of PROBE_TWIN.uProbeMoved.value) moved.set(0, 0, 0);
       return null;
     }
-    this.at.set(x, ground + PROBE.height, z);
     if (this.face === 0) {
       const travelled = Math.hypot(x - this.camera.position.x, z - this.camera.position.z);
       if (this.ready && (fading || (seconds < this.nextCapture && travelled < PROBE.refreshTravel))) return this.shown();
@@ -174,7 +175,7 @@ export class VehicleProbe {
   private fade(seconds: number): boolean {
     const share = this.interval > 0 ? smoothstep(0, PROBE.fadeSeconds, seconds - this.fadeFrom) : 1, goal = this.interval > 0 ? this.goal : 0;
     PROBE_TWIN.uProbeShare.value = goal ? share : 1 - share;
-    PROBE_TWIN.uProbeGain.value = this.interval > 0 ? 1 : PROBE.still;
+    PROBE_TWIN.uProbeGain.value = (this.interval > 0 ? 1 : PROBE.still) * lerp(1, PROBE.aloft.gain, smoothstep(...PROBE.aloft.height, this.at.y));
     return share < 1;
   }
 

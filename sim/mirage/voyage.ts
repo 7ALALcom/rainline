@@ -9,12 +9,11 @@ export type Realm = 'sea' | 'earth' | 'space' | 'home';
 export interface VoyageKit {
   screws: number;
   head: number;
-  grips: number;
   rockets: number;
   heat: number;
 }
 
-export const VOYAGE = { open: false, dives: 1890, lands: 2112, metres: 5200, centre: 2020, past: 80 } as const;
+export const VOYAGE = { open: true, dives: 1890, lands: 2112, metres: 5200, centre: 2020, past: 80 } as const;
 
 export const MARK = {
   sinks: 22,
@@ -57,8 +56,7 @@ export const VOYAGE_PARTS: Readonly<Record<keyof CraftParts, Keys>> = {
 export const VOYAGE_KIT: Readonly<Record<keyof VoyageKit, Keys>> = {
   screws: [[14, 0], [60, 1], [590, 1], [640, 0]],
   head: [[540, 0], [648, 1], [2566, 1], [2640, 0]],
-  grips: [[600, 0], [690, 1], [2540, 1], [2600, 0]],
-  rockets: [[2570, 0], [2650, 1], [4380, 1], [4470, 0]],
+  rockets: [[2570, 0], [2650, 1], [3950, 1], [4045, 0]],
   heat: [[3990, 0], [4120, 1], [4330, 1], [4450, 0]],
 };
 
@@ -108,7 +106,7 @@ export function realmAt(v: number): Realm {
   return v < MARK.wings ? 'space' : 'home';
 }
 
-export const freshKit = (): VoyageKit => ({ screws: 0, head: 0, grips: 0, rockets: 0, heat: 0 });
+export const freshKit = (): VoyageKit => ({ screws: 0, head: 0, rockets: 0, heat: 0 });
 
 const PART_LIST = Object.keys(VOYAGE_PARTS) as (keyof CraftParts)[], KIT_LIST = Object.keys(VOYAGE_KIT) as (keyof VoyageKit)[];
 

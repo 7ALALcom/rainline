@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { craftParts, freshParts, type CraftParts } from '../../sim/mirage/craft.ts';
 import { SEA_LEVEL, SKY } from '../../sim/mirage/sky-way.ts';
+import { freshKit } from '../../sim/mirage/voyage.ts';
 import { bareModel } from '../../test/bare-model.ts';
 import { flySky } from '../../test/sky-run.ts';
 import { CAR_LEAN } from '../world/car-lean.ts';
@@ -103,6 +104,21 @@ test('the sea and the deck of the ramp are never taken for the boat or for its f
   });
   assert.ok(looked > 20000, `${looked}`);
   assert.deepEqual(taken.slice(0, 12), []);
+});
+
+test('deep under the sea the whole craft counts, and the drill and the rockets only while they are out', () => {
+  const craft = boxes(), deep = new THREE.Matrix4().makeTranslation(0, SEA_LEVEL - 30, 0), kit = freshKit(), { drill } = CRAFT_BOXES;
+  craft.follow(deep, BOAT, kit);
+  assert.ok(aboveSea(craft, 1.6, -0.3, -2));
+  assert.ok(!inCraft(craft, 2, 0.6, 4));
+  craft.follow(deep, BOAT, { ...kit, head: 0.2 });
+  assert.ok(inCraft(craft, 2, 0.6, 4));
+  assert.ok(craft.most[2] >= drill.high[2] && craft.least[1] <= drill.low[1]);
+  assert.ok(!inCraft(craft, 0.6, 1.5, -3.3));
+  craft.follow(HIGH, PLANE, { ...kit, rockets: 0.1 });
+  assert.ok(inCraft(craft, 0.6, 1.5, -3.3) && !inCraft(craft, 2, 0.6, 4));
+  craft.follow(new THREE.Matrix4().makeTranslation(0, SEA_LEVEL, 0), BOAT, kit);
+  assert.ok(!aboveSea(craft, 1.6, -0.3, -2));
 });
 
 test('a search beside the wings stays at the distance of the craft, also where the line of sight never meets their plane', () => {

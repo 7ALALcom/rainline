@@ -51,26 +51,31 @@ async function open(): Promise<void> {
   const trip = drive.prime();
   if (!trip) throw new Error('the course has no voyage');
   const visual = await loadCar('faultline');
+  for (const object of visual.overlays) stage.hideFromAo(object);
   scene.add(visual.root, world.group);
   stage.open();
   stage.wake();
-  if (new URLSearchParams(window.location.search).get('craft') !== '0') await visual.fitCraft?.((part) => stage.settleIn(part));
+  if (new URLSearchParams(window.location.search).get('craft') !== '0') {
+    await visual.fitCraft?.((part) => stage.settleIn(part));
+    await visual.fitVoyage?.((part) => stage.settleIn(part));
+  }
   const stalls = watchStalls();
   await world.load(trip);
   const told = [stalls(), ...world.group.children.map((part) => weigh(stage.renderer, part))].join('\n');
 
   const place = (v: number): void => {
     moveAlongTrack(car, road, v);
+    car.progress = v;
     drive.enter(car, 'voyage', v);
     drive.reset(car);
   };
   const eye = new ChaseCamera();
   eye.floats = true;
-  const stand = (dt: number): void => {
+  const stand = (dt: number, steer: number): void => {
     visual.place(car.x, car.z, car.yaw);
     pose.pose(visual.root, drive.circuit, car.trackIndex, drive.ride, car.speed, 1, dt);
     rig.prepare(road, 0, visual.root, drive.voyage, car.progress);
-    visual.update(car, IDLE_INPUT, Number.POSITIVE_INFINITY, dt, pose.sample(drive.circuit, car.trackIndex, visual.root, visual.wheels, drive.ride, null));
+    visual.update(car, { ...IDLE_INPUT, steer }, Number.POSITIVE_INFINITY, dt, pose.sample(drive.circuit, car.trackIndex, visual.root, visual.wheels, drive.ride, null));
   };
   const board = (view: ChaseView): void => {
     eye.film(`?view=${view}`);
@@ -86,7 +91,7 @@ async function open(): Promise<void> {
     eye.update(camera, car, car.x, car.z, car.yaw, dt, visual.root.position.y, pose.grade);
   };
   const draw = (dt: number, shot: Shot): void => {
-    stand(dt);
+    stand(dt, shot.steer ?? 0);
     const yaw = car.yaw + (shot.yaw ?? 0) * Math.PI / 180, pitch = (shot.pitch ?? 0) * Math.PI / 180, back = shot.back ?? LAB.back, high = shot.high ?? LAB.high, side = shot.side ?? 0;
     const at = new THREE.Vector3(car.x - Math.sin(yaw) * back * Math.cos(pitch) + Math.cos(yaw) * side, drive.ride.bodyY + high + Math.sin(pitch) * back, car.z - Math.cos(yaw) * back * Math.cos(pitch) - Math.sin(yaw) * side);
     if (shot.ride) follow(dt);
@@ -131,7 +136,7 @@ async function open(): Promise<void> {
       for (let step = 0; step < 4000 && voyageAlong(car.progress) < v; step++) {
         drive.step(car, { ...IDLE_INPUT, throttle: 1, steer }, road, LAB.step / 2, 0);
         if (!shot.ride || step % 2 === 0) continue;
-        stand(LAB.step);
+        stand(LAB.step, steer);
         follow(LAB.step);
       }
       for (let frame = 0; frame < 3; frame++) {

@@ -23,7 +23,7 @@ export const CRAFT_SOUND = {
   boat: { gain: 0.57, idle: 0.42, pushed: 0.7, going: 0.45, comes: [SKY.splashes + 3, SKY.splashes + 58], goes: [SKY.wheels - 6, SKY.wheels + 44], top: 63, rate: [0.74, 1.16], thrust: 0.1, hop: 0.16 },
   water: { gain: 0.31, power: 0.9, clear: 0.45, rate: [0.8, 1.12] },
   spray: { gain: 0.3, power: 1.8, clear: 0.6, rate: [0.86, 1.1] },
-  servo: { gain: 0.33, rate: [0.8, 1.26], share: { wheels: 0.6, tail: 0.75, wings: 1, jet: 0.6, hull: 0.9, deck: 0.72 }, kit: { screws: 0.8, head: 1.3, grips: 1, rockets: 1.1, heat: 0 } },
+  servo: { gain: 0.33, rate: [0.8, 1.26], share: { wheels: 0.6, tail: 0.75, wings: 1, jet: 0.6, hull: 0.9, deck: 0.72 }, kit: { screws: 0.8, head: 1.3, rockets: 1.1, heat: 0 } },
   rise: { gain: 1.5, reach: 95, fades: [12, 24], rate: [0.9, 1.06] },
   pour: { gain: 0.62, late: 10, fades: [22, 74] },
   waves: { fork: { ...HEAVE.waves.deck, last: 1322 }, slip: { ...HEAVE.waves.slip, last: 2265 } },
@@ -56,7 +56,7 @@ export const createCraftMix = (): CraftMix => ({
   },
 });
 
-const KIT_NAMES = ['screws', 'head', 'grips', 'rockets', 'heat'] as const satisfies readonly (keyof VoyageKit)[];
+const KIT_NAMES = ['screws', 'head', 'rockets', 'heat'] as const satisfies readonly (keyof VoyageKit)[];
 const WAVE_NAMES = ['fork', 'slip'] as const;
 type WaveName = (typeof WAVE_NAMES)[number];
 export const waveDone = (name: WaveName): number => settledAt(CRAFT_SOUND.waves[name], CRAFT_SOUND.waves[name].last);

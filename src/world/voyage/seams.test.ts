@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SEA_LEVEL } from '../../../sim/mirage/sky-way.ts';
 import { VOYAGE } from '../../../sim/mirage/voyage.ts';
-import { coverAt, SEAMS, WASH, type Cover } from './seams.ts';
+import { SEAMS } from './seam-plan.ts';
+import { coverAt, WASH, type Cover } from './seams.ts';
 import { realmShown } from './voyage-world.ts';
 
 const fresh = (): Cover => ({ kind: 'wash', share: 0, line: 0 }), DIVING = 40, ASHORE = 60;

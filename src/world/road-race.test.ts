@@ -6,7 +6,7 @@ import { VOYAGE } from '../../sim/mirage/voyage.ts';
 import { ROAD_TRAFFIC } from '../../sim/mirage/road-traffic.ts';
 import { openScene } from '../hud/boot-flow.ts';
 import { createWarmUp } from '../render/warm-up.ts';
-import { addToGrid, firstRun, firstTraffic, ROAD_RACE, sailsOn, seenLateral, showRivalParticles, sprayOn } from './road-race.ts';
+import { addToGrid, firstRun, firstTraffic, fitOnce, ROAD_RACE, sailsOn, seenLateral, showRivalParticles, sprayOn } from './road-race.ts';
 
 test('the menu opens with the choice of run only where rivals race, and never while filming', () => {
   assert.deepEqual([firstRun(ROAD_RACE.venue, false), firstRun(ROAD_RACE.venue, true), firstRun('city', false)], ['race', null, null]);
@@ -93,4 +93,12 @@ test('the rivals pay no heed to a car inside the earth and make room before it l
 
 test('the boat trails a wake until it is under water, and the plane its flame once it is home', () => {
   assert.deepEqual([null, VOYAGE.dives + 10, VOYAGE.dives + 200, VOYAGE.dives + 2000, VOYAGE.dives + 4800].map(sailsOn), [true, true, false, false, true]);
+});
+
+test('the trip opens once its kit is on the car and stays shut when the kit could not be fitted', async (t) => {
+  const told = t.mock.method(console, 'error', () => {}), kits = [fitOnce(() => Promise.resolve()), fitOnce(() => undefined), fitOnce(() => Promise.reject(new Error('no kit')))];
+  assert.deepEqual(kits.map(({ fitted }) => fitted), [false, false, false]);
+  await Promise.all(kits.map(({ fit }) => fit()));
+  assert.deepEqual(kits.map(({ fitted }) => fitted), [true, true, false]);
+  assert.equal(told.mock.callCount(), 1);
 });

@@ -54,12 +54,11 @@ test('the trench closes in on both sides and never touches the craft', () => {
   }
 });
 
-test('the bed runs on without a jump', () => {
-  const a = freshSpot(), b = freshSpot();
-  for (let v = 0; v < 440; v += 7) for (const across of [-90, -30, 0, 4, 25, 80]) {
-    bed.floor(v, across, a);
-    bed.floor(v + 0.05, across, b);
-    assert.ok(Math.abs(a.y - b.y) < 0.3, `a step of ${Math.abs(a.y - b.y).toFixed(2)} m at ${v}, ${across}`);
+test('the bed runs on without a jump, and gently beside the road', () => {
+  const a = freshSpot(), b = freshSpot(), rise = (v: number, across: number, step: number): number => Math.abs(bed.floor(v, across, a).y - bed.floor(v + step, across, b).y);
+  for (let v = 0; v < 440; v += 1.7) for (const across of [-90, -60, -30, -12, 0, 4, 12, 25, 50, 80]) {
+    assert.ok(rise(v, across, 0.02) < 0.16, `a jump of ${rise(v, across, 0.02).toFixed(2)} m at ${v}, ${across}`);
+    if (Math.abs(across) <= 25) assert.ok(rise(v, across, 0.5) < 0.45, `the sand climbs ${rise(v, across, 0.5).toFixed(2)} m in half a metre at ${v}, ${across}`);
   }
   assert.ok(Math.abs(bed.shelf + 227.2) < 0.5);
 });

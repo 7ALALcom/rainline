@@ -44,6 +44,7 @@ export const WATER = {
     shelf: [6, 62], sand: [3, 20], ragged: [9, 5, 4], weed: { from: [0.1, 0.8], broad: 0.6, bare: 0.6, share: 0.75 }, blend: [-1, 1.2],
     colours: { sea: [0.011, 0.046, 0.056], blue: [0.01, 0.036, 0.06], green: [0.021, 0.078, 0.083], sand: [0.048, 0.138, 0.13], weed: [0.008, 0.045, 0.045] },
   },
+  aloft: { metres: [60, 200], body: [1.1, 1.9, 2.7] },
   lee: { metres: [3, 80], force: { night: 0.84, day: 0.4 }, swell: 0.2 },
   calm: { coarse: 1.6, unseen: { perMetre: 28.6, share: 0.109 }, smear: [0.02, 0.5], tint: [0.7, 0.73, 0.74], open: 1.8, glare: { from: 0.46, press: 0.9 } },
   held: { most: 0.62, low: [2.6, 6.5], sides: [0.34, 0.92], metres: [9, 34] },
@@ -337,6 +338,7 @@ void main(){
   vec3 coast = mix(mix(${tint(WATER.coast.colours.sea)}, ${tint(WATER.coast.colours.blue)}, smoothstep(${WATER.coast.blend.map(glsl).join(', ')}, bed.b)), ${tint(WATER.coast.colours.green)}, near);
   body = mix(body, mix(mix(coast, ${tint(WATER.coast.colours.sand)}, sand), ${tint(WATER.coast.colours.weed)}, weed), uCoastal * open);
   body *= (0.86 + 0.95 * clamp(dot(slope, WIND) * 1.5, -0.4, 0.6)) * mix(mix(${WATER.gust.body.night.map(glsl).join(', ')}, gust), mix(${WATER.gust.body.day.map(glsl).join(', ')}, gust), uCoastal);
+  body *= mix(vec3(1.0), ${tint(WATER.aloft.body)}, uCoastal * smoothstep(${WATER.aloft.metres.map(glsl).join(', ')}, cameraPosition.y - vPlace.y));
   body *= (1.0 - ${glsl(WATER.shade.body)} * shaded * sunSeen) * mix(1.0, mix(${glsl(WATER.shade.dark)}, 1.0, smoothstep(${WATER.shade.contact.map(glsl).join(', ')}, min(hull, quay))), seen);
   if (close > 0.0) {
     float high = waves.z / ${glsl(WATER.near.height)}, faces = dot(view.xz, -slope), shows = close * mix(1.0, ${glsl(WATER.near.body.least)}, smoothstep(${WATER.near.body.above.map(glsl).join(', ')}, view.y));

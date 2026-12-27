@@ -23,7 +23,7 @@ export const GROWTH = {
     feather: [[1, 1, 1], [1.2, 0.85, 0.6], [0.8, 1, 0.7]],
     grass: [[0.62, 0.6, 0.42], [0.82, 0.7, 0.42], [0.5, 0.56, 0.4]],
   } satisfies Record<Species, readonly Triple[]>,
-  lump: 3,
+  lump: 2,
   branches: { arms: 11, long: [0.52, 0.92], twigs: 0.55, sides: 3, thick: [0.075, 0.066, 0.05, 0.016] },
   tubes: { count: 5, tall: [0.55, 1.25], wide: 0.13, sides: 6, swells: [0.66, 0.98, 1.16, 1.1] },
   plate: { rings: 3, around: 15 },

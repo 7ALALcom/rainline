@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { paced, type Pacer } from './sea-grid.ts';
 
-export const NEAR = { dims: 2.42, spare: 8, samples: 400 } as const;
+export const NEAR = { dims: 2.42, spare: 10, samples: 700 } as const;
 
 export interface Span {
   readonly mesh: THREE.Mesh;

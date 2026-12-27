@@ -1,25 +1,8 @@
 import * as THREE from 'three';
 import { SEA_LEVEL } from '../../../sim/mirage/sky-way.ts';
 import { clamp, lerp, smoothstep } from '../../../sim/math.ts';
-import { MARK, VOYAGE } from '../../../sim/mirage/voyage.ts';
 import { HOLDS_VEIL } from '../../fx/craft-light.ts';
-
-export type SeamKind = 'wash' | 'silt' | 'glare' | 'ash' | 'cloud';
-
-export interface Seam {
-  readonly kind: SeamKind;
-  readonly at: number;
-  readonly holds: number;
-  readonly before: number;
-  readonly after: number;
-}
-
-export const SEAMS: readonly Seam[] = [
-  { kind: 'silt', at: MARK.bites + 6, holds: 7, before: 26, after: 46 },
-  { kind: 'glare', at: VOYAGE.centre, holds: 13, before: 74, after: 84 },
-  { kind: 'ash', at: MARK.bursts + 4, holds: 10, before: 34, after: 46 },
-  { kind: 'cloud', at: MARK.wings, holds: 20, before: 60, after: 52 },
-];
+import { SEAMS, seamShare, type SeamKind } from './seam-plan.ts';
 
 export const WASH = { rises: 0.85, holds: 0.25, clears: 3.4, until: 118, edge: 1.3, near: 0.36, inside: 2.2 } as const;
 
@@ -28,7 +11,7 @@ export const SEAM_LOOK = {
   cells: 12,
   open: 4096,
   silt: { dark: [0.012, 0.0098, 0.0075], light: [0.15, 0.122, 0.088], spark: [5.2, 1.9, 0.5], glow: 1.7, soft: 0.75, thin: 22 },
-  glare: { colour: [1, 0.93, 0.8], bright: 9 },
+  glare: { heart: [9, 8.3, 7.1], rim: [7.4, 3.6, 0.95], from: 0.5, to: 2, rays: 9, long: 0.5, ragged: 0.9 },
   ash: { dark: [0.03, 0.024, 0.023], lit: [0.34, 0.12, 0.04], hot: [6.2, 1.7, 0.32], thin: 9 },
   cloud: { shade: [0.62, 0.68, 0.77], light: [1.12, 1.05, 0.98] },
   wash: { deep: [0.006, 0.062, 0.1], shallow: [0.05, 0.31, 0.36], foam: [0.5, 0.68, 0.7], fizz: [0.62, 0.86, 0.86], skin: [0.6, 0.74, 0.76], wave: 0.16, band: 0.026, shade: 0.55, curl: 0.5, curls: 1.6 },
@@ -43,7 +26,7 @@ export interface Cover {
 export function coverAt(v: number, eyeHeight: number, into: Cover): Cover {
   into.share = 0;
   for (const seam of SEAMS) {
-    const away = v - seam.at, share = 1 - smoothstep(seam.holds, away < 0 ? seam.before : seam.after, Math.abs(away));
+    const share = seamShare(seam, v);
     if (share <= into.share) continue;
     into.kind = seam.kind;
     into.share = share;
@@ -128,7 +111,8 @@ void main(){
     colour = mix(${vec(SEAM_LOOK.silt.dark)}, ${vec(SEAM_LOOK.silt.light)} * (0.25 + 1.5 * exp(-${SEAM_LOOK.silt.glow} * far)), smoothstep(0.2, 0.85, body)) + ${vec(SEAM_LOOK.silt.spark)} * spark;
     cover = max(smoothstep(1.0 - uShare * 1.6, 1.0 - uShare * 1.6 + ${SEAM_LOOK.silt.soft}, body + 0.12 * smoothstep(0.0, 1.4, far)), smoothstep(0.8, 1.0, uShare));
   } else if (uKind == 2) {
-    colour = ${vec(SEAM_LOOK.glare.colour)} * ${SEAM_LOOK.glare.bright.toFixed(1)};
+    float ray = layers(vec2(stream.x * ${SEAM_LOOK.glare.rays.toFixed(1)}, stream.y * ${SEAM_LOOK.glare.long}), ${cells(SEAM_LOOK.glare.rays)});
+    colour = mix(${vec(SEAM_LOOK.glare.heart)}, ${vec(SEAM_LOOK.glare.rim)}, smoothstep(${SEAM_LOOK.glare.from.toFixed(1)}, ${SEAM_LOOK.glare.to.toFixed(1)}, far + (ray - 0.5) * ${SEAM_LOOK.glare.ragged}));
     cover = smoothstep(0.0, 1.0, uShare * uShare * (1.5 - 0.5 * min(far, 1.0)));
   } else if (uKind == 3) {
     float hot = smoothstep(0.68, 0.86, layers(vec2(stream.x * ${SEAM_LOOK.ash.thin.toFixed(1)}, stream.y * 3.0) + 31.0, ${cells(SEAM_LOOK.ash.thin)})), deep = smoothstep(0.3, 0.75, broad);

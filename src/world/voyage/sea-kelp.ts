@@ -8,7 +8,7 @@ import { underWater, type Sea } from './sea-water.ts';
 
 export const KELP = {
   seed: 5501,
-  beds: [{ v: [262, 344], across: [-66, -15.5], count: 62 }, { v: [366, 446], across: [-68, -16], count: 58 }, { v: [292, 436], across: [23, 76], count: 74 }],
+  beds: [{ v: [262, 344], across: [-66, -15.5], count: 59 }, { v: [366, 446], across: [-68, -16], count: 54 }, { v: [292, 436], across: [23, 76], count: 69 }],
   light: 0.45,
   high: [17, 31],
   tufts: { near: { kinds: 2, strands: [4, 5], nodes: 33, steps: 8, leaf: 1.16 }, far: { kinds: 1, strands: [3, 4], nodes: 17, steps: 6, leaf: 1.7 } }, far: 31, chunk: 52,
