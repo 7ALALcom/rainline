@@ -164,6 +164,7 @@ export interface RivalFrame {
   readonly wet: number;
   readonly glint: number | null;
   readonly ways?: Ways | null | undefined;
+  readonly progress?: number;
   readonly exhaust?: OfferExhaust | undefined;
 }
 
@@ -373,7 +374,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         if (car) car.before = poseOf(rival);
       });
     },
-    update(rivals, track, { alpha, dt, daylight, wet, glint, ways, exhaust }) {
+    update(rivals, track, { alpha, dt, daylight, wet, glint, ways, exhaust, progress }) {
       const sun = sunShare(group);
       const glare = glint === null ? null : glint * RIVAL_LOOK.glint, lacquered = lerp(1, RIVAL_LOOK.sunGlint, clamp(daylight, 0, 1));
       setGlint(glare, lacquered);
@@ -401,7 +402,9 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         ground.position.set(root.position.x, surface, root.position.z);
         ground.rotation.set(slope * Math.cos(rival.yaw) - bank * Math.sin(rival.yaw), yaw, slope * Math.sin(rival.yaw) + bank * Math.cos(rival.yaw));
         if (ground.visible) layPool(car.beam, (metres) => wheelRoadOffset(metres, surface, ground.rotation.x, groundUnder(road, along + metres * Math.cos(rival.yaw), lateral)));
-        const station = mod(distance, track.length), folded = foldMotor.place(track, station, lateral, root, ground);
+        const station = mod(distance, track.length), folded = foldMotor.place(track, station, lateral, root, ground, progress);
+        root.visible = progress === undefined || foldMotor.visible(station, progress);
+        ground.visible = ground.visible && root.visible;
         worn.follow(rival.harm, pace, dt, car.returns !== rival.returns);
         car.returns = rival.returns;
         if (dt > 0) {
@@ -458,7 +461,7 @@ export async function loadRivalView(source: THREE.Object3D): Promise<RivalView> 
         car.coats.uCarTravel.value = distance % COAT.street.spacing;
         glow(car, daylight);
         root.updateMatrixWorld();
-        if (!driving || !exhaust) continue;
+        if (!driving || !exhaust || !root.visible) continue;
         if (folded) foldMotor.exhaust(exhaust, rival, root, Math.max(0, pace), car.shape.pipe);
         else exhaust(rival, { x: root.position.x, y: root.position.y, z: root.position.z, yaw, pitch: root.rotation.x, speed: Math.max(0, pace) }, car.shape.pipe);
       }

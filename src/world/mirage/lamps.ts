@@ -3,6 +3,8 @@ import { lerp, mod, smoothstep } from '../../../sim/math.ts';
 import { deckHeight, roadLift, STATION } from '../../../sim/mirage/course.ts';
 import { nightShare, tilePhase, tunnelShelter, WAVES } from '../../../sim/mirage/world.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
+import { FOLD } from '../../../sim/mirage/fold.ts';
+import { lowerStation } from '../../../sim/mirage/fold-ride.ts';
 import { foldTransform } from './fold-pose.ts';
 import { BRIDGE } from './bridge-plan.ts';
 import { LAMPS } from './finish.ts';
@@ -64,10 +66,12 @@ export function createCarLamps(track: Track, blaze: Blaze): CarLamps {
     update(station, flight = null) {
       const taken = flight ? inFlightLight(flight.along) : 0;
       lamps.forEach((lamp, i) => {
-        const which = i === 0 ? 0 : 1, near = lampNear(station, which), at = mod(near.station, track.length);
+        const which = i === 0 ? 0 : 1, near = lampNear(station, which);
+        const returning = station >= FOLD.to && near.station >= FOLD.to;
+        const at = mod(near.station + (returning ? lowerStation(near.station) - near.station : 0), track.length);
         frameAlong(track, at, spot);
         lamp.position.set(spot.x + spot.nx * near.lateral, near.y + SURFACE[near.stands](at), spot.z + spot.nz * near.lateral);
-        if (foldTransform(track, at, near.lateral, bend)) lamp.position.applyMatrix4(bend);
+        if (!returning && foldTransform(track, at, near.lateral, bend)) lamp.position.applyMatrix4(bend);
         lamp.intensity = near.power;
         lamp.color.setRGB(...near.colour);
         lamp.distance = lerp(CAR_LAMPS.range, FLIGHT_LAMPS.range, taken);

@@ -19,16 +19,16 @@ test('the fork hint names both ways, marks the side the car is on and keeps it w
   });
 });
 
-test('the route prompt stays clear of the upside-down car until it fades and recentres on the ground', () => {
+test('the route prompt can fade and return in the same position on the other side of the sign', () => {
   withFakeDom(() => {
     const hints = createWayHints(false), fork = fake(hints.element).byClass('fork')[0];
     assert.ok(fork);
-    hints.write('left', false, 1050);
-    assert.ok(fork.classes.has('on') && fork.classes.has('overhead'));
-    hints.write(null, false, 1180);
-    assert.ok(!fork.classes.has('on') && fork.classes.has('overhead'));
-    hints.write('left', false, 1250);
-    assert.ok(fork.classes.has('on') && !fork.classes.has('overhead'));
+    hints.write('left', false);
+    assert.ok(fork.classes.has('on'));
+    hints.write(null, false);
+    assert.ok(!fork.classes.has('on'));
+    hints.write('right', false);
+    assert.ok(fork.classes.has('on') && fork.dataset['side'] === 'right');
   });
 });
 

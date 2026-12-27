@@ -1,10 +1,36 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { FOLD, foldLift } from '../../../sim/mirage/fold.ts';
+import { CROSSING, foldAt, foldCross, lowerStation } from '../../../sim/mirage/fold-ride.ts';
 import { TURN } from '../../../sim/mirage/world.ts';
-import { duskLamps, NIGHT } from './night.ts';
+import { LAMPS } from './finish.ts';
+import { duskLamps, fixtureShare, NIGHT } from './night.ts';
 import { WEATHERING } from './weathering.ts';
 
 const BAKED_AT = 1560;
+const SWEEP = { step: 0.5, margin: 0.55, headroom: 2.4, sign: [6.1, 8.9], board: 0.2 } as const;
+
+test('the folding road and its outer lanes clear the street lights and gantries before driving back underneath', () => {
+  const fixtures: { at: number; low: number; high: number }[] = NIGHT.gantries.map((station) => ({ at: station + SWEEP.board, low: SWEEP.sign[0], high: SWEEP.sign[1] }));
+  for (let at: number = LAMPS.streetFrom; at < FOLD.recover; at += LAMPS.streetSpacing) {
+    if (at >= NIGHT.from) fixtures.push({ at, low: NIGHT.lamp.height, high: NIGHT.lamp.height });
+  }
+  for (let progress: number = FOLD.rise[1]; progress <= FOLD.sink[1]; progress += SWEEP.step) {
+    const lift = foldLift(progress);
+    for (let d = 0; d < CROSSING.length; d += SWEEP.step) {
+      const { along, y } = foldCross(foldAt(d), progress), level = y + lift;
+      if (level < 0 || level > SWEEP.sign[1] + SWEEP.margin) continue;
+      for (const { at, low, high } of fixtures) {
+        if (Math.abs(along - at) > SWEEP.margin || level > high + SWEEP.margin || level + SWEEP.headroom < low) continue;
+        assert.equal(fixtureShare(progress, at), 0, `fixture ${at} at ${progress}`);
+      }
+    }
+    for (const { at } of fixtures) if (progress >= FOLD.to && Math.abs(lowerStation(progress) - at) <= SWEEP.margin) {
+      assert.equal(fixtureShare(progress, at), 1, `fixture ${at} missing on return`);
+    }
+  }
+  for (const { at } of fixtures) assert.equal(fixtureShare(BAKED_AT, at), 1);
+});
 
 test('street lamps are out in the last sun, wake while it goes down and burn fully all night', () => {
   assert.equal(duskLamps(TURN.nightFrom), 0);

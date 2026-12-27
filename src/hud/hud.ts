@@ -1,3 +1,4 @@
+import { lowerStation, onFold } from '../../sim/mirage/fold-ride.ts';
 import { createCraftCalls, forkSide, headedFor } from '../../sim/mirage/craft-calls.ts';
 import type { TrackLayout } from '../../sim/track.ts';
 import type { ChaseView } from '../camera/chase-camera.ts';
@@ -305,7 +306,7 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
       score.write(view);
       callouts.write(view, mode === 'racing');
       const place = mode === 'racing' && branches ? view.route : undefined;
-      hints.write(place ? forkSide(place, view.lap) : null, place !== undefined && craftCalls.tips(place), place?.along);
+      hints.write(place && !onFold(place.along) ? forkSide({ ...place, along: lowerStation(place.along) }, view.lap) : null, place !== undefined && craftCalls.tips(place));
     },
     countdown: callouts.countdown,
     announce: callouts.announce,

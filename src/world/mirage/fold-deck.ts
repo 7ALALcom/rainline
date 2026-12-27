@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WIDTH } from '../../../sim/mirage/course.ts';
 import { FOLD } from '../../../sim/mirage/fold.ts';
-import { foldContact, foldPoint } from '../../../sim/mirage/fold-ride.ts';
+import { CROSSING, foldAt, foldStreetFrame } from '../../../sim/mirage/fold-ride.ts';
 import { lerp } from '../../../sim/math.ts';
 import type { Track } from '../../../sim/track.ts';
 
@@ -11,66 +11,64 @@ export const DECK = {
   tile: 4, lightSpacing: 12, seam: 0.015,
 } as const;
 
-const from = FOLD.entry[0], to = FOLD.exit[1], steps = Math.ceil((to - from) / DECK.segment);
-const at = (row: number): number => lerp(from, to, row / steps);
+type Corner = readonly [lateral: number, height: number, uv: number];
 
-function strip() {
-  const vertices: number[] = [], uvs: number[] = [], indices: number[] = [];
-  return {
-    add(cols: number, sample: (station: number, col: number) => [number, number, number, number]) {
-      const start = vertices.length / 3;
-      for (let row = 0; row <= steps; row++) {
-        const station = at(row);
-        for (let col = 0; col <= cols; col++) {
-          const [x, y, z, u] = sample(station, col);
-          vertices.push(x, y, z);
-          uvs.push(u, station);
-          if (col === cols || row === steps) continue;
-          const k = start + row * (cols + 1) + col, next = k + cols + 1;
-          indices.push(k, next, next + 1, k, next + 1, k + 1);
-        }
-      }
-    },
-    geometry() {
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-      geometry.setIndex(indices);
-      geometry.computeVertexNormals();
-      return geometry;
-    },
-  };
-}
-
-export function foldDeckGeometry(track: Track): THREE.BufferGeometry {
-  const sheet = strip(), columns = Math.ceil(2 * WIDTH.wall / DECK.across);
-  sheet.add(columns, (station, col) => {
-    const lateral = lerp(-WIDTH.wall, WIDTH.wall, col / columns);
-    const { x, y, z } = foldPoint(track, station, lateral);
-    return [x, y, z, lateral];
-  });
-  return sheet.geometry();
-}
-
-export function foldBarriersGeometry(track: Track): THREE.BufferGeometry {
-  const sheet = strip(), { height, curb, depth, bevel } = DECK;
-  const profile = [[0, 0], [0, height - bevel], [bevel, height], [curb, height], [curb, -depth], [0, -depth]] as const;
-  for (const side of [-1, 1]) {
-    for (let i = 1; i < profile.length; i++) {
-      const a = profile[i - 1], b = profile[i];
-      if (!a || !b) continue;
-      sheet.add(1, (station, col) => {
-        const [offset, up] = col === (side > 0 ? 0 : 1) ? a : b;
-        const { point, across, normal } = foldContact(track, station, side * WIDTH.wall);
-        const delta = side * offset;
-        return [point.x + delta * across.x + up * normal.x, point.y + delta * across.y + up * normal.y, point.z + delta * across.z + up * normal.z, up + offset];
-      });
+function strips(road: boolean) {
+  const pieces: Corner[][] = [];
+  if (road) {
+    const columns = Math.ceil(2 * WIDTH.wall / DECK.across);
+    pieces.push(Array.from({ length: columns + 1 }, (_, i) => {
+      const lateral = lerp(-WIDTH.wall, WIDTH.wall, i / columns);
+      return [lateral, 0, lateral];
+    }));
+  } else {
+    const { height, curb, depth, bevel } = DECK;
+    const profile = [[0, 0], [0, height - bevel], [bevel, height], [curb, height], [curb, -depth], [0, -depth]] as const;
+    for (const side of [-1, 1]) {
+      const corners = profile.map(([dx, dy]): Corner => [side * (WIDTH.wall + dx), dy, dy + dx]);
+      if (side < 0) corners.reverse();
+      for (let i = 1; i < corners.length; i++) pieces.push(corners.slice(i - 1, i + 1));
     }
+    pieces.push([[WIDTH.wall, -depth, WIDTH.wall * 3], [-WIDTH.wall, -depth, WIDTH.wall]]);
   }
-  sheet.add(1, (station, col) => {
-    const lateral = col ? -WIDTH.wall : WIDTH.wall;
-    const { point, normal } = foldContact(track, station, lateral);
-    return [point.x - depth * normal.x, point.y - depth * normal.y, point.z - depth * normal.z, lateral + 2 * WIDTH.wall];
-  });
-  return sheet.geometry();
+  return pieces;
 }
+
+export function buildFoldSurface(track: Track, road: boolean) {
+  const profiles = strips(road), corners = profiles.flat(), stride = corners.length;
+  const steps = Math.ceil(CROSSING.length / DECK.segment);
+  const geometry = new THREE.BufferGeometry(), indices: number[] = [], uvs: number[] = [];
+  const position = new THREE.BufferAttribute(new Float32Array((steps + 1) * stride * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const stations = Array.from({ length: steps + 1 }, (_, row) => {
+    const length = row * CROSSING.length / steps;
+    let k = stride * row;
+    for (const profile of profiles) profile.forEach(([, , u], col) => {
+      uvs.push(u, length);
+      if (col > 0 && row < steps) indices.push(k - 1, k + stride - 1, k + stride, k - 1, k + stride, k);
+      k++;
+    });
+    return foldAt(length);
+  });
+  geometry.setAttribute('position', position);
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  function update(progress: number): void {
+    let index = 0;
+    for (const station of stations) {
+      const { point, right, normal } = foldStreetFrame(track, station, 0, progress);
+      for (const [across, up] of corners) {
+        position.setXYZ(index++, point.x + right.x * across + normal.x * up, point.y + normal.y * up, point.z + right.z * across + normal.z * up);
+      }
+    }
+    position.needsUpdate = true;
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+  }
+  update(FOLD.closed);
+  const normals = geometry.getAttribute('normal');
+  if (normals instanceof THREE.BufferAttribute) normals.setUsage(THREE.DynamicDrawUsage);
+  return { geometry, update };
+}
+
+export const foldDeckGeometry = (track: Track) => buildFoldSurface(track, true).geometry;
+export const foldBarriersGeometry = (track: Track) => buildFoldSurface(track, false).geometry;

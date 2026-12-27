@@ -1,17 +1,20 @@
 import * as THREE from 'three';
-import { clamp, smoothstep } from '../../../sim/math.ts';
-import { FOLD, foldAngle, foldLift } from '../../../sim/mirage/fold.ts';
+import { smoothstep } from '../../../sim/math.ts';
+import { FOLD, foldEnclosure } from '../../../sim/mirage/fold.ts';
 import { fetchParcel } from '../../render/parcel.ts';
 import { glslNumber as n, glslVector as v } from './glsl.ts';
+
+const ROWS = 51, FLOOR = 0.25;
 
 export const FOLD_FIELD = {
   file: 'mirage/fold-light.bin',
   mark: 0x464c4431,
   header: 60,
   signatureAt: 28,
-  pitch: [1.5, 1.45, 1.5],
-  height: 31,
-  floor: 0.25,
+  pitch: [1.5, (FOLD.radius * 2 - FLOOR * 2) / (ROWS - 1), 1.5],
+  height: ROWS,
+  floor: FLOOR,
+  maxSize: 256,
   channels: 8,
   ease: 0.6,
   incoming: 0.65,
@@ -39,7 +42,7 @@ export function readFoldLight(bytes: ArrayBuffer) {
   if (bytes.byteLength < header || view.getUint32(0, true) !== mark) throw new Error(`Bad header in ${file}`);
   const x = view.getUint32(4, true), y = view.getUint32(8, true), z = view.getUint32(12, true);
   const origin = new THREE.Vector3(view.getFloat32(16, true), view.getFloat32(20, true), view.getFloat32(24, true));
-  if (x < 2 || y !== height || z < 2 || !origin.toArray().every(Number.isFinite) || bytes.byteLength !== header + x * y * z * channels * Uint16Array.BYTES_PER_ELEMENT) throw new Error(`Bad light volume in ${file}`);
+  if (x < 2 || y !== height || z < 2 || Math.max(x, y * 2, z) > FOLD_FIELD.maxSize || !origin.toArray().every(Number.isFinite) || bytes.byteLength !== header + x * y * z * channels * Uint16Array.BYTES_PER_ELEMENT) throw new Error(`Bad light volume in ${file}`);
   const texture = new THREE.Data3DTexture(new Uint16Array(bytes, header), x, y * 2, z);
   texture.type = THREE.HalfFloatType;
   texture.format = THREE.RGBAFormat;
@@ -48,10 +51,7 @@ export function readFoldLight(bytes: ArrayBuffer) {
   return { origin, texture };
 }
 
-export function foldLightShare(station: number): number {
-  const angle = foldAngle(station, clamp(station, FOLD.from, FOLD.to));
-  return smoothstep(FOLD.upright, Math.PI, angle) * (1 + foldLift(station) / FOLD.below);
-}
+export const foldLightShare = foldEnclosure;
 
 export function loadFoldLight(field: FoldLightUniforms, read = fetchParcel) {
   let loadedAt: number | undefined, disposed = false;

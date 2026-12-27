@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { FOLD, foldLamps, foldLots } from '../sim/mirage/fold.ts';
-import { foldCross } from '../sim/mirage/fold-ride.ts';
+import { FOLD } from '../sim/mirage/fold.ts';
+import { BLOCKS, foldLamps, foldLots } from '../sim/mirage/fold-blocks.ts';
+import { foldContact } from '../sim/mirage/fold-ride.ts';
 import { SKY_PHOTO } from '../src/render/sky-photo.ts';
 import { mirageAssets } from '../src/world/mirage/assets.ts';
 import { foldBarriersGeometry, foldDeckGeometry } from '../src/world/mirage/fold-deck.ts';
@@ -27,13 +28,15 @@ const BAKE = {
   margin: 12,
   rideMargin: 4,
   rideHeight: [-3, 6],
+  stationStep: 0.5,
+  overlap: 1.5,
   reach: 72,
 } as const;
 
 const { track } = BAKE_WORLD;
 const point = new THREE.Vector3();
 type Triple = readonly [number, number, number];
-const components = ({ x, y, z }: THREE.Vector3): Triple => [x, y, z];
+const components = ({ x, y, z }: Readonly<Pick<THREE.Vector3, 'x' | 'y' | 'z'>>): Triple => [x, y, z];
 
 export function foldScene(): Soup {
   const soup: Soup = { corners: [], paint: [], glow: [] }, sites = foldLots();
@@ -43,16 +46,16 @@ export function foldScene(): Soup {
     soup.glow.push(...glow);
   };
   const sheet = foldSheet(track);
-  sheet.update(FOLD.sweep[1] + FOLD.lag);
-  const surface = sheet.geometry.getAttribute('position'), uv = sheet.geometry.getAttribute('uv'), triangles = sheet.geometry.getIndex();
+  const surface = sheet.geometry.getAttribute('position'), uv = sheet.geometry.getAttribute('uv'), skirt = sheet.geometry.getAttribute('aSkirt'), triangles = sheet.geometry.getIndex();
   if (!triangles) throw new Error('Missing street triangles');
   const floor = (i: number): Triple => components(point.fromBufferAttribute(surface, triangles.getX(i)));
   for (let k = 0; k < triangles.count; k += 3) {
     const centroid = (read: (i: number) => number): number => (read(triangles.getX(k)) + read(triangles.getX(k + 1)) + read(triangles.getX(k + 2))) / 3;
     const across = centroid((i) => uv.getX(i)), along = centroid((i) => uv.getY(i));
-    const cross = along >= 0 && Math.abs(along - Math.round(along / FOLD.crossing) * FOLD.crossing) < STREET.crossing;
-    const road = FOLD.streets.some((centre) => Math.abs(centre - across) < (centre === FOLD.streets[2] ? FOLD.boulevard.edge : STREET.edge));
-    face(floor(k), floor(k + 1), floor(k + 2), road || cross ? BAKE.asphalt : BAKE.paving);
+    const cross = BLOCKS.crossings.some((centre) => Math.abs(along - centre) < STREET.crossing);
+    const road = Math.abs(Math.abs(across) - BLOCKS.side) < STREET.edge;
+    const apron = skirt.getX(triangles.getX(k)) > 0;
+    face(floor(k), floor(k + 1), floor(k + 2), !apron && (road || cross) ? BAKE.asphalt : BAKE.paving);
   }
   const crossing = (geometry: THREE.BufferGeometry, paint: Triple): void => {
     const index = geometry.getIndex(), position = geometry.getAttribute('position'), count = index?.count ?? position.count;
@@ -80,13 +83,17 @@ export function foldScene(): Soup {
 }
 
 export function foldPlan() {
-  const { from, to, lamp, hinge, radius } = FOLD;
+  const { from, to, lower, radius } = FOLD;
+  const { lamp } = BLOCKS;
   const { pitch, floor, height, mark } = FOLD_FIELD;
-  const road = track.samples.filter(({ s }) => s >= from - BAKE.margin && s <= to + BAKE.margin).map(({ s, x, z, nx, nz }) => {
-    const { lateral, y, tilt } = foldCross(s, 0);
-    return [x, z, nx, nz, lateral, y, Math.cos(tilt), Math.sin(tilt)];
+  const start = lower - radius - BAKE.margin, end = from + radius + BAKE.margin;
+  const road = track.samples.filter(({ s }) => s >= start && s <= end).map(({ x, z, nx, nz }) => [x, z, nx, nz]);
+  const steps = Math.ceil((to - from) / BAKE.stationStep);
+  const frames = Array.from({ length: steps + 1 }, (_, row) => {
+    const { point, right, normal, forward } = foldContact(track, from + (to - from) * row / steps, 0);
+    return [components(point), components(right), components(normal), components(forward)];
   });
-  const ride = { width: track.wallOffset + BAKE.rideMargin, height: BAKE.rideHeight };
+  const ride = { frames, width: track.wallOffset + BAKE.rideMargin, height: BAKE.rideHeight, overlap: BAKE.overlap };
   const lamps = foldLamps().map((site) => {
     const matrix = foldMatrix(track, site);
     return {
@@ -95,7 +102,7 @@ export function foldPlan() {
       candela: BAKE.candle, colour: CITY.streetLight,
     };
   });
-  const edge = [hinge - radius - BAKE.margin, Math.max(hinge + FOLD.width - Math.PI * radius, track.wallOffset) + BAKE.margin];
+  const edge = [-BLOCKS.width - BAKE.margin, BLOCKS.width + BAKE.margin];
   const shot = { ...NIGHT_SKY, sky: NIGHT_HILLS.sky, gain: SKY_PHOTO.encodeGain, stops: SKY_PHOTO.encodeStops };
   const plan = { lamps, mark, pitch, floor, height, road, ride, edge, reach: BAKE.reach, shot, look: BAKE_PLAN.plan.night, city: BAKE_PLAN.plan.lamps };
   const scene = foldScene(), digest = createHash('sha256');

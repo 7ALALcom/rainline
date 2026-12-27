@@ -392,8 +392,7 @@ async function boot(): Promise<void> {
     else camera.setMode('chase', car);
   }
   const endMetres = capture === 'cruise' ? captureEndMetres(window.location.search) : null, captureFrom = car.distance;
-  const hands = (): CarInput => camera.orient(controls.read());
-  const driftLap = capture === 'drift' ? createDriftLap(active.track) : capture === 'lap' ? createLapDriver(() => drive.circuit, capturePace(window.location.search), hands, () => road.others, captureHunts(window.location.search), wayAsked(window.location.search), drive.ways?.sky.track) : null;
+  const driftLap = capture === 'drift' ? createDriftLap(active.track) : capture === 'lap' ? createLapDriver(() => drive.circuit, capturePace(window.location.search), () => controls.read(), () => road.others, captureHunts(window.location.search), wayAsked(window.location.search), drive.ways?.sky.track) : null;
   let scripted: CarInput = IDLE_INPUT;
 
   function launchAt(kmh: number): void {
@@ -550,6 +549,7 @@ async function boot(): Promise<void> {
     camera.cabin = active.cockpit ? fold.cabin(active.carVisual.root) : null;
     camera.ride = active.track.relief ? drive.ride : null;
     camera.course = active.track.relief ? drive.circuit : null;
+    camera.guideTurn = fold.heading * car.forwardSpeed;
     camera.route = active.track.relief ? routeOf(drive, car, drawnAt.x, drawnAt.z) : null;
     camera.groundBank = ridePose.bank;
     if (cameraDt > 0) {
@@ -592,7 +592,7 @@ async function boot(): Promise<void> {
     else if (capture === 'cruise') {
       const tangent = sampleAt(drive.circuit, car.trackIndex);
       input = cruiseInput(car.lateral, wrapAngle(car.yaw - Math.atan2(tangent.tx, tangent.tz)));
-    } else input = capture ? captureInput(seconds) : hands();
+    } else input = capture ? captureInput(seconds) : controls.read();
     finish.frame(dt);
     const racing = mode === 'racing' && !finish.over;
     if (controls.consume('Enter') && !hud.settingsOpen) advance();

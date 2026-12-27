@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../sim/math.ts';
 import { FOLD } from '../../../sim/mirage/fold.ts';
+import { lowerStation, onFold } from '../../../sim/mirage/fold-ride.ts';
 import type { Track } from '../../../sim/track.ts';
 import type { ExhaustKey, OfferExhaust, Tailpipe } from '../../fx/near-exhaust.ts';
 import { foldTransform } from './fold-pose.ts';
@@ -13,8 +14,14 @@ type Foot = { readonly position?: THREE.Vector3; readonly quaternion: THREE.Quat
 const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), pipe = new THREE.Vector3(), forward = new THREE.Vector3();
 
 export const foldMotor = {
-  place(track: Track, station: number, lateral: number, body: Pose, ground: Foot): boolean {
-    if (!foldTransform(track, station, lateral, matrix)) return false;
+  visible(station: number, progress: number): boolean {
+    if (onFold(station)) return progress > FOLD.rise[0] && progress < FOLD.sink[1];
+    if (station >= FOLD.to && lowerStation(station) <= FOLD.from + FOLD.radius) return progress > FOLD.entry[1];
+    if (station >= FOLD.lower - FOLD.radius && station <= FOLD.from) return progress < FOLD.exit[0];
+    return true;
+  },
+  place(track: Track, station: number, lateral: number, body: Pose, ground: Foot, progress?: number): boolean {
+    if (!foldTransform(track, station, lateral, matrix, progress)) return false;
     turn.setFromRotationMatrix(matrix);
     body.position.applyMatrix4(matrix);
     body.quaternion.premultiply(turn);

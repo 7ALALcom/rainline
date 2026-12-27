@@ -1,5 +1,7 @@
 import { CAR, IDLE_INPUT, type CarInput, type CarState } from './car.ts';
 import { wrapAngle } from './math.ts';
+import { FOLD } from './mirage/fold.ts';
+import { lowerStation } from './mirage/fold-ride.ts';
 import { DRIFT_BEND, sampleAt, type Track } from './track.ts';
 
 export const DRIVER = {
@@ -49,6 +51,16 @@ export function createKeyboardDriver(track: Track, habits: DriverHabits): (car: 
     const reach = Math.max(DRIVER.lookMinMetres, car.speed * DRIVER.lookSeconds);
     const aim = sampleAt(track, car.trackIndex + Math.round(reach / track.spacing));
     const path = car.speed > DRIVER.minSpeed ? Math.atan2(car.vx, car.vz) : car.yaw;
+    if (track.folded && car.progress + reach > FOLD.guide && car.progress < FOLD.recover) {
+      const base = sampleAt(track, car.trackIndex);
+      const straight = car.progress < FOLD.to;
+      const roadIndex = Math.round(lowerStation(car.progress) / track.spacing);
+      const here = sampleAt(track, roadIndex), there = sampleAt(track, roadIndex + Math.round(reach / track.spacing));
+      const dx = there.x + there.nx * wander - here.x - here.nx * car.lateral;
+      const dz = there.z + there.nz * wander - here.z - here.nz * car.lateral;
+      const relative = straight ? Math.atan2(wander - car.lateral, reach) : Math.atan2(dx, dz) - Math.atan2(here.tx, here.tz);
+      return 2 * car.speed * Math.sin(Math.atan2(base.tx, base.tz) - path + relative) / reach;
+    }
     const bearing = Math.atan2(aim.x + aim.nx * wander - car.x, aim.z + aim.nz * wander - car.z) - path;
     return 2 * car.speed * Math.sin(bearing) / reach;
   }

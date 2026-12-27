@@ -7,10 +7,11 @@ import type { Relief } from '../relief.ts';
 import { sampleAt, type Track } from '../track.ts';
 import type { Traffic, Vehicle } from '../traffic.ts';
 import { exchange, meetAll, partAll, type Knock, type RoadBody } from '../world/car-contact.ts';
-import { carHull, overlapOf, touchingMiddle, wayOut } from '../world/car-hull.ts';
+import { carHull, overlapOf, touchingMiddle, wayOut, type CarHull } from '../world/car-hull.ts';
 import { climbOf, heightGap, LANDING, landOn } from '../world/car-landing.ts';
 import { COURSE_RELIEF } from './course.ts';
 import type { Craft } from './craft.ts';
+import { fitContact } from './fold-hull.ts';
 import { hurt } from './rival-harm.ts';
 import { kickTurn, LOOSE, strengthOf } from './rival-loose.ts';
 import { channelCorridor, craftHull, RIVAL_WAY } from './rival-way.ts';
@@ -126,6 +127,12 @@ export class RoadContacts extends Fixtures {
     const flown = new Set<RoadBody>(sailing ? [me] : []);
     for (const [body, rival] of riders) if (rivals?.aloft(rival)) flown.add(body);
     const all = [...racers, ...others], starts = new Map<RoadBody, Start>(all.map((body) => [body, { x: body.x, z: body.z, yaw: body.yaw, vx: body.vx, vz: body.vz, turn: body.turn }])), stacks: (readonly [RoadBody, RoadBody])[] = [], { lows } = this;
+    const originals = new Map<RoadBody, CarHull>();
+    if (field.circuit?.folded && all.length > 1) {
+      fitContact(track, me, car.distance, car.lateral, originals);
+      for (const [body, rival] of riders) fitContact(track, body, rival.distance, rival.lateral, originals);
+      for (const body of others) fitContact(track, body, body.vehicle.distance, body.vehicle.lateral, originals);
+    }
     const knocks = meetAll(all, (a, b) => {
       if (!racers.includes(a) || Math.hypot(a.x - b.x, a.z - b.z) > a.hull.radius + b.hull.radius + ROAD_CONTACT.aware + Math.hypot(a.x - a.from.x - b.x + b.from.x, a.z - a.from.z - b.z + b.from.z)) return false;
       if (flown.has(a) && flown.has(b)) return Math.abs(a.low - b.low) < ROAD_CONTACT.craft.near;
@@ -144,6 +151,7 @@ export class RoadContacts extends Fixtures {
       if (knock) knocks.push(knock);
       this.part(a, b, dt);
     }
+    for (const [body, hull] of originals) body.hull = hull;
     this.lows = new Map(all.map((body) => [body, body === me ? this.lift?.y ?? body.low : body.low]));
     const touched = (body: RoadBody): boolean => {
       const start = starts.get(body);

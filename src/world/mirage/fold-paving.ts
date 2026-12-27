@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { WIDTH } from '../../../sim/mirage/course.ts';
-import { FOLD } from '../../../sim/mirage/fold.ts';
+import { FOLD, foldLift, foldPose } from '../../../sim/mirage/fold.ts';
+import { BLOCKS } from '../../../sim/mirage/fold-blocks.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { finish } from './finish.ts';
-import { DECK, foldBarriersGeometry, foldDeckGeometry } from './fold-deck.ts';
+import { DECK, buildFoldSurface } from './fold-deck.ts';
 import { FOLD_LIGHT_LIT, FOLD_LIGHT_PARS } from './fold-light.ts';
 import { glslNumber as n, glslVector as v } from './glsl.ts';
 import { GROUND } from './ground.ts';
@@ -12,7 +13,7 @@ import type { LandmarkMaker } from './landmarks.ts';
 const PAVING = {
   white: [0.63, 0.63, 0.56], ochre: [0.61, 0.39, 0.105],
   ceramic: [0.36, 0.28, 0.19], reflector: [2.2, 1.37, 0.67],
-  shoulder: 0.62, lamp: 0.49, length: 1.6, band: 0.095, sight: 375,
+  shoulder: 0.62, lamp: 0.49, length: 1.6, band: 0.095,
   wet: 0.55, depth: -1,
 } as const;
 
@@ -36,7 +37,10 @@ float solid = deckStripe(lateral - ${n(lineLateral)}, ${n(lineWidth / 2)}, softn
 float edging = deckStripe(shoulder - ${n(shoulder)}, ${n(lineWidth / 2)}, softness.x);
 float strip = deckRepeat(vDeck.y, ${n(DECK.lightSpacing)});
 float gloss = clamp(roughnessFactor * ${n(wet)}, 0.38, 0.54);
-float ink = max(broken, solid);
+vec3 spans = abs(vec3(vDeck.y) - ${v(BLOCKS.crossings)});
+float intersection = min(min(spans.x, spans.y), spans.z);
+float crosswalk = deckStripe(intersection - 5.5, 1.2, softness.y) * deckStripe(deckRepeat(vDeck.x, 1.18), 0.31, softness.x);
+float ink = max(crosswalk, max(broken, solid) * smoothstep(4.0, 4.3, intersection));
 float wear = smoothstep(0.18, 0.52, gloss);
 diffuseColor.rgb *= mix(0.54, 1.0, smoothstep(0.0, 0.72, shoulder));
 diffuseColor.rgb = mix(diffuseColor.rgb, ${v(white)}, ink * (0.91 - wear * 0.17));
@@ -58,7 +62,8 @@ roughnessFactor = max(0.38, roughnessFactor * 0.76);
 `;
 
 export const buildFoldDeck: LandmarkMaker = ({ track, shared }) => {
-  const group = new THREE.Group();
+  const group = new THREE.Group(), panels: ((progress: number) => void)[] = [];
+  let last = Number.NaN;
   group.name = 'inverted-boulevard';
   for (const road of [true, false]) {
     const maps = surfaceMaps(road ? 'asphalt' : 'concrete', 1 / DECK.tile);
@@ -72,7 +77,9 @@ export const buildFoldDeck: LandmarkMaker = ({ track, shared }) => {
       fragment: road ? PAINT : RAIL, lit: FOLD_LIGHT_LIT,
     });
     material.addEventListener('dispose', () => Object.values(maps).forEach((texture) => texture.dispose()));
-    const mesh = new THREE.Mesh(road ? foldDeckGeometry(track) : foldBarriersGeometry(track), material);
+    const { geometry, update } = buildFoldSurface(track, road);
+    panels.push(update);
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.name = name;
     mesh.receiveShadow = mesh.castShadow = true;
     group.add(mesh);
@@ -80,7 +87,13 @@ export const buildFoldDeck: LandmarkMaker = ({ track, shared }) => {
   return {
     group,
     update({ station }) {
-      group.visible = station > FOLD.entry[0] - PAVING.sight && station < FOLD.exit[1] + PAVING.sight;
+      group.visible = station > FOLD.rise[0] && station < FOLD.sink[1];
+      if (!group.visible) return;
+      group.position.y = foldLift(station);
+      const pose = foldPose(station);
+      if (last === pose) return;
+      last = pose;
+      for (const update of panels) update(station);
     },
   };
 };

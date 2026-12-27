@@ -113,6 +113,7 @@ export interface TrafficCourse {
   place(traffic: Traffic, vehicle: Vehicle, riderDistance: number, random: TrafficRandom, first: boolean): void;
   gone(traffic: Traffic, vehicle: Vehicle, riderDistance: number): boolean;
   order(traffic: Traffic, vehicle: Vehicle): LaneOrder;
+  rate?(vehicle: Vehicle): number;
 }
 
 export interface TrafficOptions {
@@ -706,7 +707,7 @@ function drive(traffic: Traffic, wrecks: readonly Vehicle[], vehicle: Vehicle, d
 
   vehicle.braking = pace < previousPace - 0.015 || (wreckInLane && pace < 0.5);
   vehicle.pace = pace;
-  vehicle.distance += (vehicle.pace + vehicle.shove) * vehicle.direction * dt;
+  vehicle.distance += (vehicle.pace + vehicle.shove) * vehicle.direction * dt * (traffic.course?.rate?.(vehicle) ?? 1);
 
   const laneError = vehicle.targetLane - vehicle.lateral;
   const latAccel = laneError * TRAFFIC.laneSpring - vehicle.latVel * TRAFFIC.laneDamping;

@@ -5,7 +5,7 @@ import type { CircuitDrive } from '../../sim/coastline/race.ts';
 import { clamp, mod } from '../../sim/math.ts';
 import type { CourseDrive } from '../../sim/mirage/course-drive.ts';
 import { isAloft } from '../../sim/mirage/craft.ts';
-import { onFold } from '../../sim/mirage/fold-ride.ts';
+import { onCrossing } from '../../sim/mirage/fold-ride.ts';
 import { followHump, HUMP } from '../../sim/mirage/hump.ts';
 import { RACE } from '../../sim/mirage/race-end.ts';
 import { createRoadCalls, placeText } from '../../sim/mirage/road-calls.ts';
@@ -256,7 +256,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       }
       followHump(car.distance, running ? 'races' : counting ? 'counts' : 'waits', dt, (racing?.rivals ?? []).reduce((last, { distance }) => Math.min(last, distance), car.distance));
       if (running && tyres?.ready) {
-        const at = mod(car.distance, here.track.length), flat = onFold(at) ? 0 : foldMotor.decal(at, 0);
+        const at = mod(car.distance, here.track.length), flat = onCrossing(at) ? 0 : foldMotor.decal(at, 0);
         haze.emit(car, drive().circuit, { dt, daylight: daylight * flat, wet, grounded: last?.ride.grounded ?? true }, tyres);
       }
       if (traffic && road && !running && dt > 0) road.step(traffic, car.distance, car.lateral, Math.min(dt, ROAD_RACE.idleStep));
@@ -268,7 +268,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       if (racing && rivals) {
         hide(rivals);
         if (sprayed !== paint()) rivals.spray(sprayed = paint());
-        rivals.update(racing.rivals, here.track, { alpha, dt: running ? dt : 0, daylight, wet, glint, ways: drive().ways, exhaust });
+        rivals.update(racing.rivals, here.track, { alpha, dt: running ? dt : 0, daylight, wet, glint, ways: drive().ways, exhaust, progress: mod(car.distance, here.track.length) });
       }
       if (racing && pools && fx) {
         hide(pools);

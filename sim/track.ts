@@ -21,6 +21,7 @@ export interface Track {
   readonly wallOffset: number;
   readonly relief?: Relief;
   readonly carried?: readonly [number, number];
+  readonly folded?: boolean;
 }
 
 export interface TrackLocation {

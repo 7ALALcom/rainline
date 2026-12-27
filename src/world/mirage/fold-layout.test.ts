@@ -1,53 +1,59 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
-import { FOLD, foldAngle, foldLamps, foldLift, foldLots, foldSection } from '../../../sim/mirage/fold.ts';
-import { buildTrack, frameAlong } from '../../../sim/track.ts';
+import { MIRAGE_COAST, WIDTH } from '../../../sim/mirage/course.ts';
+import { FOLD, foldLift } from '../../../sim/mirage/fold.ts';
+import { BLOCKS, foldLamps, foldLots, foldWidth } from '../../../sim/mirage/fold-blocks.ts';
+import { foldAt, foldStreetFrame } from '../../../sim/mirage/fold-ride.ts';
+import { buildTrack } from '../../../sim/track.ts';
 import { FOLD_LOT, foldMatrix } from './fold-layout.ts';
 
 const track = buildTrack(MIRAGE_COAST), lots = foldLots();
 const { halfWidth, halfDepth, foundation, top, gap } = FOLD_LOT;
 
-test('even while rising and sinking the houses and lamps clear a ten metre tall roadway by at least six metres', () => {
-  const fixtures = [
-    { sites: lots, height: top, depth: halfDepth },
-    { sites: foldLamps(), height: FOLD.lamp.height + 0.2, depth: FOLD.lamp.reach + 0.4 },
-  ];
-  for (let s: number = FOLD.rise[0]; s <= FOLD.sink[1]; s++) {
-    for (const { sites, height, depth } of fixtures) for (const { across, station } of sites) {
-      const { lateral, y, tilt } = foldSection(across, foldAngle(s, station));
-      const inside = lateral + height * Math.sin(tilt) + depth * Math.abs(Math.cos(tilt));
-      const low = y + foldLift(s) + Math.min(0, height * Math.cos(tilt)) - depth * Math.sin(tilt);
-      assert.ok(inside < -15.5 - 6 || low > 10 + 6, `station ${s}, site ${station}, offset ${across}`);
+test('two rows on each side rise well clear of the lower city, monorail and traffic', () => {
+  assert.deepEqual(new Set(lots.map((lot) => lot.across)), new Set(BLOCKS.rows.flatMap((row) => [row, -row])));
+  const corner = new THREE.Vector3();
+  for (let s: number = FOLD.sweep[0]; s <= FOLD.release[1]; s += 3) for (const lot of lots) {
+    const pose = foldMatrix(track, lot, s), { point, right } = foldStreetFrame(track, lot.station, 0, s);
+    for (const x of [-halfWidth, halfWidth]) for (const y of [foundation, top]) for (const z of [-halfDepth, halfDepth]) {
+      corner.set(x, y, z).applyMatrix4(pose);
+      const offset = Math.abs((corner.x - point.x) * right.x + (corner.z - point.z) * right.z);
+      assert.ok(offset > WIDTH.wall && offset < BLOCKS.width);
+      assert.ok(corner.y > (lot.across > 0 ? 42 : 14), `progress ${s}, lot ${lot.station} at ${lot.across}, y=${corner.y}`);
     }
   }
 });
 
-test('even on the inside of the bend each roof and foundation stays between the two ends of its plot as the street turns', () => {
+test('adjacent roofs and foundations stay in their own plots even inside the two curling ends', () => {
   const corner = new THREE.Vector3();
   for (const site of lots) {
-    const row = FOLD.lots.find(({ across }) => across === site.across);
-    assert.ok(row);
-    for (const side of [-1, 1]) {
-      const edge = frameAlong(track, site.station + side * row.step / 2, { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 });
-      for (let station: number = FOLD.sweep[0]; station <= FOLD.sweep[1] + FOLD.lag; station += 5) {
-        const pose = foldMatrix(track, site, foldAngle(station, site.station));
-        for (const y of [foundation, top]) for (const z of [-halfDepth, halfDepth]) {
-          corner.set(side * site.facing * halfWidth, y, z).applyMatrix4(pose);
-          const room = side * ((edge.x - corner.x) * edge.tx + (edge.z - corner.z) * edge.tz);
-          assert.ok(room >= gap - 1e-6, `${site.station} at ${station} left ${room.toFixed(3)} metres`);
+    const { plot } = site;
+    assert.ok(plot);
+    for (let progress: number = FOLD.sweep[0]; progress <= FOLD.release[1]; progress += 3) {
+      const pose = foldMatrix(track, site, progress);
+      assert.ok(pose.determinant() > 0 && pose.determinant() < 1 + 1e-6);
+      for (const direction of [-1, 1]) {
+        const boundary = foldAt(plot[direction < 0 ? 0 : 1]);
+        const { point, forward } = foldStreetFrame(track, boundary, site.across, progress);
+        for (const x of [-halfWidth, halfWidth]) for (const y of [foundation, top]) for (const z of [-halfDepth, halfDepth]) {
+          corner.set(x, y, z).applyMatrix4(pose);
+          const room = direction * ((point.x - corner.x) * forward.x + (point.y - corner.y) * forward.y + (point.z - corner.z) * forward.z);
+          assert.ok(room >= gap - 1e-6, `lot ${site.station} at ${progress} left ${room.toFixed(3)} metres`);
         }
       }
     }
   }
 });
 
-test('lamps retain their dimensions throughout the fold and all houses regain their full baked frontage', () => {
-  for (const site of foldLamps()) assert.ok(Math.abs(foldMatrix(track, site, FOLD.upright).determinant() - 1) < 1e-6);
-  for (const site of lots) {
-    const upright = foldMatrix(track, site, FOLD.upright).determinant();
-    assert.ok(upright > 0.7 && upright < 1 + 1e-6);
-    assert.ok(Math.abs(foldMatrix(track, site).determinant() - 1) < 1e-6);
+test('the shoulder withdraws beneath its buildings and lamps during the initial rise and final sink', () => {
+  const sites = [...foldLamps(), ...lots];
+  for (const [from, to] of [FOLD.rise, FOLD.sink]) for (let progress: number = from; progress <= to; progress++) {
+    for (const site of sites) {
+      const pose = foldMatrix(track, site, progress);
+      if (pose.determinant() === 0) continue;
+      const { point } = foldStreetFrame(track, site.station, 0, progress);
+      assert.ok(foldWidth(site.across, point.y + foldLift(progress)) > Math.abs(site.across));
+    }
   }
 });

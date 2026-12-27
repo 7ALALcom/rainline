@@ -5,7 +5,9 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clamp, mod, smoothstep, wrapAngle } from '../../../sim/math.ts';
 import { deckHeight, MIRAGE_COAST, roadLift, STATION } from '../../../sim/mirage/course.ts';
-import { FOLD, foldAngle, foldLift, foldLots } from '../../../sim/mirage/fold.ts';
+import { FOLD, foldLift } from '../../../sim/mirage/fold.ts';
+import { foldLamps, foldLots, foldWidth } from '../../../sim/mirage/fold-blocks.ts';
+import { CROSSING, foldAt, foldStreetFrame } from '../../../sim/mirage/fold-ride.ts';
 import { planRaceLine } from '../../../sim/mirage/race-line.ts';
 import { worldAt } from '../../../sim/mirage/world.ts';
 import { buildTrack, frameAlong, type TrackFrame } from '../../../sim/track.ts';
@@ -14,9 +16,11 @@ import { CHASE } from '../../camera/chase-camera.ts';
 import { BRIDGE } from './bridge-plan.ts';
 import { planCity } from './city.ts';
 import { DRESS, HOUSE_ROW, PLANT_ROW, POLE_ROW, ROCK_ROW, type DressNote } from './dress.ts';
-import { foldBarriersGeometry, foldDeckGeometry } from './fold-deck.ts';
+import { streetlight } from './fold.ts';
+import { DECK } from './fold-deck.ts';
 import { foldHouse } from './fold-houses.ts';
 import { foldMatrix } from './fold-layout.ts';
+import { STREET } from './fold-street.ts';
 import { coarseLocator, LAND, type Bearing } from './ground-plan.ts';
 import { HELICOPTER } from './helicopter.ts';
 import { createFlight, FLIGHT, loopCurve, planFlight, type FlightState } from './helicopter-flight.ts';
@@ -28,7 +32,7 @@ import { MONORAIL } from './monorail.ts';
 import { openPack, type Pack } from './pack.ts';
 
 const MAP = { cell: 4, side: 480 }, HALF = MAP.cell * MAP.side / 2, ROTOR = 5.3, FRAME = 1 / 60;
-const DECK_CLEARANCE = { metres: 1, triangles: 32 };
+const DECK_CLEARANCE = { metres: 1 };
 const PICTURE = { wide: 16 / 9, across: 0.82, above: 0.85, below: -0.1 }, CAR = { gain: 12, brake: 26 };
 const DISH = { x: 82, z: -113, clear: 40 }, ARCHES = { station: 2238, half: 14, right: -36, top: 26 }, BOATS = { from: 1700, to: 1900, masts: 5.3 };
 const FLAT: readonly [tall: number, wide: number] = [0, 0];
@@ -148,11 +152,14 @@ test('it stays clear of the ground, the trees, the houses and the poles', () => 
   each((at, where) => assert.ok(at.y - groundUnder(at.x, at.z) > 7, `${where}: ${(at.y - groundUnder(at.x, at.z)).toFixed(1)} m over the ground`));
   for (const [name, moments] of Object.entries(DRIVES)) for (let i = 0; i < moments.length; i += 6) {
     const at = moments[i];
-    if (at) for (const { x, z, top, wide } of things) assert.ok(at.y - top > 2.4 || Math.hypot(x - at.x, z - at.z) > ROTOR + wide, `${name} at ${at.station.toFixed(0)}: ${(at.y - top).toFixed(1)} m over something`);
+    if (at) for (const { x, z, top, wide } of things) {
+      if (at.y - top > 2.4 || Math.hypot(x - at.x, z - at.z) > ROTOR + wide) continue;
+      assert.fail(`${name} at ${at.station.toFixed(0)}: ${(at.y - top).toFixed(1)} m over something`);
+    }
   }
 });
 
-test('the helicopter and both swept rotors keep a metre clear of the twisting road and its guardrails', async () => {
+test('the helicopter and both swept rotors keep a metre clear of the curling road, rails and pavements', async () => {
   const model = await bareModel(`public/${HELICOPTER_MODEL.url}`), rotor = model.getObjectByName('Rotor'), tail = model.getObjectByName('TailRotor');
   assert.ok(rotor && tail);
   for (const name of HELICOPTER_MODEL.drawnByBlur) model.getObjectByName(name)?.removeFromParent();
@@ -161,39 +168,31 @@ test('the helicopter and both swept rotors keep a metre clear of the twisting ro
     new THREE.Sphere(rotor.position, (ROTORS.main.radius[1] + ROTOR_BLUR.rim[1]) * Math.hypot(1, ROTORS.main.cone)),
     new THREE.Sphere(tail.position, ROTORS.tail.radius[1] + ROTOR_BLUR.rim[1]),
   ];
-  const sections = [foldDeckGeometry(track), foldBarriersGeometry(track)].flatMap((geometry) => {
-    const position = geometry.getAttribute('position'), index = geometry.getIndex(), stride = DECK_CLEARANCE.triangles * 3;
-    assert.ok(index && index.count > 0);
-    return Array.from({ length: Math.ceil(index.count / stride) }, (_, i) => {
-      const bounds = new THREE.Box3(), faces: THREE.Triangle[] = [];
-      for (let k = i * stride; k < Math.min((i + 1) * stride, index.count); k += 3) {
-        const face = new THREE.Triangle().setFromAttributeAndIndices(position, index.getX(k), index.getX(k + 1), index.getX(k + 2));
-        bounds.expandByPoint(face.a).expandByPoint(face.b).expandByPoint(face.c);
-        faces.push(face);
-      }
-      return { bounds, faces };
-    });
-  });
-  const centre = new THREE.Vector3(), point = new THREE.Vector3();
+  const steps = Math.ceil(CROSSING.length / DECK.segment);
+  const rows = Array.from({ length: steps + 1 }, (_, i) => foldAt(i * CROSSING.length / steps));
+  const poses = swept.map((sphere) => sphere.clone()), offset = new THREE.Vector3();
   let nearest = Infinity, at = '';
   each(({ station, x, y, z, pitch, yaw, roll }, where) => {
     if (station < FOLD.rise[0] || station > FOLD.sink[1]) return;
-    const rotation = new THREE.Euler(pitch, yaw, roll, 'YXZ'), origin = new THREE.Vector3(x, y, z);
-    for (const sphere of swept) {
-      centre.copy(sphere.center).applyEuler(rotation).add(origin);
-      for (const { bounds, faces } of sections) {
-        if (bounds.distanceToPoint(centre) >= nearest + sphere.radius) continue;
-        for (const face of faces) {
-          const gap = face.closestPointToPoint(centre, point).distanceTo(centre) - sphere.radius;
-          if (gap < nearest) { nearest = gap; at = where; }
-        }
+    const lift = foldLift(station), rotation = new THREE.Euler(pitch, yaw, roll, 'YXZ'), origin = new THREE.Vector3(x, y - lift, z);
+    swept.forEach((sphere, i) => poses[i]?.center.copy(sphere.center).applyEuler(rotation).add(origin));
+    for (const row of rows) {
+      const { point, right, forward, normal } = foldStreetFrame(track, row, 0, station);
+      const sea = foldWidth(-1, point.y + lift), land = foldWidth(1, point.y + lift);
+      for (const sphere of poses) {
+        offset.subVectors(sphere.center, point);
+        const along = Math.max(0, Math.abs(offset.dot(forward)) - DECK.segment);
+        if (along >= nearest + sphere.radius) continue;
+        const across = offset.dot(right), up = offset.dot(normal);
+        const gap = Math.hypot(along, Math.max(0, across - land, -sea - across), Math.max(0, up - DECK.height, -STREET.depth - up)) - sphere.radius;
+        if (gap < nearest) { nearest = gap; at = where; }
       }
     }
   });
   assert.ok(Number.isFinite(nearest) && nearest >= DECK_CLEARANCE.metres, `${at}: ${nearest.toFixed(2)} m to the road`);
 });
 
-test('the banking rotor and tail fan clear every turning house as the streets rise, close and open again', async () => {
+test('the banking rotor and tail fan clear the houses and lamps as the streets rise, close and open again', async () => {
   const model = await bareModel(`public/${HELICOPTER_MODEL.url}`), rotor = model.getObjectByName('Rotor'), tail = model.getObjectByName('TailRotor');
   assert.ok(rotor && tail);
   const kit = open<KitNote>('mirage/houses/houses.bin'), sites = foldLots();
@@ -206,6 +205,10 @@ test('the banking rotor and tail fan clear every turning house as the streets ri
     assert.ok(!bounds.isEmpty(), name);
     return { site, bounds: bounds.applyMatrix4(new THREE.Matrix4().makeScale(...scale)) };
   });
+  const lamp = streetlight(), bounds = new THREE.Box3();
+  const unit = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(1, 1, 1));
+  for (const part of [...lamp.frame, lamp.glass]) bounds.union(unit.clone().applyMatrix4(part));
+  for (const site of foldLamps()) lots.push({ site, bounds });
   const { lag, most } = HELICOPTER.flap, flap = (rate: number): number => clamp(rate * lag, -most, most);
   const tip = ROTORS.main.radius[1] + ROTOR_BLUR.rim[1], fan = ROTORS.tail.radius[1] + ROTOR_BLUR.rim[1];
   const reach = (n: number): number => tip * (Math.sqrt(Math.max(0, 1 - n * n)) + Math.abs(n) * ROTORS.main.cone);
@@ -216,12 +219,13 @@ test('the banking rotor and tail fan clear every turning house as the streets ri
     const hub = rotor.position.clone().applyEuler(rotation).add(origin), rear = tail.position.clone().applyEuler(rotation).add(origin);
     const axis = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(flap(pitchRate), 0, flap(rollRate))).applyEuler(rotation);
     for (const { site, bounds } of lots) {
-      foldMatrix(track, site, foldAngle(station, site.station), pose);
+      foldMatrix(track, site, station, pose);
+      if (pose.determinant() === 0) continue;
       local.extractRotation(pose).copyPosition(pose).invert();
       normal.copy(axis).transformDirection(local);
       point.copy(hub).applyMatrix4(local);
       swept.set(point, point).expandByVector(radius.set(reach(normal.x), reach(normal.y), reach(normal.z)));
-      assert.ok(!swept.intersectsBox(bounds) && bounds.distanceToPoint(point.copy(rear).applyMatrix4(local)) > fan, `${where}: house at ${site.station} on ${site.across}`);
+      assert.ok(!swept.intersectsBox(bounds) && bounds.distanceToPoint(point.copy(rear).applyMatrix4(local)) > fan, `${where}: ${site.plot ? 'house' : 'lamp'} at ${site.station} on ${site.across}`);
     }
   });
 });

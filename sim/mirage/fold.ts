@@ -1,83 +1,20 @@
-import type { CarInput } from '../car.ts';
-import { smoothstep } from '../math.ts';
-
-const RADIUS = 22, ARC = Math.PI * RADIUS, BLOCK = 93.75;
+import { clamp, smoothstep } from '../math.ts';
 
 export const FOLD = {
-  from: 845, to: 1220,
-  hinge: -24, radius: RADIUS, width: ARC + 53,
-  entry: [878, 988], exit: [1084, 1208],
-  sweep: [740, 866], release: [1104, 1230], lag: 84,
-  upright: Math.PI * 0.52,
-  rise: [704, 796], sink: [1314, 1406], below: 106,
-  streets: [15, 53, ARC + 24],
-  boulevard: { offset: 15.4, edge: 14.4 },
-  lots: [
-    { across: ARC / 2, step: 19, facing: 1 },
-    { across: ARC + 0.5, step: 15, facing: 1 },
-    { across: ARC + 46, step: 13, facing: -1 },
-  ],
-  crossing: BLOCK, gap: 10.5,
-  lamp: { step: BLOCK / 4, offset: 6.6, height: 5, reach: 1 },
+  guide: 795, from: 828, to: 1031, radius: 36, lower: 710,
+  entry: [828, 894], exit: [965, 1031], recover: 1208,
+  sweep: [668, 823], close: [838, 912], open: [930, 1005], release: [1045, 1100],
+  rise: [555, 620], sink: [1110, 1150], below: 82, openAngle: 0.36,
+  closed: 920,
 } as const;
 
-export interface FoldSite {
-  readonly station: number;
-  readonly across: number;
-  readonly facing: number;
-}
+const { entry, exit } = FOLD;
+export const foldPitch = (station: number): number => Math.PI * (
+  clamp((station - entry[0]) / (entry[1] - entry[0]), 0, 1) +
+  clamp((station - exit[0]) / (exit[1] - exit[0]), 0, 1)
+);
 
-export const foldRise = (station: number): number => smoothstep(...FOLD.entry, station) * (1 - smoothstep(...FOLD.exit, station));
-export const foldRoll = (station: number): number => Math.PI * foldRise(station);
-
-export function foldSteering() {
-  let held = false, reversed = false;
-  return {
-    reset(): void { held = reversed = false; },
-    read(input: CarInput, angle: number): CarInput {
-      if (!held || angle === 0 || angle >= 2 * Math.PI) reversed = Math.cos(angle) < 0;
-      held = input.steer !== 0;
-      return reversed && held ? { ...input, steer: -input.steer } : input;
-    },
-  };
-}
-
-export function foldAngle(station: number, at: number): number {
-  const delay = FOLD.lag * (at - FOLD.from) / (FOLD.to - FOLD.from);
-  const phase = smoothstep(...FOLD.sweep, station - delay) * (1 - smoothstep(...FOLD.release, station - delay));
-  return FOLD.upright + (Math.PI - FOLD.upright) * phase;
-}
-
-export function foldLift(station: number): number {
-  return -FOLD.below * (1 - smoothstep(...FOLD.rise, station) + smoothstep(...FOLD.sink, station));
-}
-
-export function foldSection(across: number, angle = Math.PI) {
-  const tilt = Math.max(0, Math.min(across / FOLD.radius, angle)), flat = across - FOLD.radius * tilt;
-  const c = Math.cos(tilt), s = Math.sin(tilt);
-  return { lateral: FOLD.hinge - FOLD.radius * s - flat * c, y: FOLD.radius * (1 - c) + flat * s, tilt };
-}
-
-export function foldLots(): FoldSite[] {
-  const { from, to, lots, crossing, gap } = FOLD;
-  const sites: FoldSite[] = [];
-  for (const { across, facing, step } of lots) {
-    for (let block = from; block < to; block += crossing) {
-      const count = Math.floor((crossing - gap * 2) / step) + 1;
-      const first = block + (crossing - (count - 1) * step) / 2;
-      for (let i = 0; i < count; i++) sites.push({ station: first + i * step, across, facing });
-    }
-  }
-  return sites;
-}
-
-export function foldLamps(): FoldSite[] {
-  const { from, to, lamp, streets } = FOLD, sites: FoldSite[] = [];
-  for (const street of streets) {
-    const offset = street === streets[2] ? FOLD.boulevard.offset : lamp.offset;
-    for (let station: number = from + lamp.step / 2; station < to; station += lamp.step) {
-      for (const facing of [-1, 1]) sites.push({ station, across: street - offset * facing, facing });
-    }
-  }
-  return sites;
-}
+export const foldRise = (station: number): number => (1 - Math.cos(foldPitch(station))) * 0.5;
+export const foldEnclosure = (station: number): number => smoothstep(...FOLD.sweep, station) * (1 - smoothstep(FOLD.to, FOLD.sink[0], station));
+export const foldLift = (station: number): number => -FOLD.below * (1 - smoothstep(...FOLD.rise, station) + smoothstep(...FOLD.sink, station));
+export const foldPose = (station: number): number => clamp(station, ...FOLD.rise) + clamp(station, ...FOLD.sweep) + clamp(station, ...FOLD.close) + clamp(station, ...FOLD.open) + clamp(station, ...FOLD.release) + clamp(station, ...FOLD.sink);

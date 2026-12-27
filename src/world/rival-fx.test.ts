@@ -68,7 +68,7 @@ test('the splash of a rival that falls into the water names that rival, so it is
 });
 
 test('rivals on the soaked night road throw water up behind their own rear wheels, in the tunnel and on a dry road none', () => {
-  const { field, smoke, skids, fx } = stage(), night = FOLD.from, tunnel = (STATION.tunnelFrom + STATION.tunnelTo) / 2 - 20;
+  const { field, smoke, skids, fx } = stage(), night = FOLD.from - 62, tunnel = (STATION.tunnelFrom + STATION.tunnelTo) / 2 - 20;
   field.reset(night, 50);
   for (let i = 0; i < 60; i++) fx.update(field.rivals, { track, skids, dt: FRAME, wet: 0.5 });
   const heights = field.rivals.map(({ height }) => height + SPRAY.height);
@@ -99,7 +99,7 @@ test('spray, impacts, motor sounds and skid trails stay with an inverted rival o
   assert.ok(marks.length > 0 && marks.every((y) => Math.abs(y - (CROSSING.height - SKID.height)) < 1e-6));
 });
 
-test('a spinning car on the twist still throws spray but leaves no streaks on the lower road', () => {
+test('a spinning car on the vertical arc still throws spray but leaves no streaks on the lower road', () => {
   const { field, smoke, marked, lifted, skids, fx } = stage();
   field.reset(FOLD.entry[0] + 30, 50);
   const [rival] = field.rivals;

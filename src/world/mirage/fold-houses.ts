@@ -128,6 +128,7 @@ export function buildFoldHouses(assets: TownAssets, shared: MirageUniforms, site
         let count = 0;
         for (const { site, house } of rows) {
           const e = site.elements, away = Math.hypot(e[12] - watch.x, e[14] - watch.y);
+          if (e[8] === 0 && e[10] === 0) continue;
           if (!fadeHolds(level.from, level.until, away, watch.z, 0)) continue;
           mesh.setMatrixAt(count, pose.copy(site).scale(scale));
           paints.setXYZW(count, ...house.colour, house.seed);

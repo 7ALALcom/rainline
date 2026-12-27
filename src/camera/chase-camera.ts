@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { FOLD, foldRoll, foldSteering } from '../../sim/mirage/fold.ts';
-import type { CarInput, CarState } from '../../sim/car.ts';
+import { FOLD, foldRise } from '../../sim/mirage/fold.ts';
+import { lowerStation } from '../../sim/mirage/fold-ride.ts';
+import type { CarState } from '../../sim/car.ts';
 import { clamp, damp, dampAngle, lerp, smoothstep, wrapAngle } from '../../sim/math.ts';
 import { CRAFT_EXTENT, type Craft } from '../../sim/mirage/craft.ts';
 import { frameAlong, type Track, type TrackFrame } from '../../sim/track.ts';
@@ -22,9 +23,9 @@ export const CHASE = {
   gradeShare: 0.9,
   banked: { share: 0.6, rate: 5 },
   fold: {
-    open: [757, 850], close: [1195, 1250], distance: 2, fov: 10, look: 0.44, below: 1.45, hoodFov: 4, hoodLift: 0.21,
-    reveal: { settle: [887, 976], distance: 0.75, look: 1.34, fov: 3 },
-    portrait: [0.45, 1], narrow: 3.8, portraitLook: 0.5,
+    open: [646, 769], close: [1010, 1072], distance: 2.25, fov: 17, look: 2.52, hoodFov: 7, hoodLook: 3.5,
+    ceiling: { distance: 0.6, look: 1.72, fov: 8 }, farAim: 0.92,
+    portrait: [0.45, 1], narrow: 2.9, portraitLook: 0.82,
   },
   distancePerSpeed: 0.007,
   farExtraDistance: 2.48,
@@ -185,13 +186,13 @@ export class ChaseCamera {
   private rolls = 1;
   private thumbs = false;
   private reducedMotion = false;
-  private readonly steering = foldSteering();
   private readonly opening = new OpeningShot();
   private readonly finish = new FinishShot();
   private calm = 1;
   private grade = 0;
   private leaning = 0;
   groundBank = 0;
+  guideTurn = 0;
   cabin: THREE.Object3D | null = null;
   private readonly inside = new CabinView();
   private readonly outside = new THREE.Vector3();
@@ -257,16 +258,6 @@ export class ChaseCamera {
 
   get currentView(): ChaseView { return this.view; }
 
-  get inversion(): number {
-    if (this.reducedMotion || this.mode !== 'chase' || !this.route) return 0;
-    const { station } = this.route;
-    return station > FOLD.entry[0] && station < FOLD.exit[1] ? foldRoll(station) : 0;
-  }
-
-  orient(input: CarInput): CarInput {
-    return this.steering.read(input, this.inversion);
-  }
-
   chooseView(view: ChaseView): ChaseView {
     this.picked = true;
     this.view = view === 'cockpit' && !this.cabin ? 'chase' : view;
@@ -307,7 +298,6 @@ export class ChaseCamera {
   }
 
   private resetChase(car: CarState): void {
-    this.steering.reset();
     this.yaw = car.yaw;
     this.finish.anchor(car.yaw);
     this.distance = CHASE.distance + (this.view === 'far' ? CHASE.farExtraDistance : 0);
@@ -391,7 +381,7 @@ export class ChaseCamera {
     this.rolls = damp(this.rolls, hood || this.view === 'cockpit' ? 0 : 1, CHASE.rollRate, dt);
     this.leaning = damp(this.leaning, following ? this.groundBank * (hood ? 1 : CHASE.banked.share * this.rolls * calm) : 0, CHASE.banked.rate, dt);
     camera.rotateX((moments.nod + (nitro?.nod ?? 0)) * felt);
-    camera.rotateZ(-this.inversion + this.bank - this.leaning - (hood ? 0 : craft.roll * this.rolls * calm) + moments.lean * felt + Math.sin(t * 39) * shake * 0.06);
+    camera.rotateZ(this.bank - this.leaning - (hood ? 0 : craft.roll * this.rolls * calm) + moments.lean * felt + Math.sin(t * 39) * shake * 0.06);
     if (Math.abs(camera.fov - this.shown.fov) > 0.01) {
       camera.fov = this.shown.fov;
       camera.updateProjectionMatrix();
@@ -401,11 +391,15 @@ export class ChaseCamera {
   private bendLook(car: CarState, aspect: number): number {
     const { course } = this, bend = CHASE.bend;
     if (!course || this.mode !== 'chase' || this.view === 'cockpit' || this.lookingBack || this.ride?.grounded === false || car.forwardSpeed <= bend.speed[0]) return 0;
+    if (this.route && this.route.station > FOLD.guide && this.route.station < FOLD.to) return 0;
     const here = frameAlong(course, car.progress, this.roadHere);
     const along = car.vx * here.tx + car.vz * here.tz;
     const pace = smoothstep(...bend.speed, Math.min(along, car.forwardSpeed));
     if (pace === 0) return 0;
-    const ahead = frameAlong(course, car.progress + Math.min(bend.reach, along * bend.seconds), this.roadAhead);
+    const road = this.route ? lowerStation(car.progress) : car.progress;
+    const reach = road + Math.min(bend.reach, along * bend.seconds);
+    const ahead = frameAlong(course, this.route && road < FOLD.guide && road === car.progress ? Math.min(reach, FOLD.guide) : reach, this.roadAhead);
+    if (road !== car.progress) frameAlong(course, road, this.roadHere);
     const angle = Math.atan2(here.tz * ahead.tx - here.tx * ahead.tz, here.tx * ahead.tx + here.tz * ahead.tz);
     const aligned = smoothstep(...bend.alignment, along / Math.max(1, car.speed));
     const grip = 1 - smoothstep(...bend.slip, Math.abs(car.slip)), wheels = 1 - (this.route?.craft?.lead ?? 0);
@@ -424,8 +418,8 @@ export class ChaseCamera {
     const kickFov = this.shiftKick * CHASE.shiftKickFov, kickDistance = this.shiftKick * CHASE.shiftKickDistance;
     const fold = CHASE.fold, station = this.mode === 'chase' && !this.reducedMotion && this.view !== 'cockpit' ? this.route?.station ?? 0 : 0;
     const wide = smoothstep(...fold.open, station) * (1 - smoothstep(...fold.close, station));
-    const rising = wide * (1 - smoothstep(...fold.reveal.settle, station));
-    const foldFov = wide * fold.fov + rising * fold.reveal.fov;
+    const ceiling = foldRise(station);
+    const foldFov = wide * fold.fov + ceiling * fold.ceiling.fov;
     if (this.view === 'hood') {
       const lookYaw = yaw + (this.lookingBack ? Math.PI : 0);
       const sin = Math.sin(lookYaw), cos = Math.cos(lookYaw);
@@ -440,9 +434,8 @@ export class ChaseCamera {
         lerp(CHASE.hoodRear, -CRAFT_EXTENT.stern, Math.max(parts.jet, parts.deck)),
         lerp(CHASE.hoodRear, CRAFT_EXTENT.tailplane.tip[2], parts.wings),
       ) : CHASE.hoodForward;
-      const lift = fold.hoodLift * Math.sin(this.inversion);
-      this.wanted.position.set(x + carSin * hood, CHASE.hoodHeight + lift, z + carCos * hood);
-      this.wanted.target.set(x + sin * CHASE.hoodLookAhead, CHASE.hoodLookHeight + lift, z + cos * CHASE.hoodLookAhead);
+      this.wanted.position.set(x + carSin * hood, CHASE.hoodHeight, z + carCos * hood);
+      this.wanted.target.set(x + sin * CHASE.hoodLookAhead, CHASE.hoodLookHeight + wide * fold.hoodLook, z + cos * CHASE.hoodLookAhead);
       this.wanted.fov = this.fov + this.moments.fov * CHASE.hoodMomentShare + punch.fov + this.craft.shot.fov * CHASE.hoodCraftFov + Math.min(foldFov, fold.hoodFov);
       this.leanHood(x, z, yaw, hood);
       return;
@@ -453,7 +446,7 @@ export class ChaseCamera {
     const crawlBlend = smoothstep(0, CHASE.crawlMaxSpeed, car.speed);
     const target = yaw + wrapAngle(velocityYaw - yaw) * speedBlend * CHASE.velocityBlend;
     const followRate = reversing ? CHASE.crawlYawRate : lerp(CHASE.crawlYawRate, lerp(CHASE.lowSpeedYawRate, CHASE.yawRate, speedBlend), crawlBlend);
-    this.yaw = dampAngle(this.yaw, target, followRate, dt);
+    this.yaw = dampAngle(this.yaw + this.guideTurn * dt, target, followRate, dt);
     const extraDist = this.view === 'far' ? CHASE.farExtraDistance : 0;
     const extraHeight = this.view === 'far' ? CHASE.farExtraHeight : 0;
     const accelPull = clamp(car.longAccel * CHASE.accelDistanceGain, CHASE.accelDistanceMin, CHASE.accelDistanceMax) * smoothstep(CHASE.accelDistanceMinSpeed, CHASE.accelDistanceFullSpeed, car.speed);
@@ -470,7 +463,7 @@ export class ChaseCamera {
     const { slip, nearer, lower, wider, rate } = CHASE.driftClose, { shot } = this.craft;
     this.driftClose = damp(this.driftClose, car.drifting && !this.lookingBack ? smoothstep(...slip, Math.abs(car.slip)) * speedBlend : 0, rate, dt);
     const portrait = 1 - smoothstep(...fold.portrait, aspect);
-    const pull = wide * (fold.distance + fold.narrow * portrait) + rising * fold.reveal.distance;
+    const pull = wide * (fold.distance + fold.narrow * portrait) + ceiling * fold.ceiling.distance;
     const reach = (this.distance + pull + shot.distance + this.moments.distance + punch.distance + this.slide.farther - this.driftClose * nearer) * Math.cos(this.look.pitch);
     const wantCornerLag = !this.lookingBack && Math.abs(this.look.yaw) < CHASE.freeLookNeutralYaw
       ? clamp(car.latAccel * CHASE.cornerLagPerAccel, -CHASE.maxCornerLag, CHASE.maxCornerLag) * smoothstep(CHASE.cornerLagMinSpeed, CHASE.cornerLagFullSpeed, car.speed)
@@ -498,7 +491,7 @@ export class ChaseCamera {
     this.turnLook = damp(this.turnLook, lead, CHASE.turnLookDampRate, dt);
     const aimYaw = viewYaw + this.turnLook * lookShare, far = CHASE.lookAhead + shot.ahead, aim = shot.aim + this.slide.aside(reach + far);
     this.wanted.target.set(x + Math.sin(aimYaw) * far + cos * aim + this.driftLookX, CHASE.lookHeight + shot.look, z + Math.cos(aimYaw) * far - sin * aim + this.driftLookZ);
-    this.wanted.target.y += (wide * fold.look + rising * fold.reveal.look + fold.below * this.inversion / Math.PI) * lerp(1, fold.portraitLook, portrait);
+    this.wanted.target.y += (wide * (fold.look + (this.view === 'far' ? fold.farAim : 0)) + ceiling * fold.ceiling.look) * lerp(1, fold.portraitLook, portrait);
     this.wanted.fov = this.view === 'cockpit' ? CABIN.fov + CABIN.fovAtSpeed * smoothstep(CHASE.fovMinSpeed, CHASE.fovMaxSpeed, car.speed) + kickFov + this.moments.fov * CHASE.cabinMomentShare + punch.fov * PUNCH.cabinShare + shot.fov * CHASE.cabinCraftFov : this.fov + this.moments.fov + punch.fov + this.driftClose * wider + shot.fov + foldFov;
   }
 

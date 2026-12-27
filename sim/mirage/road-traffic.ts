@@ -4,6 +4,7 @@ import { railOffset } from '../relief.ts';
 import { sampleAt, type Track } from '../track.ts';
 import { createTraffic, stepTraffic, VEHICLE_MODELS, type Launch, type Traffic, type TrafficCourse, type TrafficRandom, type Vehicle, type VehicleKind } from '../traffic.ts';
 import { COURSE_METRES, COURSE_RELIEF } from './course.ts';
+import { foldPatch } from './fold-ride.ts';
 
 export const ROAD_TRAFFIC = {
   count: 17,
@@ -128,12 +129,13 @@ function roadTerrain(track: Track): Terrain {
 
 export function createRoadTraffic(track: Track, random: TrafficRandom) {
   const terrain = roadTerrain(track), curvatureAt = (distance: number): number => sampleAt(track, Math.round(distance / track.spacing)).curvature;
+  const rate = (vehicle: Vehicle) => foldPatch(track, mod(vehicle.distance, track.length), vehicle.lateral)?.rate ?? 1;
   let shut = false;
   const closed = (): boolean => shut;
   return {
     fill(riderDistance: number, closest: number = ROAD_TRAFFIC.firstSpawn): Traffic {
       shut = false;
-      return createTraffic(riderDistance, random, ROAD_TRAFFIC.count, { twoWay: true, lanes: [-ROAD_TRAFFIC.lane, ROAD_TRAFFIC.lane], course: { place: placing(closest, closed), gone: leaving(closed), order } });
+      return createTraffic(riderDistance, random, ROAD_TRAFFIC.count, { twoWay: true, lanes: [-ROAD_TRAFFIC.lane, ROAD_TRAFFIC.lane], course: { place: placing(closest, closed), gone: leaving(closed), order, rate } });
     },
     close(): void { shut = true; },
     step(traffic: Traffic, riderDistance: number, riderLateral: number, dt: number): Launch[] {

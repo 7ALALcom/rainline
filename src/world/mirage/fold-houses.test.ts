@@ -4,7 +4,8 @@ import { mock, test } from 'node:test';
 import sharp from 'sharp';
 import * as THREE from 'three';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
-import { FOLD, foldAngle, foldLots } from '../../../sim/mirage/fold.ts';
+import { FOLD } from '../../../sim/mirage/fold.ts';
+import { BLOCKS, foldLots } from '../../../sim/mirage/fold-blocks.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { REFLECTED_LAYER } from '../../render/reflection.ts';
 import { fadeKeeps, fadeOf } from './crossfade.ts';
@@ -27,7 +28,7 @@ const assets = await readHouses();
 test('the two pale bell towers are on the high street and the neighbouring homes have different silhouettes', () => {
   const churches = homes.flatMap(({ name }, i) => name === 'house-08' ? [lots[i]] : []);
   assert.equal(churches.length, 2);
-  assert.ok(churches.every((lot) => lot?.across === FOLD.lots[2].across));
+  assert.deepEqual(new Set(churches.map((lot) => lot?.across)), new Set([-BLOCKS.rows[1], BLOCKS.rows[1]]));
   assert.ok(models.size >= 6 && homes.every(({ name }, i) => name !== homes[i - 1]?.name));
   assert.deepEqual(homes, lots.map((_, i) => foldHouse(i, lots.length)));
 });
@@ -72,11 +73,11 @@ test('the same lots turn with the fold and retain their colours through the refl
   const { group, update } = buildFoldHouses(assets, shared, sites);
   const lookup = new Map(homes.map(({ seed }, i) => [Math.fround(seed), i]));
   assert.equal(group.children.length, models.size * TOWN.levels.length);
-  for (const station of [800, 890, 1000, 1200, 1000, 800]) {
+  for (const station of [FOLD.sweep[0], 800, FOLD.closed, 1000, FOLD.release[1], FOLD.closed, FOLD.sweep[0]]) {
     const sample = track.samples.find(({ s }) => s >= station);
     assert.ok(sample);
     shared.uWatch.value.set(sample.x, sample.z, 1, 0);
-    lots.forEach((lot, i) => foldMatrix(track, lot, foldAngle(station, lot.station), sites[i]));
+    lots.forEach((lot, i) => foldMatrix(track, lot, station, sites[i]));
     update();
     const seen = new Uint8Array(sites.length);
     for (const mesh of group.children) {

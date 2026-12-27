@@ -1,6 +1,7 @@
 import type { CarInput, CarState } from '../sim/car.ts';
 import { clamp, mod } from '../sim/math.ts';
 import { STATION } from '../sim/mirage/course.ts';
+import { onCrossing, streetCurvature } from '../sim/mirage/fold-ride.ts';
 import { SKY, SKY_LINE, type WayName } from '../sim/mirage/sky-way.ts';
 import { locate, sampleAt, type Track } from '../sim/track.ts';
 
@@ -143,7 +144,8 @@ export interface Path {
 
 export function steerAlong(track: Track, car: CarState, { line, drift, push }: Path): number {
   const speed = Math.max(car.speed, LAP.slowest), here = sampleAt(track, car.trackIndex), ahead = sampleAt(track, car.trackIndex + Math.round(speed * LAP.leadSeconds / track.spacing));
-  const sideways = car.vx * here.nx + car.vz * here.nz, turn = speed * ahead.curvature + (push + LAP.pull * (line - car.lateral) + LAP.damp * (drift - sideways)) / speed;
+  const curvature = track.folded && onCrossing(car.progress) ? streetCurvature(track, car.progress) : ahead.curvature;
+  const sideways = car.vx * here.nx + car.vz * here.nz, turn = speed * curvature + (push + LAP.pull * (line - car.lateral) + LAP.damp * (drift - sideways)) / speed;
   return clamp((turn + (turn - car.yawRate) * LAP.yawGain) * speed / LAP.grip, -1, 1);
 }
 

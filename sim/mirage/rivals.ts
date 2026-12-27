@@ -7,7 +7,7 @@ import { carHull, reachAlong, type CarHull } from '../world/car-hull.ts';
 import type { Lift } from '../world/car-landing.ts';
 import { COURSE_RELIEF, STATION } from './course.ts';
 import { craftKindAt, createCraft, type Craft } from './craft.ts';
-import { foldPatch } from './fold-ride.ts';
+import { foldPatch, travelOnRoad } from './fold-ride.ts';
 import { paradeSpeed } from './race-end.ts';
 import { planRaceLine, RACE_LINE } from './race-line.ts';
 import { freshHarm, mendHarm, slowdown, type Harm } from './rival-harm.ts';
@@ -546,7 +546,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
   function takeFork(rival: Rival, rider: Leader, ways: Ways): void {
     if (rival.way === 'sky' && rival.along >= SKY.merges) turnInto(rival, 'bridge', ways);
     const { picks, settles, decides, company } = RIVAL_WAY, along = rival.way === 'sky' ? rival.along : ways.sky.fromMain(mod(rival.distance, track.length));
-    rival.heads = along < SKY.parts - picks || along >= SKY.nose ? null : rival.heads ?? headsFor(seatOf(rival).fork, rival.distance - rider.distance);
+    rival.heads = along < SKY.parts - picks || along >= SKY.nose ? null : rival.heads ?? headsFor(seatOf(rival).fork, travelOnRoad(rival.distance, track.length) - travelOnRoad(rider.distance, track.length));
     if (along < SKY.parts - settles || along >= SKY.nose) {
       rival.bound = rival.way === 'sky' ? 'sky' : null;
       return;

@@ -1,6 +1,45 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { MIRAGE_COAST, WIDTH } from '../../../sim/mirage/course.ts';
+import { FOLD, foldLift } from '../../../sim/mirage/fold.ts';
+import { foldWidth } from '../../../sim/mirage/fold-blocks.ts';
+import { CROSSING, foldAt, foldPoint, foldStreetFrame } from '../../../sim/mirage/fold-ride.ts';
+import { buildTrack, frameAlong } from '../../../sim/track.ts';
+import { DECK } from './fold-deck.ts';
+import { STREET } from './fold-street.ts';
+import { coarseLocator } from './ground-plan.ts';
 import { MONORAIL, SHELL, SHELL_NOISE, windowBand } from './monorail.ts';
+import { NIGHT } from './night.ts';
+
+const CLEARANCE = { gap: 2, step: 0.5 };
+
+test('the moving waterfront, loop and lower return clear the elevated train and its supporting rail', () => {
+  const track = buildTrack(MIRAGE_COAST), locate = coarseLocator(track), frame = { x: 0, z: 0, nx: 1, nz: 0, tx: 0, tz: 1 };
+  const roof = MONORAIL.rest + MONORAIL.body.tall, side = MONORAIL.lateral + MONORAIL.body.half;
+  assert.equal(NIGHT.beam.lateral, MONORAIL.lateral);
+  let nearest = Infinity;
+  const measure = (x: number, y: number, z: number): void => {
+    const { station } = locate(x, z);
+    if (station < NIGHT.from || station > MONORAIL.last) return;
+    const base = frameAlong(track, station, frame);
+    const lateral = (x - base.x) * base.nx + (z - base.z) * base.nz;
+    nearest = Math.min(nearest, Math.hypot(Math.max(0, lateral - side), Math.max(0, y - roof)));
+  };
+  for (let progress: number = FOLD.rise[1]; progress <= FOLD.sink[1]; progress += CLEARANCE.step) {
+    const lift = foldLift(progress);
+    for (let d = 0; d <= CROSSING.length; d += DECK.segment) {
+      const { point, normal, right } = foldStreetFrame(track, foldAt(d), 0, progress), y = point.y + lift;
+      if (y > roof + STREET.depth + CLEARANCE.gap) continue;
+      const width = foldWidth(-1, y), x = point.x - right.x * width, z = point.z - right.z * width;
+      for (const up of [-STREET.depth, 0, DECK.height]) measure(x + up * normal.x, y + up * normal.y, z + up * normal.z);
+    }
+  }
+  for (let s: number = FOLD.to; s <= FOLD.recover; s += CLEARANCE.step) {
+    const { x, y, z } = foldPoint(track, s, -WIDTH.wall - DECK.curb);
+    measure(x, y, z);
+  }
+  assert.ok(Number.isFinite(nearest) && nearest >= CLEARANCE.gap, `${nearest.toFixed(2)} m to the train`);
+});
 
 test('the windows of the train show their whole picture, with its top at the roof and its foot at the stripe', () => {
   const band = windowBand(), at = band.getAttribute('position'), uv = band.getAttribute('uv'), heights = Array.from({ length: at.count }, (_, i) => at.getY(i)), middle = (Math.min(...heights) + Math.max(...heights)) / 2;

@@ -7,10 +7,10 @@ import { streetFragment } from '../street-car.ts';
 import { createMirageUniforms, lampLit } from './finish.ts';
 import { carFoldLight, FOLD_FIELD, foldLightShare, loadFoldLight, readFoldLight } from './fold-light.ts';
 
-function sample(): ArrayBuffer {
+function sample(width = 2): ArrayBuffer {
   const { header, mark, channels, height } = FOLD_FIELD;
-  const bytes = new ArrayBuffer(header + 2 * height * 2 * channels * Uint16Array.BYTES_PER_ELEMENT), view = new DataView(bytes);
-  [mark, 2, height, 2].forEach((n, i) => view.setUint32(i * 4, n, true));
+  const bytes = new ArrayBuffer(header + width * height * 2 * channels * Uint16Array.BYTES_PER_ELEMENT), view = new DataView(bytes);
+  [mark, width, height, 2].forEach((n, i) => view.setUint32(i * 4, n, true));
   [-10, 0.25, 120].forEach((n, i) => view.setFloat32(16 + i * 4, n, true));
   return bytes;
 }
@@ -23,6 +23,7 @@ test('the folded light field uses two vertically stacked linear half-float grids
   assert.equal(texture.colorSpace, THREE.NoColorSpace);
   assert.equal(texture.minFilter, THREE.LinearFilter);
   assert.equal(texture.magFilter, THREE.LinearFilter);
+  assert.throws(() => readFoldLight(sample(FOLD_FIELD.maxSize + 1)));
   assert.throws(() => readFoldLight(bytes.slice(1)));
   assert.throws(() => readFoldLight(bytes.slice(0, bytes.byteLength - 2)));
   new DataView(bytes).setFloat32(16, Number.NaN, true);
@@ -43,7 +44,9 @@ test('station and night control the folded bounce on both the car and district, 
     assert.equal(carFoldLight.uFoldLight.value, expected);
     assert.equal(district.uFoldLight.value, expected);
   }
-  assert.ok(foldLightShare(FOLD.from) > 0 && foldLightShare(FOLD.from) < 1);
+  const before = (FOLD.sweep[0] + FOLD.sweep[1]) / 2, after = (FOLD.to + FOLD.sink[0]) / 2;
+  for (const at of [before, after]) assert.ok(foldLightShare(at) > 0 && foldLightShare(at) < 1);
+  for (const at of [FOLD.from, FOLD.closed, FOLD.to]) assert.equal(foldLightShare(at), 1);
   field.dispose();
   assert.equal(district.tFoldLight.value, null);
   assert.equal(carFoldLight.tFoldLight.value, null);

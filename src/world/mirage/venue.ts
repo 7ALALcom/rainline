@@ -80,7 +80,7 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
   const group = new THREE.Group(), distant = new THREE.Group(), settleBridge = settles(bridge.group, group, distant, DISTANT.bridge);
   group.add(ground.group, tunnel.group, coast.group, city.group, monorail.group, bridge.group, lamps.group, harbour.group, landmarks.group, water.mesh, glimmer.points, distant);
   const light = loadLight(group, shared), probes = loadProbes(shared), foldLight = loadFoldLight(shared);
-  const last = new THREE.Vector3(NaN, 0, NaN), bend = new THREE.Matrix4();
+  const last = new THREE.Vector3(NaN, 0, NaN), bend = new THREE.Matrix4(), heading = new THREE.Vector3();
   let night = 0;
 
   return {
@@ -108,7 +108,14 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
       water.update(moment.night, moment.dusk, sky.glintWay);
       stage.reflection.enabled = night > 0;
       stage.reflection.height = deckHeight(station);
-      ground.update(station, lerp(MIRAGE.dryWetness, MIRAGE.wetWetness, night), view);
+      car.set(view.x, view.route?.height ?? roadLift(station), view.z);
+      const folded = view.route && foldTransform(track, station, view.route.lateral, bend);
+      if (folded) {
+        car.applyMatrix4(bend);
+        heading.set(Math.sin(view.yaw), 0, Math.cos(view.yaw)).transformDirection(bend);
+      }
+      const yaw = folded ? Math.atan2(heading.x, heading.z) : view.yaw;
+      ground.update(station, lerp(MIRAGE.dryWetness, MIRAGE.wetWetness, night), folded ? { ...view, x: car.x, z: car.z, yaw } : view);
       tunnel.update(station);
       stage.camera.getWorldDirection(ahead);
       sky.setView(ahead.x, ahead.z);
@@ -123,9 +130,7 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
       lamps.update(station, view.route?.way === 'sky' ? { x: view.x, y: view.route.height, z: view.z, along: view.route.along } : null);
       glimmer.update(night);
       harbour.update(station);
-      car.set(view.x, view.route?.height ?? roadLift(station), view.z);
-      if (view.route && foldTransform(track, station, view.route.lateral, bend)) car.applyMatrix4(bend);
-      landmarks.update({ dt: view.dt ?? 0, lap: view.lap ?? 0, station, speed: view.speed ?? 0, night: moment.night, dusk: moment.dusk, shelter: moment.shelter, eye: stage.camera.position, car, yaw: view.yaw, route: view.route });
+      landmarks.update({ dt: view.dt ?? 0, lap: view.lap ?? 0, station, speed: view.speed ?? 0, night: moment.night, dusk: moment.dusk, shelter: moment.shelter, eye: stage.camera.position, car, yaw, route: view.route });
       return moment.shelter;
     },
     dispose() {

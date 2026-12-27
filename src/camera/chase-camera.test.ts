@@ -432,7 +432,7 @@ test('shakes come back with the camera as it leaves the finish view, not in one 
   assert.ok(first > 0 && first < later * 0.1, `${first} ${later}`);
 });
 
-test('the city rolls smoothly in every driving view, including a stopped car, reverse and a respawn', () => {
+test('the camera keeps its lateral axis level relative to the driver through the climb, reverse and respawn', () => {
   const car = onCoast(1026, 0);
   for (const view of ['chase', 'far', 'hood', 'cockpit']) for (const reduced of [false, true]) {
     const rig = new ChaseCamera(), camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 2000), cabin = new THREE.Object3D();
@@ -454,14 +454,14 @@ test('the city rolls smoothly in every driving view, including a stopped car, re
       last.copy(camera.quaternion);
       const vertical = show(station);
       assert.ok(last.angleTo(camera.quaternion) < 0.06, `${view} at ${station}`);
-      if (station >= FOLD.entry[1] && station <= FOLD.exit[0] && !reduced) assert.ok(vertical < -0.9);
-      if (station <= FOLD.entry[0] || station >= FOLD.exit[1] || reduced) assert.ok(vertical > 0.9);
+      assert.ok(vertical > 0.9);
+      assert.ok(Math.abs(up.set(1, 0, 0).applyQuaternion(camera.quaternion).y) < 0.01);
     }
     rig.snapAfterRespawn(car);
-    assert.ok(show(1026) * (reduced ? 1 : -1) > 0.9);
+    assert.ok(show(FOLD.closed) > 0.9);
     assert.ok(show(1300) > 0.9);
     rig.route = null;
-    assert.equal(rig.inversion, 0);
+    assert.ok(show(0) > 0.9);
   }
 });
 

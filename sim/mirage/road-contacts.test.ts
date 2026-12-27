@@ -11,6 +11,8 @@ import { LANDING } from '../world/car-landing.ts';
 import { COURSE_RELIEF, MIRAGE_COAST } from './course.ts';
 import { createCourseDrive } from './course-drive.ts';
 import { craftKindAt, craftParts, createCraft, stepBoat, stepPlane } from './craft.ts';
+import { lowerStation } from './fold-ride.ts';
+import { contactHull } from './fold-hull.ts';
 import { craftHull } from './rival-way.ts';
 import { createRivals, RIVALS, type Rivals } from './rivals.ts';
 import { createRoadCalls } from './road-calls.ts';
@@ -374,13 +376,17 @@ test('a keyboard driver flies and boats in the company of the rivals, never insi
   field.reset(car.distance, speed, 'bridge');
   let seconds = 0, flown = 0, near = 0, deepest = 0;
   while (mod(car.distance, track.length) < 2136 && seconds < 40) {
-    const station = mod(car.distance, track.length), read = pilots.get(drive.circuit) ?? createKeyboardDriver(drive.circuit, { reactionSeconds: 0.15, pace: 0.95, drifts: false, tapSeconds: 0.1, tapPastMetres: 0, random: () => 0.5 }), input = read(car, STEP), turning = station > 1165 && drive.way.name === 'bridge';
+    const station = mod(car.distance, track.length), read = pilots.get(drive.circuit) ?? createKeyboardDriver(drive.circuit, { reactionSeconds: 0.15, pace: 0.95, drifts: false, tapSeconds: 0.1, tapPastMetres: 0, random: () => 0.5 }), input = read(car, STEP), turning = lowerStation(station) > 1165 && drive.way.name === 'bridge';
     pilots.set(drive.circuit, read);
     drive.step(car, turning ? { ...input, steer: clamp((lane - car.lateral) * 0.35 + input.steer * 0.3, -1, 1) } : input, track, STEP, 0, contacts);
     contacts.take();
     seconds += STEP;
     const { craft, bodyY } = drive.ride, sails = craft !== null && craft !== undefined && craft.kind !== 'car', hull = sails ? craftHull('player', craft.parts) : carHull('player');
-    for (const { body, height } of field.rivals) if (Math.abs(height - bodyY) < 1.2) deepest = Math.max(deepest, overlapOf(hull, car, body.hull, body)?.depth ?? 0);
+    const player = contactHull(track, car.distance, car.lateral, car.yaw, hull);
+    for (const { body, height, distance, lateral } of field.rivals) if (Math.abs(height - bodyY) < 1.2) {
+      const other = contactHull(track, distance, lateral, body.yaw, body.hull);
+      deepest = Math.max(deepest, overlapOf(player, car, other, body)?.depth ?? 0);
+    }
     if (!sails) continue;
     flown++;
     if (field.rivals.some(({ way, distance }) => way === 'sky' && Math.abs(distance - car.distance) < 60)) near++;

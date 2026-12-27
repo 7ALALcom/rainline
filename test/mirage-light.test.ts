@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { FOLD, foldLamps, type FoldSite } from '../sim/mirage/fold.ts';
-import { foldContact } from '../sim/mirage/fold-ride.ts';
+import { FOLD } from '../sim/mirage/fold.ts';
+import { BLOCKS, foldLamps, type FoldSite } from '../sim/mirage/fold-blocks.ts';
+import { foldAt, foldContact, foldLength } from '../sim/mirage/fold-ride.ts';
+import { frameAlong } from '../sim/track.ts';
 import { BAKED, readSignature } from '../src/world/mirage/baked.ts';
 import { foldMatrix } from '../src/world/mirage/fold-layout.ts';
 import { FOLD_FIELD, foldLightShare, readFoldLight } from '../src/world/mirage/fold-light.ts';
@@ -11,6 +13,11 @@ import { foldPlan } from '../tools/fold-plan.ts';
 import { BAKE_PLAN, BAKE_WORLD } from '../tools/mirage-plan.ts';
 
 const TOLERANCE = 1e-9;
+const folded = readFileSync(`public/${FOLD_FIELD.file}`);
+const bytes = folded.buffer.slice(folded.byteOffset, folded.byteOffset + folded.byteLength);
+const { texture, origin } = readFoldLight(bytes), { width, height, depth } = texture.image;
+const values = new Uint16Array(bytes, FOLD_FIELD.header);
+const read = (index: number): number => THREE.DataUtils.fromHalfFloat(values[index] ?? 0);
 
 test('the baked light of Mirage Coast belongs to the scene as it is now', () => {
   const file = readFileSync(`public/${BAKED.file}`), buffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
@@ -21,15 +28,12 @@ test('the baked light of Mirage Coast belongs to the scene as it is now', () => 
 });
 
 test('the folded district has a current Cycles field on both edges of the road and above the cars', () => {
-  const file = readFileSync(`public/${FOLD_FIELD.file}`), bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
-  assert.equal(file.subarray(FOLD_FIELD.signatureAt, FOLD_FIELD.header).toString('hex'), foldPlan().plan.signature, 'rebuild the folded light field');
-  const { texture, origin } = readFoldLight(bytes), { width, height, depth } = texture.image, values = new Uint16Array(bytes, FOLD_FIELD.header);
-  assert.ok(Math.max(width, height, depth) <= 256);
+  assert.equal(folded.subarray(FOLD_FIELD.signatureAt, FOLD_FIELD.header).toString('hex'), foldPlan().plan.signature, 'rebuild the folded light field');
+  assert.ok(Math.max(width, height, depth) <= FOLD_FIELD.maxSize);
   assert.ok(values.every((word) => (word & 0x7c00) !== 0x7c00));
-  const read = (index: number): number => THREE.DataUtils.fromHalfFloat(values[index] ?? 0);
   const { pitch, floor } = FOLD_FIELD, track = BAKE_WORLD.track, strengths = new Set<number>();
   for (const sample of track.samples) {
-    if (sample.s < FOLD.from || sample.s > FOLD.to) continue;
+    if (sample.s < FOLD.lower - FOLD.radius || sample.s > FOLD.from + FOLD.radius) continue;
     for (const side of [-track.halfWidth, 0, track.halfWidth]) for (const above of [floor, 3, 12, 27]) {
       const x = Math.round((sample.x + side * sample.nx - origin.x) / pitch[0]);
       const y = Math.round((above - origin.y) / pitch[1]);
@@ -46,10 +50,31 @@ test('the folded district has a current Cycles field on both edges of the road a
   assert.ok(strengths.size > 100);
 });
 
+test('a district boundary normalizes the supported neighbours inside and stays dark outside', () => {
+  const power = (x: number, z: number): number => {
+    const at = ((z * height) * width + x) * 4 + 3;
+    return read(at) + read(at + width * height * 2);
+  };
+  let lit = 0, dark = 0;
+  const base = (cell: number): number[] => cell % 2 ? [cell - 1, cell + 1] : [cell];
+  for (let z = 0; z < depth; z++) for (let x = 0; x < width; x++) {
+    if (!(z % 2 || x % 2)) continue;
+    const corners = base(z).flatMap((row) => base(x).map((column) => power(column, row)));
+    const valid = corners.filter((value) => value > 0);
+    if (valid.length === 0 || valid.length === corners.length) continue;
+    const value = power(x, z);
+    if (value === 0) dark++;
+    else {
+      const expected = valid.reduce((sum, n) => sum + n, 0) / valid.length;
+      assert.ok(Math.abs(value - expected) < 0.002 * expected, `boundary at ${x}, ${z}`);
+      lit++;
+    }
+  }
+  assert.ok(lit > 0 && dark > 0);
+});
+
 function foldedProbe() {
-  const file = readFileSync(`public/${FOLD_FIELD.file}`), bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
-  const { texture, origin } = readFoldLight(bytes), { width, height, depth } = texture.image;
-  const values = new Uint16Array(bytes, FOLD_FIELD.header), pitch = new THREE.Vector3(...FOLD_FIELD.pitch);
+  const pitch = new THREE.Vector3(...FOLD_FIELD.pitch);
   return (point: THREE.Vector3, normal: THREE.Vector3) => {
     const cell = point.clone().sub(origin).divide(pitch);
     const { x, y, z } = cell.clone().floor(), { x: a, y: b, z: c } = cell.sub(new THREE.Vector3(x, y, z));
@@ -61,7 +86,7 @@ function foldedProbe() {
       const ray = new THREE.Vector4().fromArray(Array.from(values.subarray(at, at + 4), THREE.DataUtils.fromHalfFloat));
       const weight = (i ? a : 1 - a) * (j ? b : 1 - b) * (k ? c : 1 - c);
       beam.addScaledVector(ray, weight);
-      ambient += weight * THREE.DataUtils.fromHalfFloat(values[at + width * height * 2 + 3] ?? 0);
+      ambient += weight * read(at + width * height * 2 + 3);
     }
     return { ambient, strength: beam.w, incoming: beam.w * normal.dot(new THREE.Vector3(beam.x, beam.y, beam.z)) };
   };
@@ -69,8 +94,9 @@ function foldedProbe() {
 
 test('the original street stays lit between base probes below the high-density overhead route', () => {
   const sample = foldedProbe(), normal = new THREE.Vector3(0, 1, 0);
-  for (let station: number = FOLD.entry[1]; station <= FOLD.exit[0]; station += 4) {
-    const { x, z } = foldContact(BAKE_WORLD.track, station, 0).base;
+  const track = BAKE_WORLD.track, frame = { x: 0, z: 0, nx: 1, nz: 0, tx: 0, tz: 1 };
+  for (let station = FOLD.lower + FOLD.radius / 4; station <= FOLD.from - FOLD.radius / 4; station += 4) {
+    const { x, z } = frameAlong(track, station, frame);
     const light = (row: number) => sample(new THREE.Vector3(x, FOLD_FIELD.floor + row * FOLD_FIELD.pitch[1], z), normal);
     const low = light(0), middle = light(1), high = light(2);
     const average = (low.ambient + low.strength + high.ambient + high.strength) / 2;
@@ -78,23 +104,41 @@ test('the original street stays lit between base probes below the high-density o
   }
 });
 
-test('light points back at the lamps on both curved streets and the inverted ceiling', () => {
-  const sample = foldedProbe();
+test('the original road beneath the crossing receives light at chassis and roof height across its full width', () => {
+  const sample = foldedProbe(), normal = new THREE.Vector3(0, 1, 0);
+  const track = BAKE_WORLD.track, frame = { x: 0, z: 0, nx: 1, nz: 0, tx: 0, tz: 1 };
+  for (let station: number = FOLD.lower; station <= FOLD.from; station++) {
+    const { x, z, nx, nz } = frameAlong(track, station, frame);
+    for (const lateral of [-track.halfWidth, 0, track.halfWidth]) for (const height of [0.4, FOLD_FIELD.offset, 2.3]) {
+      const at = new THREE.Vector3(x + lateral * nx, height, z + lateral * nz);
+      const { ambient, incoming } = sample(at, normal);
+      assert.ok(ambient + Math.max(0, incoming) > 0, `lower road dark at ${station}, ${lateral} m across`);
+    }
+  }
+});
+
+test('light points back at the lamps on both arcs and the inverted ceiling', () => {
+  const sample = foldedProbe(), lamps = foldLamps().sort((a, b) => a.across - b.across || a.station - b.station);
   const incoming = (site: FoldSite): number => {
-    const placement = foldMatrix(BAKE_WORLD.track, { ...site, across: site.across + site.facing * FOLD.lamp.reach });
+    const placement = foldMatrix(BAKE_WORLD.track, site);
     const normal = new THREE.Vector3(0, 1, 0).transformDirection(placement);
-    return sample(new THREE.Vector3(0, FOLD_FIELD.offset, 0).applyMatrix4(placement), normal).incoming;
+    return sample(new THREE.Vector3(0, FOLD_FIELD.offset, BLOCKS.lamp.reach).applyMatrix4(placement), normal).incoming;
   };
-  for (const site of foldLamps()) {
-    const under = incoming(site), between = site.station + FOLD.lamp.step / 2;
-    assert.ok(under > 0);
-    if (between < FOLD.to) assert.ok(under > incoming({ ...site, station: between }));
+  assert.ok(lamps.length > 0);
+  for (const [i, site] of lamps.entries()) {
+    const under = incoming(site), next = lamps[i + 1];
+    assert.ok(under > 0, `lamp faces away at ${site.station}, ${site.across} m across`);
+    if (next?.across !== site.across) continue;
+    const between = foldAt((foldLength(site.station) + foldLength(next.station)) / 2);
+    assert.ok(under > incoming({ ...site, station: between }), `no lamp pool at ${site.station}, ${site.across} m across`);
   }
 });
 
 test('the chassis and roof remain inside the lit volume from the lower road onto the ceiling and down again', () => {
   const { track } = BAKE_WORLD, sample = foldedProbe();
-  for (let station: number = FOLD.entry[0]; station <= FOLD.exit[1]; station++) {
+  const length = foldLength(FOLD.to), steps = Math.ceil(length);
+  for (let row = 0; row <= steps; row++) {
+    const station = foldAt(length * row / steps);
     assert.ok(foldLightShare(station) > 0.95);
     for (const side of [-track.halfWidth, -track.halfWidth / 2, 0, track.halfWidth / 2, track.halfWidth]) {
       const { point, normal } = foldContact(track, station, side);

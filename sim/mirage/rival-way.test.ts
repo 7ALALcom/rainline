@@ -4,6 +4,8 @@ import { mod } from '../math.ts';
 import { buildTrack } from '../track.ts';
 import { carHull, overlapOf } from '../world/car-hull.ts';
 import { MIRAGE_COAST } from './course.ts';
+import { FOLD } from './fold.ts';
+import { CROSSING, foldPatch } from './fold-ride.ts';
 import { craftKindAt, craftParts, createCraft, FLOAT, FLY, freshParts } from './craft.ts';
 import {
   bridgeLane, coastAt, craftHull, createTimetable, easingAt, footingOf, GATE, headsFor, isSplit, leash, LEASH, linesUp, paceToMeet, plainLeash, risingAt, RIVAL_WAY, sail, shakeAngle, shakeFrom, sightOf, skyLane, squeezed, waitingLane, widthAt, type Obstacle,
@@ -28,7 +30,8 @@ function cruise({ pace, way, laps }: Trip, seen: (rider: { readonly distance: nu
   field.reset(rider.distance, 0);
   while (rider.distance < laps * track.length) {
     rider.speed = Math.min(pace, rider.speed + 9 * STEP);
-    rider.distance += rider.speed * STEP;
+    const rate = foldPatch(track, mod(rider.distance, track.length), rider.lateral)?.rate ?? 1;
+    rider.distance += rider.speed * STEP * rate;
     const station = mod(rider.distance, track.length), choosing = station > GATE - 60 && station < main(SKY.nose);
     if (way === 'sky' && station >= GATE && station < main(SKY.nose)) rider.way = 'sky';
     if (station >= main(SKY.merges)) rider.way = 'bridge';
@@ -267,8 +270,10 @@ test('a rival far in front takes the bridge, so the road still splits before the
     rival.distance = rival.along = rider.distance + RIVAL_WAY.shows + 60 + rival.seat * 30;
     rival.speed = 55;
   }
-  for (let time = 0; time < 16; time += STEP) {
-    rider.distance += rider.speed * STEP;
+  const extra = FOLD.from - FOLD.lower + CROSSING.length;
+  for (let time = 0; time < 16 + extra / rider.speed; time += STEP) {
+    const rate = foldPatch(track, mod(rider.distance, track.length), rider.lateral)?.rate ?? 1;
+    rider.distance += rider.speed * STEP * rate;
     field.step(rider, null, STEP);
     for (const { seat, way, distance } of field.rivals) if (distance > main(SKY.nose)) chosen.add(`${seat} ${way}`);
     assert.ok(field.split < 1e-6, `the wave is ${field.split} ahead`);

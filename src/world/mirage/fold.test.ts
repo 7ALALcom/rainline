@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { FOLD, foldAngle, foldLamps } from '../../../sim/mirage/fold.ts';
+import { FOLD } from '../../../sim/mirage/fold.ts';
+import { BLOCKS, foldLamps } from '../../../sim/mirage/fold-blocks.ts';
+import { foldLength } from '../../../sim/mirage/fold-ride.ts';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { CHASE_VIEW, NATIVE_HEIGHT_PIXELS, pixelsAcross } from '../../render/pixel-footprint.ts';
@@ -14,15 +16,15 @@ test('lamp poles stay on the pavement with lenses over the lanes, clear of every
   const track = buildTrack(MIRAGE_COAST), { frame, glass } = streetlight();
   const stem = frame[1], size = new THREE.Vector3();
   assert.ok(stem);
-  const width = (street: number) => street === FOLD.streets[2] ? FOLD.boulevard.edge : STREET.edge;
   for (const site of foldLamps()) {
-    const edge = (site.station - FOLD.from) % FOLD.crossing;
-    assert.ok(Math.min(edge, FOLD.crossing - edge) > STREET.stop);
-    assert.ok(FOLD.streets.every((street) => Math.abs(street - site.across) > width(street)));
+    const at = foldLength(site.station);
+    assert.ok(BLOCKS.crossings.every((crossing) => Math.abs(at - crossing) > STREET.stop));
+    assert.ok(Math.abs(Math.abs(site.across) - BLOCKS.side) > STREET.edge);
     const light = new THREE.Vector3().setFromMatrixPosition(glass);
-    assert.ok(FOLD.streets.some((street) => Math.abs(street - site.across - light.z * site.facing) <= width(street) + 1e-6));
-    for (const station of [780, 852, 1000, 1218]) {
-      const lamp = foldMatrix(track, site, foldAngle(station, site.station));
+    const tip = Math.abs(site.across - light.z * site.facing);
+    assert.ok(tip < STREET.join || Math.abs(tip - BLOCKS.side) <= STREET.edge);
+    for (const station of [FOLD.sweep[0], 852, FOLD.closed, 1000, FOLD.release[1]]) {
+      const lamp = foldMatrix(track, site, station);
       for (const part of [stem, glass]) {
         size.setFromMatrixScale(lamp.clone().multiply(part));
         const width = Math.min(size.x, size.y, size.z);

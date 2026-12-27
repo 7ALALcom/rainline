@@ -160,6 +160,23 @@ def moon() -> None:
     scene.collection.objects.link(lamp)
 
 
+def near_drive(places: np.ndarray) -> np.ndarray:
+    ride = plan['ride']
+    below, above = ride['height']
+    radii = [ride['width'], max(-below, above), ride['overlap']]
+    selected = np.zeros(places.shape[:-1], dtype=bool)
+    for frame in np.array(ride['frames']):
+        centre, basis = frame[0], frame[1:]
+        span = radii @ np.abs(basis)
+        start = np.maximum(0, np.floor((centre - span - ORIGIN) / PITCH).astype(int))
+        stop = np.ceil((centre + span - ORIGIN) / PITCH).astype(int) + 1
+        region = tuple(slice(a, b) for a, b in zip(start[::-1], stop[::-1]))
+        local = (places[region] - centre) @ basis.T
+        side, up, along = np.moveaxis(local, -1, 0)
+        selected[region] |= (np.abs(side) <= ride['width']) & (up >= below) & (up <= above) & (np.abs(along) <= ride['overlap'])
+    return selected
+
+
 def grid() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     z, y, x = np.indices((DEPTH, HEIGHT, WIDTH))
     places = np.stack([x, y, z], axis=-1) * PITCH + ORIGIN
@@ -170,14 +187,11 @@ def grid() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     across = (gap * road[..., 2:4]).sum(axis=-1)
     along = gap[..., 0] * road[..., 3] - gap[..., 1] * road[..., 2]
     valid = (across >= plan['edge'][0]) & (across <= plan['edge'][1]) & (np.abs(along) < 2 * PITCH[0])
-    side = (across - road[..., 4])[:, None, :]
-    rise = places[..., 1] - road[:, None, :, 5]
-    cosine, sine = road[:, None, :, 6], road[:, None, :, 7]
-    local, above = side * cosine - rise * sine, side * sine + rise * cosine
-    ride = plan['ride']
-    close = (np.abs(local) <= ride['width']) & (above >= ride['height'][0]) & (above <= ride['height'][1])
-    close[::2, ::2, ::2] = True
+    close = near_drive(places)
     district = np.broadcast_to(valid[:, None, :], close.shape)
+    if np.any(close & ~district):
+        raise ValueError('Drive extends beyond the folded district')
+    close[::2, ::2, ::2] = True
     capture = close & district
     print('Base grid', int(capture[::2, ::2, ::2].sum()), flush=True)
     return places, capture, district

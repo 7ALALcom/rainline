@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { smoothstep } from '../../../sim/math.ts';
 import { STATION, WIDTH } from '../../../sim/mirage/course.ts';
+import { FOLD } from '../../../sim/mirage/fold.ts';
 import { lateLamps, nightPhase, nightShare } from '../../../sim/mirage/world.ts';
 import { railOffset } from '../../../sim/relief.ts';
 import { sampleAt, type Track } from '../../../sim/track.ts';
@@ -48,6 +49,10 @@ export const NIGHT = {
   metal: 0x2b3033,
   concrete: [0.74, 0.72, 0.69],
   gantries: [770, 868, 1066, 1236],
+  clearances: [
+    { fixtures: [663, 689], withdraw: [FOLD.entry[0], 876], restore: [FOLD.sink[1], FOLD.recover] },
+    { fixtures: [868, 871], withdraw: [FOLD.closed, 938], restore: [960, FOLD.open[1]] },
+  ],
   streetLight: [1, 0.76, 0.52],
   dusk: { over: [0.28, 0.72], glass: [0.17, 0.165, 0.155] },
 } as const;
@@ -69,6 +74,13 @@ export interface NightView {
 }
 
 export const duskLamps = (station: number): number => smoothstep(...NIGHT.dusk.over, nightShare(station));
+
+export function fixtureShare(station: number, at: number): number {
+  for (const { fixtures, withdraw, restore } of NIGHT.clearances) {
+    if (at >= fixtures[0] && at <= fixtures[1]) return 1 - smoothstep(withdraw[0], withdraw[1], station) + smoothstep(restore[0], restore[1], station);
+  }
+  return 1;
+}
 
 const glow = (colour: Triple): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(...colour) });
 
@@ -136,7 +148,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   field(holders, steel).mesh.name = RAIL_LAMPS.name;
   givesLight(field(bulbs, wakesAtDusk(bulb.colour), new THREE.SphereGeometry(0.5, 14, 10), true).mesh, { candela: bulb.candela, colour: NIGHT.streetLight });
 
-  const poles: Tile[] = [], heads: Tile[] = [], { lamp } = NIGHT;
+  const fixtures = new Set<TileField>(), poles: Tile[] = [], heads: Tile[] = [], { lamp } = NIGHT;
   for (let station: number = LAMPS.streetFrom; station < STATION.rampFrom; station += LAMPS.streetSpacing) for (const side of station > NIGHT.plazaTo ? [1, -1] : [1]) {
     if (station < NIGHT.from) continue;
     const lateral = lamp.lateral * side, reach = lamp.reach * side;
@@ -147,8 +159,10 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
     poles.push(...pole);
     if (head) heads.push(head);
   }
-  field(poles, steel, box(), false, 'raise');
-  givesLight(field(heads, wakesAtDusk(lamp.colour), box(), true, 'raise').mesh, { candela: lamp.candela, colour: NIGHT.streetLight, down: true });
+  fixtures.add(field(poles, steel, box(), false, 'raise'));
+  const bulbsAbove = field(heads, wakesAtDusk(lamp.colour), box(), true, 'raise');
+  fixtures.add(bulbsAbove);
+  givesLight(bulbsAbove.mesh, { candela: lamp.candela, colour: NIGHT.streetLight, down: true });
 
   const frames: Tile[] = [];
   NIGHT.gantries.forEach((station, i) => {
@@ -160,10 +174,10 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
     ]);
     if (!board) return;
     frames.push(...frame);
-    if (tells) field([board], jumpBoardMaterial(UNITS), box(), true, 'lower');
-    else if (sign) field([board], finish(new THREE.MeshStandardMaterial({ map: roadSign(sign), roughness: 0.6 }), shared, 'road-sign', { family: 'signs', fragment: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.55, 0.45);' }), box(), false, 'lower');
+    if (tells) fixtures.add(field([board], jumpBoardMaterial(UNITS), box(), true, 'lower'));
+    else if (sign) fixtures.add(field([board], finish(new THREE.MeshStandardMaterial({ map: roadSign(sign), roughness: 0.6 }), shared, 'road-sign', { family: 'signs', fragment: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.55, 0.45);' }), box(), false, 'lower'));
   });
-  field(frames, steel, box(), false, 'lower');
+  fixtures.add(field(frames, steel, box(), false, 'lower'));
 
   const night = { world: 'night' } as const;
   const lay = (geometry: THREE.BufferGeometry, material: THREE.Material, key: string, belowRoad = false): void => {
@@ -245,7 +259,10 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
       paper.update();
       cars.update(station);
       trees.update(station);
-      for (const made of fields) made.update((tile) => nightPhase(station, tile.station, tile.delay) * stands(track, tile.station, tile.side));
+      for (const made of fields) {
+        const retract = fixtures.has(made);
+        made.update((tile) => nightPhase(station, tile.station, tile.delay) * stands(track, tile.station, tile.side) * (retract ? fixtureShare(station, tile.station) : 1));
+      }
     },
   };
 }

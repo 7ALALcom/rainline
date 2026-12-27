@@ -1,36 +1,103 @@
-import { frameAlong, type Track, type TrackFrame } from '../track.ts';
-import { FOLD, foldRise } from './fold.ts';
+import { clamp, smoothstep } from '../math.ts';
+import { frameAlong, sampleAt, type Track, type TrackFrame } from '../track.ts';
+import { FOLD } from './fold.ts';
 
-export const CROSSING = {
-  height: FOLD.radius * 2 - 0.12,
-  bow: 10,
-  chord: 0.75,
-} as const;
+const { radius, lower, entry, exit, recover } = FOLD;
+const arc = Math.PI * radius, roof = entry[0] - lower;
+const firstRate = arc / (entry[1] - entry[0]), topRate = roof / (exit[0] - entry[1]), lastRate = arc / (exit[1] - exit[0]);
+export const CROSSING = { height: radius * 2, chord: 0.12, arc, roof, length: 2 * arc + roof } as const;
 
-export const onFold = (station: number): boolean => station > FOLD.entry[0] && station < FOLD.exit[1];
+export const onFold = (station: number): boolean => station > entry[0] && station < exit[1];
+export const onCrossing = (station: number): boolean => station > FOLD.guide && station < recover;
 
-export function foldCross(station: number, lateral: number) {
-  const lift = foldRise(station);
-  const tilt = Math.PI * lift, sine = Math.sin(tilt);
-  return { lateral: lateral * Math.cos(tilt) - CROSSING.bow * sine * sine, y: CROSSING.height * lift - lateral * sine, tilt };
+export function foldLength(station: number): number {
+  if (station < entry[1]) return (station - entry[0]) * firstRate;
+  if (station < exit[0]) return arc + (station - entry[1]) * topRate;
+  return arc + roof + (station - exit[0]) * lastRate;
+}
+
+export function foldAt(length: number): number {
+  if (length < arc) return entry[0] + length / firstRate;
+  if (length < arc + roof) return entry[1] + (length - arc) / topRate;
+  return exit[0] + (length - arc - roof) / lastRate;
+}
+
+export function travelOnRoad(distance: number, lap: number): number {
+  const laps = Math.floor(distance / lap), station = distance - laps * lap;
+  const offset = entry[0] - lower + CROSSING.length;
+  const road = station < entry[0] ? station : station < exit[1] ? entry[0] + foldLength(station) : lowerStation(station) + offset;
+  return laps * (lap + offset) + road;
+}
+
+export function lowerStation(station: number): number {
+  if (station < exit[1] || station >= recover) return station;
+  return station - (exit[1] - lower) * (1 - smoothstep(exit[1], recover, station));
+}
+
+function opening(length: number, fraction: number, sign: number) {
+  const turn = Math.min(length / radius, Math.PI * (FOLD.openAngle + (1 - FOLD.openAngle) * fraction));
+  const tail = length - radius * turn;
+  return {
+    along: (sign > 0 ? entry[0] : lower) + sign * (radius * Math.sin(turn) + tail * Math.cos(turn)),
+    y: radius * (1 - Math.cos(turn)) + tail * Math.sin(turn),
+    pitch: sign > 0 ? turn : 2 * Math.PI - turn,
+  };
+}
+
+function overhang(length: number, share: number, sign: number) {
+  const flat = arc * (1 - share), bend = Math.max(0, length - flat) / radius;
+  return {
+    along: (sign > 0 ? entry[0] : lower) + sign * (Math.min(length, flat) + radius * Math.sin(bend)),
+    y: radius * (1 + Math.cos(bend)),
+    pitch: Math.PI - sign * bend,
+  };
+}
+
+export function foldCross(station: number, progress: number = FOLD.closed) {
+  const length = foldLength(station);
+  if (progress < FOLD.sweep[1]) return opening(length, smoothstep(...FOLD.sweep, progress), 1);
+  if (progress > FOLD.release[0]) return opening(CROSSING.length - length, 1 - smoothstep(...FOLD.release, progress), -1);
+  if (station < entry[1]) return overhang(arc - length, 1 - smoothstep(...FOLD.open, progress), 1);
+  if (station > exit[0]) return overhang(length - arc - roof, smoothstep(...FOLD.close, progress), -1);
+  return { along: entry[0] - (length - arc), y: CROSSING.height, pitch: Math.PI };
 }
 
 const frame: TrackFrame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
 
+function street(track: Track, along: number) {
+  const road = clamp(along, lower - radius, entry[0] + radius);
+  const at = frameAlong(track, road, frame);
+  at.x += (along - road) * at.tx;
+  at.z += (along - road) * at.tz;
+  return at;
+}
+
+export function foldStreetFrame(track: Track, station: number, lateral: number, progress: number = FOLD.closed) {
+  const { along, y, pitch } = foldCross(station, progress);
+  const { x, z, nx, nz, tx, tz } = street(track, along), c = Math.cos(pitch), s = Math.sin(pitch);
+  return {
+    point: { x: x + nx * lateral, y, z: z + nz * lateral },
+    right: { x: nx, y: 0, z: nz },
+    forward: { x: tx * c, y: s, z: tz * c },
+    normal: { x: -tx * s, y: c, z: -tz * s },
+  };
+}
+
 export function foldPoint(track: Track, station: number, lateral: number) {
-  const { x, z, nx, nz } = frameAlong(track, station, frame);
-  const cross = foldCross(station, lateral);
-  return { x: x + nx * cross.lateral, y: cross.y, z: z + nz * cross.lateral };
+  if (onFold(station)) return foldStreetFrame(track, station, lateral).point;
+  const { x, z, nx, nz } = frameAlong(track, lowerStation(station), frame);
+  return { x: x + nx * lateral, y: 0, z: z + nz * lateral };
 }
 
 export function foldContact(track: Track, station: number, lateral: number) {
   const { x, z, nx, nz, tx, tz } = frameAlong(track, station, frame);
-  const { tilt } = foldCross(station, lateral), c = Math.cos(tilt), s = Math.sin(tilt);
+  const bend = onFold(station), { pitch, along } = bend ? foldCross(station) : { pitch: 0, along: lowerStation(station) };
+  const axis = frameAlong(track, along, frame);
+  const across = { x: axis.nx, y: 0, z: axis.nz };
   const point = foldPoint(track, station, lateral);
   const a = foldPoint(track, station - CROSSING.chord, lateral), b = foldPoint(track, station + CROSSING.chord, lateral);
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-  const across = { x: nx * c, y: -s, z: nz * c };
-  const ux = dy * across.z - dz * across.y, uy = dz * across.x - dx * across.z, uz = dx * across.y - dy * across.x;
+  const ux = dy * across.z, uy = dz * across.x - dx * across.z, uz = -dy * across.x;
   const length = Math.hypot(ux, uy, uz);
   const normal = { x: ux / length, y: uy / length, z: uz / length };
   const run = Math.hypot(dx, dy, dz), rate = 2 * CROSSING.chord / run;
@@ -40,22 +107,30 @@ export function foldContact(track: Track, station: number, lateral: number) {
     y: normal.z * forward.x - normal.x * forward.z,
     z: normal.x * forward.y - normal.y * forward.x,
   };
-  return { point, across, normal, forward, right, rate, tilt, base: { x: x + nx * lateral, z: z + nz * lateral, nx, nz, tx, tz } };
+  return { point, across, normal, forward, right, rate, pitch, base: { x: x + nx * lateral, z: z + nz * lateral, nx, nz, tx, tz } };
+}
+
+const curvature = (track: Track, at: number) => sampleAt(track, Math.round(at / track.spacing)).curvature;
+
+export function streetCurvature(track: Track, station: number): number {
+  return station > FOLD.guide && station < FOLD.to ? 0 : curvature(track, lowerStation(station));
 }
 
 export function foldPatch(track: Track, station: number, lateral: number) {
-  if (!onFold(station)) return null;
+  if (!onCrossing(station)) return null;
   const { point, across, normal, forward, rate, base } = foldContact(track, station, lateral);
   const { nx, nz, tx, tz } = base;
-  const a = frameAlong(track, station - CROSSING.chord, frame);
+  const a = frameAlong(track, lowerStation(station - CROSSING.chord), frame);
   const ax = a.x + a.nx * lateral, az = a.z + a.nz * lateral;
-  const b = frameAlong(track, station + CROSSING.chord, frame);
+  const b = frameAlong(track, lowerStation(station + CROSSING.chord), frame);
   const span = Math.hypot(b.x + b.nx * lateral - ax, b.z + b.nz * lateral - az);
   const scale = rate * span / (2 * CROSSING.chord);
   const skew = across.x * forward.x + across.y * forward.y + across.z * forward.z;
   const width = Math.sqrt(1 - skew * skew);
+  const turn = streetCurvature(track, station);
+  const heading = curvature(track, lowerStation(station)) * rate - turn / (1 - turn * lateral);
   return {
-    scale, rate, tx, tz, width, skew,
+    scale, rate, tx, tz, width, skew, heading,
     wheel(dx: number, dz: number): number {
       const side = (dx * nx + dz * nz) / width;
       const along = (dx * tx + dz * tz - side * skew) * rate;

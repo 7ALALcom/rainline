@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { FOLD, foldAngle, foldLamps, foldLift, foldLots } from '../../../sim/mirage/fold.ts';
+import { FOLD, foldLift, foldPose } from '../../../sim/mirage/fold.ts';
+import { BLOCKS, foldLamps, foldLots } from '../../../sim/mirage/fold-blocks.ts';
 import { mirageAssets } from './assets.ts';
 import { finish } from './finish.ts';
 import { buildFoldHouses } from './fold-houses.ts';
@@ -15,7 +16,7 @@ const LAMP = {
 } as const;
 
 export function streetlight() {
-  const { height, reach } = FOLD.lamp, { stem, shade, base, lens } = LAMP;
+  const { height, reach } = BLOCKS.lamp, { stem, shade, base, lens } = LAMP;
   const frame = [
     new THREE.Matrix4().makeScale(...base).setPosition(0, base[1] / 2, 0),
     new THREE.Matrix4().makeScale(stem, height, stem).setPosition(0, height / 2, 0),
@@ -47,7 +48,7 @@ export const buildFold: LandmarkMaker = ({ track, shared }) => {
   group.name = 'folded-waterfront';
   group.visible = false;
   group.add(street.mesh, houses.group, poles, lenses, traffic.group);
-  let last = Number.NaN;
+  let last = Number.NaN, lastLift = Number.NaN;
   return {
     group, overlays: [houses.group, lenses, traffic.group],
     update({ station, night }) {
@@ -56,16 +57,21 @@ export const buildFold: LandmarkMaker = ({ track, shared }) => {
       group.position.y = foldLift(station);
       bulbs.emissive.copy(warm).multiplyScalar(Math.max(LAMP.lit, night));
       traffic.update(station, night);
-      const pose = Math.min(station, FOLD.sweep[1] + FOLD.lag) + Math.max(0, station - FOLD.release[0]);
-      if (pose !== last) {
+      const pose = foldPose(station);
+      if (pose !== last || group.position.y !== lastLift) {
         last = pose;
+        lastLift = group.position.y;
         street.update(station);
-        lots.forEach((site, i) => foldMatrix(track, site, foldAngle(station, site.station), sites[i]));
-        lights.forEach((site, i) => {
-          foldMatrix(track, site, foldAngle(station, site.station), matrix);
-          frame.forEach((piece, j) => poles.setMatrixAt(i * frame.length + j, part.multiplyMatrices(matrix, piece)));
-          lenses.setMatrixAt(i, part.multiplyMatrices(matrix, glass));
-        });
+        lots.forEach((site, i) => foldMatrix(track, site, station, sites[i]));
+        let count = 0;
+        for (const site of lights) {
+          foldMatrix(track, site, station, matrix);
+          if (matrix.elements[8] === 0 && matrix.elements[10] === 0) continue;
+          frame.forEach((piece, j) => poles.setMatrixAt(count * frame.length + j, part.multiplyMatrices(matrix, piece)));
+          lenses.setMatrixAt(count++, part.multiplyMatrices(matrix, glass));
+        }
+        poles.count = count * frame.length;
+        lenses.count = count;
         poles.instanceMatrix.needsUpdate = lenses.instanceMatrix.needsUpdate = true;
       }
       houses.update();

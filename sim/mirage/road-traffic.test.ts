@@ -4,6 +4,8 @@ import { mod } from '../math.ts';
 import { buildTrack } from '../track.ts';
 import { createVehicle, type Vehicle } from '../traffic.ts';
 import { COURSE_METRES, MIRAGE_COAST } from './course.ts';
+import { FOLD } from './fold.ts';
+import { foldPoint } from './fold-ride.ts';
 import { createRoadTraffic, isClosed, ROAD_TRAFFIC, skipClosed } from './road-traffic.ts';
 import { SKY } from './sky-way.ts';
 import { SWELL } from './swell.ts';
@@ -60,6 +62,19 @@ test('no oncoming car queues on the grid while the player is on the closed stret
   for (let distance = 1100; distance < ROAD_TRAFFIC.closedTo; distance += 60 * STEP) {
     road.step(traffic, distance, -1, STEP);
     for (const vehicle of traffic.vehicles) if (!vehicle.hidden && vehicle.direction < 0) assert.ok(vehicle.distance < ROAD_TRAFFIC.closedTo - 1, `${vehicle.distance} from ${distance}`);
+  }
+});
+
+test('traffic covers the same physical metres per second on the climb, ceiling and lower road', () => {
+  for (const start of [FOLD.from + 16, FOLD.closed, FOLD.to + 55]) {
+    const road = createRoadTraffic(track, () => 0.4), traffic = road.fill(start - 40);
+    const car = createVehicle('car', start, -ROAD_TRAFFIC.lane, 22);
+    traffic.vehicles.splice(0, traffic.vehicles.length, car);
+    const origin = foldPoint(track, start, car.lateral);
+    road.step(traffic, start - 40, 0, STEP);
+    const next = foldPoint(track, car.distance, car.lateral);
+    const covered = Math.hypot(next.x - origin.x, next.y - origin.y, next.z - origin.z);
+    assert.ok(Math.abs(covered - car.pace * STEP) < 0.005, String(start));
   }
 });
 

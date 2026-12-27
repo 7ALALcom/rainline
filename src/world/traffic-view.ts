@@ -332,7 +332,9 @@ export async function loadTrafficView(coastReflections = false, wanted?: Readonl
             rotation.multiply(bodySuspension.setFromEuler(suspensionEuler));
           }
         }
-        const station = mod(base.z, track.length), folded = bend?.place(track, station, base.x, body, foot);
+        const station = mod(base.z, track.length), progress = mod(traffic.riderDistance, track.length);
+        if (bend && !bend.visible(station, progress)) continue;
+        const folded = bend?.place(track, station, base.x, body, foot, progress);
         matrix.compose(position, rotation, scale);
         for (const part of model.parts) part.setMatrixAt(model.count, matrix);
         const mover = followed(vehicle, model);

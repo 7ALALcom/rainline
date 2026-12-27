@@ -1,5 +1,4 @@
 import type { ForkSide } from '../../sim/mirage/craft-calls.ts';
-import { onFold } from '../../sim/mirage/fold-ride.ts';
 import { make } from './dom.ts';
 import { shape } from './svg.ts';
 
@@ -7,7 +6,7 @@ export const WAY_WORDS = { left: 'Air and sea', right: 'Bridge jump', tip: ['Spa
 
 export interface WayHints {
   readonly element: HTMLElement;
-  write(side: ForkSide | null, tip: boolean, station?: number): void;
+  write(side: ForkSide | null, tip: boolean): void;
 }
 
 export function createWayHints(touch: boolean): WayHints {
@@ -20,16 +19,12 @@ export function createWayHints(touch: boolean): WayHints {
   let shown = '';
   return {
     element,
-    write(side, tipping, station = 0) {
-      const overhead = side !== null && onFold(station);
-      const next = `${side ?? ''}${tipping ? ' tip' : ''}${overhead ? ' overhead' : ''}`;
+    write(side, tipping) {
+      const next = `${side ?? ''}${tipping ? ' tip' : ''}`;
       if (next === shown) return;
       shown = next;
       fork.classList.toggle('on', side !== null);
-      if (side) {
-        fork.dataset['side'] = side;
-        fork.classList.toggle('overhead', overhead);
-      }
+      if (side) fork.dataset['side'] = side;
       tip.classList.toggle('on', tipping);
     },
   };

@@ -35,6 +35,7 @@ export type CircuitDrive = Awaited<ReturnType<typeof createCircuitDrive>>;
 
 interface RoadPatch {
   readonly scale: number;
+  readonly heading: number;
   readonly rate: number;
   readonly width: number;
   readonly skew: number;
@@ -266,10 +267,12 @@ export async function createCircuitDrive(track: Track, garage: Garage = STRADA, 
         }
       }
       world.step();
+      let heading = 0;
       if (patch) {
         const at = body.translation(), { tx, tz, scale, width, skew } = patch;
         const dx = at.x - pos.x, dz = at.z - pos.z;
         const side = (dx * tz - dz * tx) / width, along = (dx * tx + dz * tz - side * skew) * scale;
+        heading = patch.heading * along / scale;
         body.setTranslation({ x: pos.x + tx * along + tz * side, y: at.y, z: pos.z + tz * along - tx * side }, true);
       }
       const vel = body.linvel();
@@ -278,6 +281,11 @@ export async function createCircuitDrive(track: Track, garage: Garage = STRADA, 
         impactZ += vel.z - targetZ;
         impactYaw += body.angvel().y - targetYaw;
         if (Math.hypot(vel.x - targetX, vel.z - targetZ) > RIG.spinDelta) spinHold = VEHICLE_PHYS.spinHoldSeconds;
+      }
+      if (heading) {
+        const angle = quatToEulerYXZ(body.rotation()), c = Math.cos(heading), s = Math.sin(heading);
+        body.setRotation(quatFromEulerYXZ(angle.yaw + heading, angle.pitch, angle.roll), true);
+        body.setLinvel({ x: c * vel.x + s * vel.z, y: vel.y, z: c * vel.z - s * vel.x }, true);
       }
     }
     if (circuit.relief) {
