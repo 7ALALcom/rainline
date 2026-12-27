@@ -4,13 +4,13 @@ import * as THREE from 'three';
 import { pixelsAcross } from '../../render/pixel-footprint.ts';
 import { lerp, smoothstep } from '../../../sim/math.ts';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
-import { TURN } from '../../../sim/mirage/world.ts';
+import { lowSunWarmth, morningShare, nightShare, tunnelShelter, TURN } from '../../../sim/mirage/world.ts';
 import { buildTrack, sampleAt } from '../../../sim/track.ts';
 import { BAKE, BLAZE, cityThick, createMirageUniforms, finish, GLINT, hazeAt, lampLit, LAMPS, ROAD_SUN, seenThrough, SLIM, SOFT_CUT, SUN_PATCH, THIN_AIR, type FinishOptions } from './finish.ts';
 import { BRIDGE } from './bridge-plan.ts';
 import type { Family } from './finish-kin.ts';
 import { NIGHT_HILLS } from './night-hills.ts';
-import { fogDensityAt, handOver, NIGHT } from './sky.ts';
+import { DAY, DUSK, fogDensityAt, handOver, NIGHT } from './sky.ts';
 
 const VIEW = { metres: 90, fov: 60, tall: 1080 } as const;
 
@@ -204,9 +204,22 @@ test('a road under the lamps wears its own marks before it is lit, and its sheen
   assert.ok(fragment.includes(`uShade * smoothstep(${1 - SUN_PATCH.fades[0]}.0, ${1 - SUN_PATCH.fades[1]}.0, vStation.x)`), 'the sun reaches into the tunnel from its exit only');
   const bright = fragment.indexOf(`mirageSun * mix(${ROAD_SUN.day}, 1.0, max(uTurn, uDusk))`);
   assert.ok(bright > fragment.indexOf('float mirageSun') && ROAD_SUN.day > 0.4 && ROAD_SUN.day < 1, 'the asphalt lies darker in the sun than in the photograph it is made of, by day only');
+  assert.ok(fragment.includes(`max(uTurn, uDusk)) * mix(vec3(1.0), vec3(${ROAD_SUN.morning.join(', ')}), uMorning * (1.0 - uTurn));`), 'the evening and the night keep their own light on the road');
   const greyer = fragment.indexOf('radiance = mix(vec3(dot(radiance');
   assert.ok(greyer > 0 && greyer < fragment.indexOf('radiance *= mix(vec3(1.0)'), 'the dry road mirrors a blue sky with less of its blue');
   assert.ok(LAMPS.sheen.skyHue > 0 && LAMPS.sheen.skyHue < 1);
+});
+
+test('the low morning sun lands on the road about half as orange as on the rocks and just as bright, so the asphalt stays grey', () => {
+  const [red, green, blue] = ROAD_SUN.morning, light = (parts: readonly [number, number, number]): number => parts[0] * 0.2126 + parts[1] * 0.7152 + parts[2] * 0.0722;
+  const { length } = buildTrack(MIRAGE_COAST), stations = Array.from({ length: Math.floor(length) }, (_, metre) => metre).filter((station) => morningShare(station) > 0);
+  assert.ok(stations.filter((station) => morningShare(station) === 1).length > length / 2);
+  assert.ok(stations.every((station) => morningShare(station) === 1 || tunnelShelter(station) === 1 || nightShare(station) === 1), 'morning and evening only trade places in the tunnel and at night, where no sun lies on the road');
+  for (const station of stations) {
+    const { r, g, b } = new THREE.Color(DAY.sunColour).lerp(new THREE.Color(DUSK.sunColour), lowSunWarmth(station)), share = morningShare(station), laid = [r * lerp(1, red, share), g * lerp(1, green, share), b * lerp(1, blue, share)] as const;
+    assert.ok(laid[0] > laid[1] && laid[1] > laid[2] && laid[0] / laid[2] < r / b * lerp(1, 0.6, share), `${laid} at ${station}`);
+    assert.ok(Math.abs(light(laid) / light([r, g, b]) - 1) < 0.04, `${light(laid)} for ${light([r, g, b])} at ${station}`);
+  }
 });
 
 const familyOf = (family: Family, ...members: readonly FinishOptions[]): { readonly key: string; readonly vertexShader: string; readonly fragmentShader: string; readonly uniforms: Record<string, THREE.IUniform> }[] => {

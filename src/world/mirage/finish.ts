@@ -32,7 +32,7 @@ export const LAMPS = {
   sheen: { from: [0.06, 0.04], soft: [4.4, 12], cool: [0.96, 0.96, 1.02], night: [1, 1.06, 0.86], skyHue: 0.45 },
 } as const;
 
-export const ROAD_SUN = { day: 0.8 } as const;
+export const ROAD_SUN = { day: 0.8, morning: [0.82, 1.1, 1.54] } as const;
 
 export const SUN_PATCH = { fades: [38, 12], gloss: 1.9 } as const;
 
@@ -226,7 +226,7 @@ ${BLAZE_LIGHT}
 ${night}`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
 float mirageSky = mix(uOutdoor, uIndoor, mirageInside), mirageSun = mix(1.0, uShade * smoothstep(${SUN_PATCH.fades.map((metres) => glsl(tunnel[1] - metres)).join(', ')}, vStation.x), mirageInside);
-reflectedLight.directDiffuse *= mirageSun * mix(${glsl(ROAD_SUN.day)}, 1.0, max(uTurn, uDusk));
+reflectedLight.directDiffuse *= mirageSun * mix(${glsl(ROAD_SUN.day)}, 1.0, max(uTurn, uDusk)) * mix(vec3(1.0), ${vec3(ROAD_SUN.morning)}, uMorning * (1.0 - uTurn));
 reflectedLight.directSpecular *= mix(${vec3(LAMPS.sheen.cool)}, vec3(1.0), uTurn) * mirageSun;
 float sheenPeak = max(reflectedLight.directSpecular.r, max(reflectedLight.directSpecular.g, reflectedLight.directSpecular.b));
 reflectedLight.directSpecular *= mirageShine.x * mix(1.0, ${glsl(SUN_PATCH.gloss)}, mirageInside) / (1.0 + max(sheenPeak - mix(${LAMPS.sheen.from.map(glsl).join(', ')}, uTurn), 0.0) * mix(${LAMPS.sheen.soft.map(glsl).join(', ')}, uTurn));
