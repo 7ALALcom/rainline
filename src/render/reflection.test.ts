@@ -27,6 +27,23 @@ test('reflected points shrink only during a reduced resolution pass', () => {
   assert.deepEqual([...scales, POINT_SCALE.value], [0.5, 1, 1]);
 });
 
+test('no wet road mirrors anything while its mirror picture is drawn, so no light in the picture feeds on itself, and afterwards the mirror is back', () => {
+  const road = new PlanarReflection(), camera = new THREE.PerspectiveCamera(), strengths: number[] = [];
+  camera.position.y = 2;
+  camera.updateMatrixWorld();
+  const draw = (render: () => void): void => {
+    Reflect.apply(road.update, road, [{ getRenderTarget: () => null, setRenderTarget: () => undefined, clear: () => undefined, render }, new THREE.Scene(), camera]);
+  };
+  for (const strength of [1, 0.4]) {
+    road.strength.value = strength;
+    draw(() => { strengths.push(road.strength.value); });
+    assert.equal(road.strength.value, strength);
+  }
+  assert.deepEqual(strengths, [0, 0]);
+  assert.throws(() => { draw(() => { throw new Error('lost'); }); });
+  assert.equal(road.strength.value, 0.4, 'also after a failed picture');
+});
+
 test('Ultra draws the road mirror at the actual buffer size, the sea at half of it, and resets the mip bias after a tier change', () => {
   for (const [scale, width, height, bias] of [[reflectionScale, 3456, 1724, 0], [waterScale, 1728, 862, -1]] as const) {
     const mirror = new PlanarReflection();

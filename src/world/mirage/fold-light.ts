@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../sim/math.ts';
 import { FOLD, foldEnclosure } from '../../../sim/mirage/fold.ts';
+import { changeDirectLights } from '../../render/direct-lights.ts';
 import { fetchParcel } from '../../render/parcel.ts';
 import { glslNumber as n, glslVector as v } from './glsl.ts';
 
@@ -19,7 +20,7 @@ export const FOLD_FIELD = {
   ease: 0.6,
   incoming: 0.65,
   shoulder: { from: 0.55, reach: 0.55 },
-  shares: { district: 0.84, car: 0.64, road: 0.27 },
+  shares: { district: 0.84, deck: 1, car: 0.64, road: 0.27 },
   offset: 1.2,
 } as const;
 
@@ -111,5 +112,17 @@ if (uFoldLight > 0.0) {
 #endif`;
 
 export const FOLD_LIGHT_LIT = blend(`vMirage + foldNormal * ${n(FOLD_FIELD.offset)}`, FOLD_FIELD.shares.district);
+export const FOLD_DECK_LIT = blend(`vMirage + foldNormal * ${n(FOLD_FIELD.offset)}`, FOLD_FIELD.shares.deck);
 export const FOLD_ROAD_LIT = blend('vMirage', FOLD_FIELD.shares.road);
 export const FOLD_CAR_LIT = blend('cameraPosition - vViewPosition * mat3(viewMatrix)', FOLD_FIELD.shares.car);
+
+export const LOOP_SHADE = 'directLight.color *= 1.0 - uFoldLight;';
+
+export function shadeByLoop(material: THREE.MeshStandardMaterial): void {
+  const dress = material.onBeforeCompile, key = material.customProgramCacheKey;
+  material.customProgramCacheKey = () => `${key.call(material)}-in-its-loop`;
+  material.onBeforeCompile = (shader, renderer) => {
+    dress.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', changeDirectLights(THREE.ShaderChunk.lights_fragment_begin, { sun: LOOP_SHADE }));
+  };
+}

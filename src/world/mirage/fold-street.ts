@@ -4,21 +4,24 @@ import { FOLD, foldLift } from '../../../sim/mirage/fold.ts';
 import { BLOCKS, foldLamps } from '../../../sim/mirage/fold-blocks.ts';
 import { foldAt, foldLength, foldStreetFrame } from '../../../sim/mirage/fold-ride.ts';
 import type { Track } from '../../../sim/track.ts';
+import { ROAD } from '../road-material.ts';
 import { surfaceMaps } from '../surfaces.ts';
 import { finish, type MirageUniforms } from './finish.ts';
+import { SIDE_ASPHALT, SIDE_ASPHALT_PARS, townSky } from './fold-asphalt.ts';
 import { foldScale, foldVerge } from './fold-layout.ts';
 import { FOLD_LIGHT_LIT, FOLD_LIGHT_PARS } from './fold-light.ts';
+import { FOLD_SLABS_LAID } from './fold-slabs.ts';
 import { glslNumber as n, glslVector as v } from './glsl.ts';
 
 export const STREET = {
-  tile: 4, depth: 2.2, run: 0.9, join: 12.64,
+  depth: 2.2, run: 0.9, join: 12.64,
   edge: 3.2, paint: 0.19, dash: 7.5, stop: 5.5, crossing: 3.2,
   kerb: 0.25, stripe: 1.18, gutter: 0.38, rain: 0.68,
   lightFalloff: 0.075, lightReach: 14,
-  stone: [0.82, 0.8, 0.75], white: [0.76, 0.74, 0.67], yellow: [0.82, 0.52, 0.17],
+  white: [0.76, 0.74, 0.67], yellow: [0.82, 0.52, 0.17],
 } as const;
 
-const { tile, depth, run, join, edge, paint, dash, stop, crossing, kerb, stripe, gutter, rain, stone, white, yellow } = STREET;
+const { depth, run, join, edge, paint, dash, stop, crossing, kerb, stripe, gutter, rain, white, yellow } = STREET;
 const { side, middle, lamp, crossings, width } = BLOCKS;
 const VARYING = 'varying vec2 vFoldMetres, vFoldGlow;\nvarying float vFoldSkirt;';
 const MARKS = `
@@ -41,11 +44,10 @@ float stopLine = stripeMask(block - ${n(stop)}, 1.2, aa.y) * stripeMask(foldRepe
 float branchLine = stripeMask(block, ${n(paint / 2)}, aa.y) * stripeMask(foldRepeat(local.x, ${n(dash)}), 1.8, aa.x) * (1.0 - through);
 float walk = stripeMask(lane - ${n(stop)}, 1.2, aa.x) * stripeMask(foldRepeat(local.y, ${n(stripe)}), 0.3, aa.y) * side;
 float trim = stripeMask(lane - ${n(edge + kerb / 2)}, ${n(kerb / 2)}, aa.x) * (1.0 - side);
-vec2 stoneUv = local / ${n(tile)};
-vec3 stone = texture2D(tFoldStone, stoneUv).rgb * ${v(stone)};
-vec3 relief = texture2D(tFoldRelief, stoneUv).xyz * 2.0 - 1.0;
+${FOLD_SLABS_LAID}
 normal = normalize(mix(tbn * relief, normal, asphalt));
-roughnessFactor = mix(texture2D(tFoldRough, stoneUv).g, roughnessFactor, asphalt);
+roughnessFactor = mix(slabRough, roughnessFactor, asphalt);
+${SIDE_ASPHALT}
 diffuseColor.rgb = mix(stone, diffuseColor.rgb, asphalt);
 diffuseColor.rgb *= 1.0 - 0.35 * stripeMask(lane - ${n(edge)}, ${n(gutter)}, aa.x) * (1.0 - side);
 float markings = max(max(tick, letter) * (1.0 - side), max(branchLine, max(stopLine, walk)));
@@ -53,7 +55,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, ${v(white)}, markings * street);
 diffuseColor.rgb = mix(diffuseColor.rgb, ${v(yellow)}, trim * street);
 vec2 lampAcross = vec2(lateral) - ${v([lamp.offset - lamp.reach, lamp.outer + lamp.reach])};
 float warm = dot(vFoldGlow, exp(-${n(STREET.lightFalloff)} * lampAcross * lampAcross)) * street;
-roughnessFactor = max(0.38, roughnessFactor * mix(1.0, ${n(rain)}, asphalt));
+roughnessFactor = max(0.38, roughnessFactor * mix(1.0, ${n(rain)}, asphalt * uTurn));
 totalEmissiveRadiance += diffuseColor.rgb * vec3(0.37, 0.27, 0.17) * warm * (1.0 - uFoldLight);`;
 
 const line = [join, lamp.offset, side - edge - kerb, side - edge, side, side + edge, side + edge + kerb, width];
@@ -127,12 +129,12 @@ export function foldSheet(track: Track) {
 
 export function buildFoldStreet(track: Track, shared: MirageUniforms) {
   const { geometry, update } = foldSheet(track);
-  const maps = surfaceMaps('asphalt', 1 / tile), paving = surfaceMaps('concrete');
+  const maps = surfaceMaps('asphalt', 1 / ROAD.tileMetres), paving = surfaceMaps('sidewalk');
   const surface = finish(new THREE.MeshStandardMaterial({ ...maps, roughness: 1 }), shared, 'fold-street', {
     vertex: { declare: `${VARYING}\nattribute float aSkirt;\nattribute vec2 aFoldGlow;`, body: 'vFoldMetres = uv;\nvFoldSkirt = aSkirt;\nvFoldGlow = aFoldGlow;' },
-    declare: `${VARYING}\nuniform sampler2D tFoldStone, tFoldRelief, tFoldRough;\n${MARKS}\n${FOLD_LIGHT_PARS}`,
+    declare: `${VARYING}\nuniform sampler2D tFoldStone, tFoldRelief, tFoldRough;\n${SIDE_ASPHALT_PARS}\n${MARKS}\n${FOLD_LIGHT_PARS}`,
     uniforms: { tFoldStone: { value: paving.map }, tFoldRelief: { value: paving.normalMap }, tFoldRough: { value: paving.roughnessMap } },
-    fragment: PAVING, lit: FOLD_LIGHT_LIT,
+    fragment: PAVING, lit: `${FOLD_LIGHT_LIT}\n${townSky()}`,
   });
   surface.addEventListener('dispose', () => [...Object.values(maps), ...Object.values(paving)].forEach((texture) => texture.dispose()));
   const mesh = new THREE.Mesh(geometry, surface);

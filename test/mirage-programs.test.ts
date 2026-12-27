@@ -12,6 +12,7 @@ import type { LandmarkSite } from '../src/world/mirage/landmarks.ts';
 import { buildMonorail } from '../src/world/mirage/monorail.ts';
 import { buildNightMarks } from '../src/world/mirage/night-marks.ts';
 import { BAKE_WORLD } from '../tools/mirage-plan.ts';
+import { calledTooEarly } from './shader-order.ts';
 
 const MOST_PICTURES = 16, LIGHT_PICTURES = 3, OWN_NAME = /^[ut][A-Z]/;
 
@@ -100,6 +101,22 @@ const declared = (text: string, kind: string): string[] => [...text.matchAll(new
 test('every family of finishes is whole once the world is built', () => {
   assert.deepEqual(missingKin(), []);
   assert.deepEqual([...new Set(skins.map(({ family }) => family))].sort(), Object.keys(FAMILIES).sort());
+});
+
+test('no shader calls a function above the line that makes it', () => {
+  const early = 'uniform float uShine;\nfloat glare(){ return D_GGX(uShine, 1.0); }\n#include <common>\n#include <lights_physical_pars_fragment>\nvoid main(){ glare(); }';
+  assert.deepEqual(calledTooEarly(early), ['D_GGX']);
+  const seen = new Set<string>();
+  for (const group of world) group.traverse((mesh) => {
+    if (!(mesh instanceof THREE.Mesh)) return;
+    for (const material of [mesh.material].flat()) {
+      if (!(material instanceof THREE.MeshStandardMaterial) || seen.has(material.customProgramCacheKey())) continue;
+      seen.add(material.customProgramCacheKey());
+      const { vertexShader, fragmentShader } = sourceOf(material);
+      assert.deepEqual([...calledTooEarly(vertexShader), ...calledTooEarly(fragmentShader)], [], material.customProgramCacheKey());
+    }
+  });
+  assert.ok(seen.size > 20, `${seen.size} shaders`);
 });
 
 test('the grid compiles the tunnel stone independently of the night windows', () => {

@@ -5,7 +5,7 @@ import { FOLD } from './fold.ts';
 const { radius, lower, entry, exit, recover } = FOLD;
 const arc = Math.PI * radius, roof = entry[0] - lower;
 const firstRate = arc / (entry[1] - entry[0]), topRate = roof / (exit[0] - entry[1]), lastRate = arc / (exit[1] - exit[0]);
-export const CROSSING = { height: radius * 2, chord: 0.12, arc, roof, length: 2 * arc + roof } as const;
+export const CROSSING = { height: radius * 2, chord: 0.12, sightings: 7, arc, roof, length: 2 * arc + roof } as const;
 
 export const onFold = (station: number): boolean => station > entry[0] && station < exit[1];
 export const onCrossing = (station: number): boolean => station > FOLD.guide && station < recover;
@@ -125,7 +125,7 @@ export function streetCurvature(track: Track, station: number): number {
 
 export function foldPatch(track: Track, station: number, lateral: number) {
   if (!onCrossing(station)) return null;
-  const { point, across, normal, forward, rate, base } = foldContact(track, station, lateral);
+  const { point, across, normal, forward, right, rate, base } = foldContact(track, station, lateral);
   const { nx, nz, tx, tz } = base;
   const a = circuitFrame(track, station - CROSSING.chord, lateral);
   const b = circuitFrame(track, station + CROSSING.chord, lateral);
@@ -144,6 +144,17 @@ export function foldPatch(track: Track, station: number, lateral: number) {
       const along = (dx * tx + dz * tz - side * skew) * rate;
       const foot = foldPoint(track, station + along, lateral + side);
       return (foot.x - point.x) * normal.x + (foot.y - point.y) * normal.y + (foot.z - point.z) * normal.z;
+    },
+    ahead(dx: number, dz: number): number {
+      const aside = dx * nx + dz * nz, onward = dx * tx + dz * tz;
+      let side = aside, along = onward, height = 0;
+      for (let i = 0; i < CROSSING.sightings; i++) {
+        const spot = foldPoint(track, station + along * rate, lateral + side), x = spot.x - point.x, y = spot.y - point.y, z = spot.z - point.z;
+        height = x * normal.x + y * normal.y + z * normal.z;
+        along += onward - (x * forward.x + y * forward.y + z * forward.z);
+        side += aside - (x * right.x + y * right.y + z * right.z);
+      }
+      return height;
     },
   };
 }

@@ -57,6 +57,32 @@ test('one metre of motion in a contact patch covers one visible metre after the 
   }
 });
 
+test('the road ahead of the car is found along the bend, out to the end of the headlights', () => {
+  const lane = 1.2, reach = [2, 8, 14, 20, 26] as const;
+  const gap = (station: number, metres: number, aside = 0): number => {
+    const patch = foldPatch(track, station, lane), { point, normal, forward, right: left, base } = foldContact(track, station, lane);
+    assert.ok(patch);
+    const rise = patch.ahead(patch.tx * metres + base.nx * aside, patch.tz * metres + base.nz * aside);
+    const [x, y, z] = (['x', 'y', 'z'] as const).map((k) => point[k] + forward[k] * metres + left[k] * aside + normal[k] * rise), spot = { x: x ?? 0, y: y ?? 0, z: z ?? 0 };
+    let nearest = Infinity;
+    for (let s = station; s < station + 32; s += 0.05) {
+      const { point: foot, right } = foldContact(track, s, 0), side = (spot.x - foot.x) * right.x + (spot.y - foot.y) * right.y + (spot.z - foot.z) * right.z;
+      nearest = Math.min(nearest, distance(spot, foldPoint(track, s, side)));
+    }
+    return nearest;
+  };
+  for (const station of [800, 830, up, 880, 890, 930, 975, 1015, 1040]) for (const metres of reach) for (const aside of [0, -3.8, 3.8]) {
+    const off = gap(station, metres, aside);
+    assert.ok(off < 0.07, `${metres} m ahead and ${aside} m beside ${station}: ${off}`);
+  }
+  const patch = foldPatch(track, up, 0);
+  assert.ok(patch);
+  for (const metres of reach) {
+    const circle = FOLD.radius - Math.sqrt(FOLD.radius ** 2 - metres ** 2), rise = patch.ahead(patch.tx * metres, patch.tz * metres);
+    assert.ok(Math.abs(rise - circle) < 0.03, `${metres}: ${rise} on a circle of ${circle}`);
+  }
+});
+
 test('holding the throttle takes the car up and around at road speed with the suspension following each arc', async () => {
   const drive = await createCourseDrive(track, true), car = createCar(track);
   try {

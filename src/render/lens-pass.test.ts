@@ -4,9 +4,10 @@ import * as THREE from 'three';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { LuminosityHighPassShader } from 'three/examples/jsm/shaders/LuminosityHighPassShader.js';
 import { TAIL_LAMP } from '../world/car-rear.ts';
+import { HELICOPTER_MODEL } from '../world/mirage/helicopter-model.ts';
 import { FOCUS, SHUTTER } from './camera-shutter.ts';
 import { CRAFT_BOXES } from './craft-boxes.ts';
-import { BLOOM_CEILING, BLOOM_CEILING_LEAST, BLOOM_EDGE, BLOOM_EDGE_FADE, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_HUE_SHARE, BLOOM_LUMA_READ, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, LENS_DROPS, LENS_NEAR_FOCUS, dropsLeft, LENS_DROPLETS } from './lens-pass.ts';
+import { BLOOM_CEILING, BLOOM_CEILING_LEAST, BLOOM_EDGE, BLOOM_EDGE_FADE, bloomCeilingOf, EDGE_BLUR, edgeBlur, barrelStrength, BLOOM_FINITE_GUARD, BLOOM_HUE_SHARE, BLOOM_LUMA_READ, BLOOM_TEXEL_READ, createLensShader, finiteChannel, finiteRgb, guardedHighPass, HDR_CEILING, holdSurfaceLight, LENS_DROPS, LENS_NEAR_FOCUS, dropsLeft, LENS_DROPLETS, SURFACE_CEILING } from './lens-pass.ts';
 import { MOTION_FRAGMENT } from './pixel-motion.ts';
 import { RIM } from './soft-rim.ts';
 import { RENDER } from './stage.ts';
@@ -34,6 +35,13 @@ test('the finite guard is a plain comparison, so it holds on drivers where isnan
 
 test('guarding fails loudly if the bloom shader stops reading its input the known way', () => {
   assert.throws(() => guardedHighPass('void main(){ gl_FragColor = vec4(0.0); }'));
+});
+
+test('no surface writes a light that overflows the picture of a mirror and spreads there, while a glint on the clearest pane still reaches the ceiling of the finished picture', () => {
+  const held = holdSurfaceLight(THREE.ShaderChunk.opaque_fragment);
+  assert.ok(held.includes(`gl_FragColor = vec4( ${finiteRgb('outgoingLight', SURFACE_CEILING)}, diffuseColor.a );`));
+  assert.equal(holdSurfaceLight(held), held);
+  assert.ok(SURFACE_CEILING * HELICOPTER_MODEL.glass.leastAlpha >= HDR_CEILING);
 });
 
 test('every tap of the lens pass goes through the finite guard', () => {

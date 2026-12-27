@@ -3,6 +3,7 @@ import type { Track } from '../../../sim/track.ts';
 import type { FarVoice } from '../../audio/far-voices.ts';
 import type { Stage } from '../../render/stage.ts';
 import type { Route } from '../../road-route.ts';
+import type { RoadRush } from '../road-material.ts';
 import { buildAqueduct } from './aqueduct.ts';
 import { buildGate } from './arrivo.ts';
 import { buildBalloons } from './balloons.ts';
@@ -56,6 +57,7 @@ export interface LandmarkSite {
   readonly track: Track;
   readonly shared: MirageUniforms;
   readonly stage: Stage;
+  readonly rush: RoadRush;
 }
 
 export type LandmarkMaker = (site: LandmarkSite) => Landmark;

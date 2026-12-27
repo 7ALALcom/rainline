@@ -8,7 +8,7 @@ import type { Track } from '../../../sim/track.ts';
 export const DECK = {
   segment: 0.75, across: 1.55,
   curb: 0.28, height: 0.74, bevel: 0.055, depth: 0.32,
-  tile: 4, lightSpacing: 12, seam: 0.015,
+  lightSpacing: 12, seam: 0.015,
 } as const;
 
 type Corner = readonly [lateral: number, height: number, uv: number];

@@ -73,9 +73,9 @@ test('the paving blends a full concrete scan into the asphalt and releases its t
   for (const [slot, channel] of Object.entries({ tFoldStone: 'diff', tFoldRelief: 'nor_gl', tFoldRough: 'rough' })) {
     const texture: unknown = shader.uniforms[slot]?.value;
     assert.ok(texture instanceof THREE.Texture);
-    assert.deepEqual(texture.image, { src: `textures/concrete_${channel}.jpg` });
+    assert.deepEqual(texture.image, { src: `textures/sidewalk_${channel}.jpg` });
     assert.equal(texture.colorSpace, channel === 'diff' ? THREE.SRGBColorSpace : THREE.NoColorSpace);
-    assert.ok(shader.fragmentShader.includes(`texture2D(${slot}, stoneUv)`));
+    assert.ok(shader.fragmentShader.includes(`textureGrad(${slot}, slabUv`));
     texture.addEventListener('dispose', () => { disposed++; });
   }
   mesh.geometry.dispose();

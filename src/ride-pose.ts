@@ -89,7 +89,11 @@ export function createRidePose(): RidePose {
         offsets[i] = wheelRoadOffset(wheel.z, y + wheel.x * Math.sin(bank), root.rotation.x, ground);
       }
       const { tx, tz } = sampleAt(track, index), onward = (sine * tx + cosine * tz) / track.spacing;
-      const ahead = (metres: number): number => wheelRoadOffset(metres, y, root.rotation.x, patch ? patch.wheel(metres * sine, metres * cosine) : wheelSurface(track, index + Math.round(metres * onward), x + metres * sine, z + metres * cosine));
+      const ahead = (metres: number, aside = 0): number => {
+        const dx = metres * sine, dz = metres * cosine;
+        if (patch) return wheelRoadOffset(metres, y + aside * Math.sin(bank), root.rotation.x, patch.ahead(dx + aside * cosine, dz - aside * sine));
+        return wheelRoadOffset(metres, y, root.rotation.x, wheelSurface(track, index + Math.round(metres * onward), x + dx, z + dz));
+      };
       return { grounded: ride.grounded, landingSpeed: ride.landingSpeed, sport: ride.sport, bodyY: 0, offsets, craft: ride.craft ?? null, ahead };
     },
   };

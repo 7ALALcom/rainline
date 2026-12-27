@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { JUMP, MIRAGE_COAST, RAMP, roadLift, SPAN, STATION } from '../sim/mirage/course.ts';
 import { createCraft } from '../sim/mirage/craft.ts';
+import { FOLD } from '../sim/mirage/fold.ts';
+import { foldPatch } from '../sim/mirage/fold-ride.ts';
 import { SUSPENSION, type RideSample } from '../sim/suspension.ts';
 import { buildTrack, locate, sampleAt } from '../sim/track.ts';
 import { wheelSurface } from '../sim/track-surface.ts';
@@ -10,6 +12,7 @@ import { createRidePose, RIDE_POSE } from './ride-pose.ts';
 
 const track = buildTrack(MIRAGE_COAST), DT = 1 / 60, FLAT = 1000, HILL = 60;
 const WHEELS = [-1, 1].flatMap((side) => [-1.3, 1.3].map((z) => ({ x: side * 0.8, z, rear: z < 0 })));
+const ON_CURL = foldPatch(track, (FOLD.entry[0] + FOLD.entry[1]) / 2, 0) ?? assert.fail('the curl has no road');
 const rideOf = (bodyY: number, grounded: boolean): RideSample => ({ bodyY, grounded, landingSpeed: 0, sport: true, offsets: new Float32Array(4) });
 
 function carAt(station: number): { readonly root: THREE.Object3D; readonly index: number } {
@@ -52,6 +55,20 @@ test('the car knows the shape of the road in front of it, over a crest, through 
       assert.ok(Math.abs(at.y - road) < 0.03, `${station} ${about} ${metres}: ${at.y} over ${road}`);
     }
   }
+});
+
+test('on the curl the light in front of the car asks for the road along the bend, the wheels for the road under them', () => {
+  const pose = createRidePose(), { root, index } = carAt(FLAT), ride = rideOf(0, true), asked: (readonly [dx: number, dz: number])[] = [];
+  const patch = { ...ON_CURL, wheel: () => 0, ahead: (dx: number, dz: number) => { asked.push([dx, dz]); return 0.4; } };
+  pose.reset(ride);
+  pose.pose(root, track, index, ride, 40, 1, DT);
+  const { ahead, offsets } = pose.sample(track, index, root, WHEELS, ride, patch);
+  assert.ok(ahead);
+  const rise = ahead(12);
+  assert.ok(Math.abs(rise - 0.4 - (offsets[1] ?? 0)) < 0.02, `${rise} over wheels at ${offsets[1]}`);
+  ahead(12, 3);
+  const { sin, cos } = Math, yaw = root.rotation.y, places = asked.map(([dx, dz]) => [dx * sin(yaw) + dz * cos(yaw), dx * cos(yaw) - dz * sin(yaw)]);
+  assert.deepEqual(places.map((place) => place.map((metres) => Number(metres.toFixed(6)))), [[12, 0], [12, 3]], 'in front of the car, then in front of its left side');
 });
 
 test('on the ramp the nose follows the slope and the wheels touch it', () => {

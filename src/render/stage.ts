@@ -17,7 +17,7 @@ import { EdgeWeightsPass, SMOOTH_READ, smoothOutput } from './edge-smoothing.ts'
 import { ExhaustHeat } from './exhaust-heat.ts';
 import { createRest, type Rest } from './gpu-rest.ts';
 import { clearsNearby, InsideView } from './inside-view.ts';
-import { barrelStrength, dropsLeft, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeilingOf, GRADE, guardedHighPass, HDR_CEILING, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_NEAR_FOCUS, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE } from './lens-pass.ts';
+import { barrelStrength, dropsLeft, edgeBlur, createLensShader, BLOOM_CEILING, bloomCeilingOf, GRADE, guardedHighPass, HDR_CEILING, holdSurfaceLight, LENS_ABERRATION, LENS_ASPECT, LENS_BLUR, LENS_DROPS, LENS_DROP_SECONDS, LENS_HEAT_COUNT, LENS_HEAT_STRENGTH, LENS_NEAR_FOCUS, LENS_SATURATION, LENS_TIME, LENS_VIGNETTE } from './lens-pass.ts';
 import { budgetedPixelRatio, screenPixelRatio, startLevel, tierAt, type QualityTier } from './quality.ts';
 import { openPictureDesk, picturesSettled } from './pictures.ts';
 import { PixelMotionPass } from './pixel-motion.ts';
@@ -246,6 +246,7 @@ export interface StageOptions {
 export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, report = () => undefined, stuck }: StageOptions = {}): Stage {
   THREE.ShaderChunk.lights_fragment_begin = skipUnlitDirectLights(THREE.ShaderChunk.lights_fragment_begin);
   THREE.ShaderChunk.shadowmap_pars_fragment = stableShadowReceivers(THREE.ShaderChunk.shadowmap_pars_fragment);
+  THREE.ShaderChunk.opaque_fragment = holdSurfaceLight(THREE.ShaderChunk.opaque_fragment);
   lendCloseViews();
   const renderer = openGraphics(() => new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }));
   recoverGraphics(canvas, stuck);

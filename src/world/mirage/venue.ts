@@ -77,7 +77,7 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
   const water = buildWater(track, stage.waterReflection, shared, mirageAssets().land.shore);
   const ahead = new THREE.Vector3(), size = new THREE.Vector2(), pixels = (): number => stage.renderer.getDrawingBufferSize(size).y, glimmer = buildGlimmer(track, mirageAssets().land.geometry, pixels);
   yield;
-  const landmarks = buildLandmarks({ track, shared, stage }), car = new THREE.Vector3();
+  const landmarks = buildLandmarks({ track, shared, stage, rush: ground.road.rush }), car = new THREE.Vector3();
   const group = new THREE.Group(), distant = new THREE.Group(), settleBridge = settles(bridge.group, group, distant, DISTANT.bridge);
   group.add(ground.group, tunnel.group, coast.group, city.group, monorail.group, bridge.group, lamps.group, harbour.group, landmarks.group, water.mesh, glimmer.points, distant);
   const light = loadLight(group, shared), probes = loadProbes(shared), foldLight = loadFoldLight(shared);

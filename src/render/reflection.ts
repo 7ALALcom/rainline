@@ -62,13 +62,15 @@ export class PlanarReflection {
     mirrored.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
     this.textureMatrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(mirrored.projectionMatrix).multiply(mirrored.matrixWorldInverse);
     if (this.clipped) this.clipBelow(mirrored);
-    const previous = renderer.getRenderTarget();
+    const previous = renderer.getRenderTarget(), { strength } = this, whole = strength.value;
     renderer.setRenderTarget(this.target);
+    strength.value = 0;
     try {
       inspectFramebuffer(renderer, this.target, 'mirror');
       renderer.clear();
       shrinkPoints(this.drawn, () => { renderer.render(scene, mirrored); });
     } finally {
+      strength.value = whole;
       renderer.setRenderTarget(previous);
     }
   }

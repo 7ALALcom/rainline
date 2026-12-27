@@ -35,7 +35,7 @@ export interface RideSample {
   readonly bodyY?: number;
   readonly craft?: Craft | null;
   readonly gradient?: Float32Array;
-  readonly ahead?: (metres: number) => number;
+  readonly ahead?: (metres: number, aside?: number) => number;
   readonly offsets: Float32Array;
 }
 

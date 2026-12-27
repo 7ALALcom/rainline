@@ -73,6 +73,8 @@ export const HDR_CEILING = 16;
 export const BLOOM_TEXEL_READ = 'vec4 texel = texture2D( tDiffuse, vUv );';
 export const finiteChannel = (channel: string, ceiling: number): string => `( ${channel} >= 0.0 ? min( ${channel}, ${ceiling.toFixed(1)} ) : 0.0 )`;
 export const finiteRgb = (name: string, ceiling: number = HDR_CEILING): string => `vec3( ${finiteChannel(`${name}.r`, ceiling)}, ${finiteChannel(`${name}.g`, ceiling)}, ${finiteChannel(`${name}.b`, ceiling)} )`;
+export const SURFACE_CEILING = HDR_CEILING * 10;
+export const holdSurfaceLight = (chunk: string): string => chunk.replace('vec4( outgoingLight,', `vec4( ${finiteRgb('outgoingLight', SURFACE_CEILING)},`);
 export const BLOOM_FINITE_GUARD = `texel = vec4( ${finiteRgb('texel')}, ${finiteChannel('texel.a', 1)} );`;
 
 export const BLOOM_LUMA_READ = 'float v = luminance( texel.xyz );';
