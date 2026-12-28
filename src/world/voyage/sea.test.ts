@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { smoothstep } from '../../../sim/math.ts';
 import { createCourseDrive } from '../../../sim/mirage/course-drive.ts';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { freshParts } from '../../../sim/mirage/craft.ts';
@@ -11,6 +12,7 @@ import { basisAt, freshBasis, type Realm } from './realm.ts';
 import { buildSea } from './sea.ts';
 import { NEAR } from './sea-near.ts';
 import { SEA_LIGHT } from './sea-light.ts';
+import { WHALE } from './sea-whale.ts';
 import { createVoyageUniforms } from './voyage-light.ts';
 
 const BUDGET = { draws: 120, triangles: 500_000 } as const, CAMERA = { back: 7.2, high: 2.05, look: 1.1, fov: 68 } as const, CRAFT = { half: 2.7, low: -1.5, high: 2.7 } as const, LINE = { from: 60, to: 650, near: 1.5, coarse: 12 } as const, TRACE = 0.95;
@@ -143,6 +145,49 @@ test('the calf catches up, rolls and dives on its own beat', () => {
   }
   assert.ok(Math.max(...offsets) - Math.min(...offsets) > 1);
   assert.ok(Math.max(...turns) - Math.min(...turns) > 0.06);
+});
+
+function sweptSkin(geometry: THREE.BufferGeometry): THREE.Vector3[] {
+  const points = geometry.getAttribute('position'), skin = geometry.getAttribute('aSkin'), { beat } = WHALE, bounds = [];
+  for (let i = 0; i < points.count; i++) {
+    const x = points.getX(i), y = points.getY(i), z = points.getZ(i), kind = skin.getZ(i);
+    const along = 0.5 - z, tail = smoothstep(beat.from, beat.to, along);
+    const reach = kind === 1 ? beat.wing * skin.getY(i) ** 2 : kind === 2 ? Math.abs(along - beat.hinge) * beat.flex : 0;
+    const rise = beat.high * tail ** 2 + reach, drift = beat.high * (tail ** 2 * beat.lag + 2 * beat.bend * tail) * Math.abs(y) * beat.drift;
+    for (const dy of [-rise, rise]) for (const dz of [-drift, drift]) bounds.push(new THREE.Vector3(x, y + dy, z + dz));
+  }
+  return bounds;
+}
+
+function checkSeparation(at: Realm): void {
+  const pod = meshes(at.group).find(({ name }) => name === 'Humpback whale and her calf');
+  assert.ok(pod instanceof THREE.InstancedMesh && pod.boundingSphere);
+  const skin = sweptSkin(pod.geometry), adult = new THREE.Matrix4(), calf = new THREE.Matrix4();
+  const forward = new THREE.Vector3(), lift = new THREE.Vector3(), point = new THREE.Vector3();
+  for (let v = WHALE.shown[0] + 1; v < WHALE.shown[1]; v++) {
+    look(at, v, 0);
+    pod.getMatrixAt(0, adult);
+    pod.getMatrixAt(1, calf);
+    forward.setFromMatrixColumn(adult, 2).normalize();
+    lift.set(0, 1, 0).projectOnPlane(forward).normalize();
+    const crossing = v >= 330 && v <= 410;
+    let top = -Infinity, bottom = Infinity, reach = 0, back = -Infinity, fin = Infinity;
+    for (const vertex of skin) {
+      top = Math.max(top, point.copy(vertex).applyMatrix4(adult).dot(lift));
+      if (crossing) back = Math.max(back, point.project(camera).y);
+      bottom = Math.min(bottom, point.copy(vertex).applyMatrix4(calf).dot(lift));
+      reach = Math.max(reach, point.distanceToSquared(pod.boundingSphere.center));
+      if (crossing) fin = Math.min(fin, point.project(camera).y);
+    }
+    if (crossing) assert.ok(fin - back > 0.01, `silhouette gap ${(fin - back).toFixed(3)} at ${v}`);
+    assert.ok(bottom - top > 0.5, `only ${(bottom - top).toFixed(2)} m between the whales at ${v}`);
+    assert.ok(reach < pod.boundingSphere.radius ** 2, `calf beyond the pod bounds at ${v}`);
+  }
+}
+
+test('open water separates the swimming calf from the adult even at full flipper and tail reach', async () => {
+  checkSeparation(realm);
+  checkSeparation(await build(true));
 });
 
 test('the whale and her calf cross close to the craft and never touch it', () => {

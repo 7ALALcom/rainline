@@ -24,7 +24,7 @@ export const WHALE = {
   fluke: { half: 0.168, thick: 0.0125, steps: 26, round: 12, droop: 0.012, teeth: 0.0032 },
   fin: { at: 0.655, high: 0.026, long: 0.078, steps: 9, round: 10 },
   bumps: { rows: [[0.03, 0.2, 0, 11], [0.05, 0.185, 0.75, 8], [0.05, 0.185, -0.75, 8], [0.012, 0.13, 1.86, 9], [0.012, 0.13, -1.86, 9]], size: 0.0042 },
-  beat: { period: 5.2, high: 0.068, from: 0.28, lag: 2.5, wing: 0.05, bank: 0.2 },
+  beat: { period: 5.2, high: 0.068, from: 0.28, to: 1.05, lag: 2.5, wing: 0.05, bank: 0.2, bend: 1.3, drift: 0.8, hinge: 0.96, flex: 0.75 },
   way: {
     from: 268,
     along: [[268, 92], [300, 62], [325, 36], [342, 17.5], [355, 11.2], [370, 8.8], [406, 8.8], [420, 9.8], [434, 7.5], [448, -3], [462, -26]] as Keys,
@@ -36,9 +36,9 @@ export const WHALE = {
     level: [[268, 1], [405, 1], [452, 0.4]] as Keys,
   },
   young: {
-    across: [[268, -4.1], [333, -2.6], [373, -3.5], [406, -3], [462, -4.4]] as Keys,
-    high: [[268, -1.7], [341, -2.65], [377, -1.85], [408, -2.7], [432, -3.8], [462, -2]] as Keys,
-    along: [[268, -5], [330, -3.4], [353, -3.1], [391, -0.5], [415, -1.3], [462, -4.3]] as Keys,
+    across: [[268, 0.8], [333, 0.35], [373, -0.65], [406, -0.4], [462, 1.1]] as Keys,
+    high: [[268, 6.1], [337, 5.35], [374, 5.55], [402, 4.95], [425, 5.45], [462, 6.5]] as Keys,
+    along: [[268, -5.3], [330, -4.4], [353, -4.1], [391, -1.75], [415, -2.1], [462, -4.3]] as Keys,
     bank: [[268, -0.12], [336, 0.17], [369, -0.32], [398, -0.08], [427, 0.27], [462, -0.13]] as Keys,
     yaw: [[268, 0.02], [332, 0.14], [363, -0.15], [389, 0.1], [418, -0.06], [462, 0.2]] as Keys,
     pitch: [[268, -0.12], [333, -0.03], [361, 0.16], [392, -0.14], [416, -0.18], [444, 0.15], [462, 0.06]] as Keys,
@@ -158,11 +158,11 @@ const PARS = `attribute vec4 aSkin; attribute vec2 aPhase; varying vec4 vSkin;`;
 const VERTEX = `
   vSkin = aSkin;
   float stroke = uVoyageTime * ${number(Math.PI * 2 / beat.period)} * aPhase.y + aPhase.x;
-  float swim = stroke + (aPhase.y - 1.0) * ${number(WHALE.young.glide)} * sin(stroke * 0.5), along = 0.5 - transformed.z, tail = smoothstep(${number(beat.from)}, 1.05, along), sway = swim - along * ${number(beat.lag)};
-  float rise = ${number(beat.high)} * tail * tail * sin(sway), slope = -${number(beat.high)} * (tail * tail * cos(sway) * ${number(beat.lag)} - 2.0 * tail * sin(sway) * 1.3);
+  float swim = stroke + (aPhase.y - 1.0) * ${number(WHALE.young.glide)} * sin(stroke * 0.5), along = 0.5 - transformed.z, tail = smoothstep(${number(beat.from)}, ${number(beat.to)}, along), sway = swim - along * ${number(beat.lag)};
+  float rise = ${number(beat.high)} * tail * tail * sin(sway), slope = -${number(beat.high)} * (tail * tail * cos(sway) * ${number(beat.lag)} - 2.0 * tail * sin(sway) * ${number(beat.bend)});
   transformed.y += rise + ${number(beat.wing)} * step(0.5, aSkin.z) * step(aSkin.z, 1.5) * aSkin.y * aSkin.y * sin(swim * 0.5 + 0.8);
-  transformed.z += slope * position.y * 0.8;
-  if (aSkin.z > 1.5 && aSkin.z < 2.5) transformed.y += (along - 0.96) * 0.75 * cos(sway - 0.6);
+  transformed.z += slope * position.y * ${number(beat.drift)};
+  if (aSkin.z > 1.5 && aSkin.z < 2.5) transformed.y += (along - ${number(beat.hinge)}) * ${number(beat.flex)} * cos(sway - 0.6);
   vec3 bent = normalize(vec3(objectNormal.x, objectNormal.y, objectNormal.z + slope * objectNormal.y));
   #ifdef USE_INSTANCING
     bent = mat3(instanceMatrix) * bent;
@@ -231,8 +231,9 @@ export function whalePose(path: RealmTools['path'], v: number, young: boolean, i
   pose.at.copy(basis.point).addScaledVector(basis.forward, smoothAt(way.along, v)).addScaledVector(basis.left, smoothAt(way.across, v)).addScaledVector(basis.up, smoothAt(way.high, v));
   pose.ahead.copy(pose.flat).multiplyScalar(Math.cos(turn)).addScaledVector(pose.side, -Math.sin(turn)).multiplyScalar(Math.cos(climb)).addScaledVector(pose.up, Math.sin(climb));
   if (young) {
-    pose.at.addScaledVector(pose.side, smoothAt(child.across, v)).addScaledVector(pose.up, smoothAt(child.high, v)).addScaledVector(pose.ahead, smoothAt(child.along, v));
     pose.side.crossVectors(pose.up, pose.ahead).normalize();
+    pose.lift.crossVectors(pose.ahead, pose.side);
+    pose.at.addScaledVector(pose.side, smoothAt(child.across, v)).addScaledVector(pose.lift, smoothAt(child.high, v)).addScaledVector(pose.ahead, smoothAt(child.along, v));
     pose.ahead.applyAxisAngle(pose.side, -smoothAt(child.pitch, v)).applyAxisAngle(pose.up, smoothAt(child.yaw, v));
   }
   pose.side.crossVectors(pose.up, pose.ahead).normalize();
@@ -243,7 +244,7 @@ export function whalePose(path: RealmTools['path'], v: number, young: boolean, i
 }
 
 const UPRIGHT = new THREE.Vector3(0, 1, 0);
-const pose = { basis: freshBasis(), up: new THREE.Vector3(), flat: new THREE.Vector3(), ahead: new THREE.Vector3(), side: new THREE.Vector3(), at: new THREE.Vector3(), scale: new THREE.Vector3() };
+const pose = { basis: freshBasis(), up: new THREE.Vector3(), flat: new THREE.Vector3(), ahead: new THREE.Vector3(), side: new THREE.Vector3(), lift: new THREE.Vector3(), at: new THREE.Vector3(), scale: new THREE.Vector3() };
 
 export function* buildWhales({ path }: Pick<RealmTools, 'path'>, sea: Sea, cups: THREE.Texture, pacer: Pacer): Generator<void, Whales> {
   const geometry = yield* paced(whaleGeometry(sea.light), pacer), matrix = new THREE.Matrix4(), mother = new THREE.Matrix4(), breath = buildBreath(sea, mother);
