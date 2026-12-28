@@ -26,22 +26,16 @@ export const WHALE = {
   bumps: { rows: [[0.03, 0.2, 0, 11], [0.05, 0.185, 0.75, 8], [0.05, 0.185, -0.75, 8], [0.012, 0.13, 1.86, 9], [0.012, 0.13, -1.86, 9]], size: 0.0042 },
   beat: { period: 5.2, high: 0.068, from: 0.28, to: 1.05, lag: 2.5, wing: 0.05, bank: 0.2, bend: 1.3, drift: 0.8, hinge: 0.96, flex: 0.75 },
   way: {
-    from: 268,
-    along: [[268, 92], [300, 62], [325, 36], [342, 17.5], [355, 11.2], [370, 8.8], [406, 8.8], [420, 9.8], [434, 7.5], [448, -3], [462, -26]] as Keys,
-    across: [[268, 34], [300, 24], [325, 16.5], [342, 11], [355, 7.4], [370, 3.9], [388, 0.6], [406, -3], [420, -7.6], [434, -14], [448, -21], [462, -28]] as Keys,
-    high: [[268, 15], [300, 12], [325, 9], [342, 6.8], [355, 5.6], [370, 5.05], [390, 5.05], [406, 5.6], [420, 8], [434, 13], [448, 19.5], [462, 27]] as Keys,
-    turn: [[268, 0.98], [345, 1.1], [378, 1.16], [406, 1.14], [434, 0.98], [462, 0.8]] as Keys,
-    climb: [[268, -0.05], [345, -0.09], [380, -0.02], [406, 0.1], [434, 0.36], [462, 0.5]] as Keys,
-    roll: [[268, 0.1], [345, 0.2], [380, 0.12], [406, -0.08], [434, -0.36], [462, -0.4]] as Keys,
-    level: [[268, 1], [405, 1], [452, 0.4]] as Keys,
+    station: 365, crossing: 319, pace: 0.3, turn: 1.62, height: 5.05, climb: -0.13,
+    roll: [[268, 0.08], [308, 0.18], [334, 0.09], [354, -0.11], [389, -0.2]] as Keys,
   },
   young: {
-    across: [[268, 0.8], [333, 0.35], [373, -0.65], [406, -0.4], [462, 1.1]] as Keys,
-    high: [[268, 6.1], [337, 5.35], [374, 5.55], [402, 4.95], [425, 5.45], [462, 6.5]] as Keys,
-    along: [[268, -5.3], [330, -4.4], [353, -4.1], [391, -1.75], [415, -2.1], [462, -4.3]] as Keys,
-    bank: [[268, -0.12], [336, 0.17], [369, -0.32], [398, -0.08], [427, 0.27], [462, -0.13]] as Keys,
-    yaw: [[268, 0.02], [332, 0.14], [363, -0.15], [389, 0.1], [418, -0.06], [462, 0.2]] as Keys,
-    pitch: [[268, -0.12], [333, -0.03], [361, 0.16], [392, -0.14], [416, -0.18], [444, 0.15], [462, 0.06]] as Keys,
+    across: [[268, 0.8], [329, 0.75], [367, 1.65], [406, 0.3], [462, 1.1]] as Keys,
+    high: [[268, 6.1], [319, 5.45], [336, 5.65], [356, 5.25], [390, 5.7], [462, 6.5]] as Keys,
+    along: [[268, -5.3], [310, -3.95], [337, -1.2], [361, 1.65], [410, -0.85], [462, -4.3]] as Keys,
+    bank: [[268, -0.12], [316, 0.17], [343, -0.28], [363, -0.08], [407, 0.23], [462, -0.13]] as Keys,
+    yaw: [[268, 0.02], [311, 0.14], [337, -0.1], [362, 0.1], [418, -0.06], [462, 0.2]] as Keys,
+    pitch: [[268, -0.12], [307, -0.03], [326, 0.13], [348, -0.14], [365, -0.11], [409, 0.14], [462, 0.06]] as Keys,
     tempo: 1.64, beat: 3.3, glide: 0.26,
   },
   net: [0.06, 0.066, 0.064],
@@ -224,12 +218,12 @@ export interface Whales {
 }
 
 export function whalePose(path: RealmTools['path'], v: number, young: boolean, into: THREE.Matrix4): THREE.Matrix4 {
-  const { way, young: child, long, calf } = WHALE, basis = basisAt(path, v, 'down', pose.basis), turn = smoothAt(way.turn, v), climb = smoothAt(way.climb, v), share = smoothAt(way.level, v);
-  pose.up.copy(basis.up).lerp(UPRIGHT, share).normalize();
-  pose.flat.copy(basis.forward).addScaledVector(pose.up, -basis.forward.dot(pose.up)).normalize();
-  pose.side.crossVectors(pose.up, pose.flat).normalize();
-  pose.at.copy(basis.point).addScaledVector(basis.forward, smoothAt(way.along, v)).addScaledVector(basis.left, smoothAt(way.across, v)).addScaledVector(basis.up, smoothAt(way.high, v));
-  pose.ahead.copy(pose.flat).multiplyScalar(Math.cos(turn)).addScaledVector(pose.side, -Math.sin(turn)).multiplyScalar(Math.cos(climb)).addScaledVector(pose.up, Math.sin(climb));
+  const { way, young: child, long, calf } = WHALE, basis = basisAt(path, way.station, 'down', pose.basis);
+  pose.up.copy(UPRIGHT);
+  pose.flat.copy(basis.forward).projectOnPlane(pose.up).normalize();
+  pose.side.crossVectors(pose.up, pose.flat);
+  pose.ahead.copy(pose.flat).multiplyScalar(Math.cos(way.turn)).addScaledVector(pose.side, -Math.sin(way.turn)).multiplyScalar(Math.cos(way.climb)).addScaledVector(pose.up, Math.sin(way.climb));
+  pose.at.copy(basis.point).addScaledVector(pose.up, way.height).addScaledVector(pose.ahead, (v - way.crossing) * way.pace);
   if (young) {
     pose.side.crossVectors(pose.up, pose.ahead).normalize();
     pose.lift.crossVectors(pose.ahead, pose.side);

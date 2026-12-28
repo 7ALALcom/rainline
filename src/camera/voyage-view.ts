@@ -17,7 +17,7 @@ export const VOYAGE_SCENES = {
   duck: { from: [2, 26], until: [44, 84], distance: -0.4, height: -1.7, side: -0.6, aim: 0, ahead: 2, look: 0.2, turn: 0, fov: 2 },
   dive: { from: [42, 90], until: [92, 152], distance: 0.9, height: 1.1, side: -2.7, aim: -0.5, ahead: 1.2, look: -0.7, turn: 0, fov: 0 },
   reef: { from: [84, 170], until: [410, 500], distance: 1.25, height: 0.65, side: -1.55, aim: -0.44, ahead: 3.1, look: 0.18, turn: 0.1, fov: 3 },
-  whale: { from: [292, 340], until: [392, 440], distance: 1.1, height: -0.85, side: 1.7, aim: -0.4, ahead: 3, look: 1.65, turn: 0, fov: 4 },
+  whale: { from: [226, 291], until: [314, 387], distance: 1.1, height: -0.55, side: 4.65, aim: -0.4, ahead: 3, look: 1.6, turn: 0, fov: 4 },
   brink: { from: [436, 500], until: [528, 610], distance: 1.2, height: 1.2, side: 0.8, aim: -0.4, ahead: 3, look: -1, turn: 0, fov: 4 },
   bit: { from: [528, 610], until: [636, 706], distance: -0.85, height: 1.2, side: 4.3, aim: -0.57, ahead: 0.6, look: -1.05, turn: 0, fov: 1 },
   bore: { from: [636, 706], until: [bore - 8, bore + 52], distance: -1.35, height: 0.87, side: 1.65, aim: -0.36, ahead: 1.7, look: -0.6, turn: 0, fov: 3 },

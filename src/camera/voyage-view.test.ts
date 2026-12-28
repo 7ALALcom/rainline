@@ -28,6 +28,12 @@ test('the camera glides through all the scenes of the trip', () => {
   }
 });
 
+test('Far Chase settles back over the reef once the submarine overtakes the whales', () => {
+  const approach = shotAt(300), clear = shotAt(387);
+  assert.ok(approach.side > 2);
+  assert.ok(clear.side < -1 && clear.look < 0.3);
+});
+
 test('the camera stays inside the bore', () => {
   for (let v = MARK.bites + 40; v < 990; v += 5) assert.ok(Math.abs(shotAt(v).side) <= VOYAGE_ROOM.beside, `v ${v}`);
   assert.equal(tightSide(-3, 9), -3);

@@ -135,7 +135,7 @@ test('the calf catches up, rolls and dives on its own beat', () => {
   const pace = pod.geometry.getAttribute('aPhase');
   assert.ok(pace && pace.getY(1) > pace.getY(0) * 1.3);
   const offsets = [], turns = [];
-  for (const v of [336, 366, 391, 425]) {
+  for (const v of [290, 310, 326, 336, 348, 360, 366, 391, 425]) {
     look(realm, v, 0);
     const adult = new THREE.Matrix4(), calf = new THREE.Matrix4();
     pod.getMatrixAt(0, adult);
@@ -170,7 +170,7 @@ function checkSeparation(at: Realm): void {
     pod.getMatrixAt(1, calf);
     forward.setFromMatrixColumn(adult, 2).normalize();
     lift.set(0, 1, 0).projectOnPlane(forward).normalize();
-    const crossing = v >= 330 && v <= 410;
+    const crossing = v >= 300 && v <= 355;
     let top = -Infinity, bottom = Infinity, reach = 0, back = -Infinity, fin = Infinity;
     for (const vertex of skin) {
       top = Math.max(top, point.copy(vertex).applyMatrix4(adult).dot(lift));
@@ -188,6 +188,33 @@ function checkSeparation(at: Realm): void {
 test('open water separates the swimming calf from the adult even at full flipper and tail reach', async () => {
   checkSeparation(realm);
   checkSeparation(await build(true));
+});
+
+test('both humpbacks swim across the reef to the right as the submarine overtakes them', () => {
+  const pod = meshes(realm.group).find(({ name }) => name === 'Humpback whale and her calf');
+  assert.ok(pod instanceof THREE.InstancedMesh);
+  const reef = basisAt(path, WHALE.way.station, 'down', freshBasis());
+  const right = reef.forward.clone().setY(0).normalize().cross(THREE.Object3D.DEFAULT_UP);
+  const matrix = new THREE.Matrix4(), point = new THREE.Vector3(), step = new THREE.Vector3();
+  for (const index of [0, 1]) {
+    let previousDepth = Infinity;
+    const last = new THREE.Vector3();
+    for (let v = 300; v <= 380; v++) {
+      look(realm, v, 0);
+      pod.getMatrixAt(index, matrix);
+      point.setFromMatrixPosition(matrix);
+      if (v > 300) {
+        step.subVectors(point, last);
+        assert.ok(step.dot(right) > 0.2 && Math.abs(step.dot(reef.forward)) < 0.1, `whale ${index} follows the sub at ${v}`);
+      }
+      last.copy(point);
+      point.applyMatrix4(camera.matrixWorldInverse);
+      assert.ok(-point.z < previousDepth - 0.6, `whale ${index} hovers at ${v}`);
+      previousDepth = -point.z;
+      if (v === 360) assert.ok(point.x > 0 && point.applyMatrix4(camera.projectionMatrix).x > 0.5);
+    }
+    assert.ok(previousDepth < 0);
+  }
 });
 
 test('the whale and her calf cross close to the craft and never touch it', () => {

@@ -18,6 +18,13 @@ test('the trip loads its own sounds and the start of the game does not wait for 
   for (const { name } of VOYAGE_SHOTS) assert.ok(ALL_SOUNDS.includes(name), name);
 });
 
+test('whale calls move from left to right before the submarine passes the pod', () => {
+  const first = VOYAGE_SHOTS.find(({ name }) => name === 'voyage-whale-1');
+  const second = VOYAGE_SHOTS.find(({ name }) => name === 'voyage-whale-2');
+  assert.ok(first && first.at > 268 && first.at < 319 && (first.pan ?? 0) < 0);
+  assert.ok(second && second.at > 319 && second.at + voyagePace(second.at) * 0.25 < 365 && (second.pan ?? 0) > 0);
+});
+
 test('off the trip nothing of it is heard and the rest is left alone', () => {
   const mix = heard(null);
   for (const name of VOYAGE_LOOPS) assert.equal(mix.voices[name].volume, 0);
