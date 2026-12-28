@@ -77,6 +77,10 @@ test('only our own car in full size wears the taut fender, and it lies still on 
   for (const parts of [PLANE, BOAT]) everyPoint(own, poseOf(own, parts), (at, slot, rest) => { if (slot === TAUT_SLOT) assert.ok(at.distanceTo(rest) < 1e-6 && Math.abs(at.x) > 0.8 && at.z < -0.4); });
 });
 
+test('bone numbers are floats, so Windows needs no second vertex shader at the first draw', () => {
+  for (const { shapes } of [own, light]) for (const [finish, shape] of shapes) assert.ok(shape.getAttribute('skinIndex').array instanceof Float32Array, finish);
+});
+
 test('everything starts and ends inside the body', () => {
   const outside = new Map<string, number>();
   for (const model of [own, light]) everyPoint(model, poseOf(model, JUST), ({ x, y, z }, slot) => {

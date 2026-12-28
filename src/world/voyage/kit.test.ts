@@ -60,6 +60,7 @@ test('the kit is built one part at a time, stays out of sight until it is whole 
     return [...names].sort();
   };
   assert.deepEqual(shown(), []);
+  group.traverse((part) => { if (part instanceof THREE.SkinnedMesh) assert.ok(part.geometry.getAttribute('skinIndex').array instanceof Float32Array, part.name); });
   const seen = new Set<string>();
   for (let v = 0; v <= VOYAGE.metres; v += 10) {
     voyageParts(v, parts, kit);

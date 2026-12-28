@@ -74,7 +74,7 @@ export function showRivalParticles({ overlays }: Pick<RivalPools, 'overlays'>): 
 }
 
 export interface RoadRaceOptions {
-  readonly stage: GridStage & Pick<Stage, 'camera' | 'hideFromAo' | 'setMovers' | 'firstPicture' | 'arrange'>;
+  readonly stage: GridStage & Pick<Stage, 'camera' | 'hideFromAo' | 'setMovers' | 'firstPicture' | 'arrange' | 'calm'>;
   readonly hud: Pick<Hud, 'toast' | 'setRun' | 'onRun' | 'behindVeil' | 'setLoading'>;
   readonly capture: boolean;
   readonly search: string;
@@ -136,6 +136,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
   const opens = voyageAsked(search), waits = capture && !startsOnGrid(search), finishAt = (): number | null => (here && racing && laps ? laps * here.track.length : null);
   const kit = fitOnce(() => here?.carVisual.fitVoyage?.((part) => stage.settleIn(part, ROAD_ORDER.trip)));
   const loadVoyage = async (): Promise<void> => {
+    if (!waits) await stage.calm;
     const trip = drive().prime();
     if (trip && here) await Promise.all([here.venue.voyage?.load(trip), kit.fit()]);
   };

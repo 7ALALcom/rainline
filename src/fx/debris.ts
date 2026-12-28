@@ -67,6 +67,7 @@ export class Debris {
     const geometry = shardGeometry();
     geometry.setAttribute('aShard', this.shapes);
     this.object = new THREE.InstancedMesh(geometry, shardMaterial(), DEBRIS.capacity);
+    this.object.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(DEBRIS.capacity * 3).fill(1), 3);
     this.object.count = 0;
     this.object.frustumCulled = false;
     this.object.castShadow = true;

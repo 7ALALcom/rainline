@@ -233,6 +233,7 @@ export interface Stage {
   open(): void;
   wake(): void;
   followUp(): void;
+  readonly calm: Promise<void>;
   pictureMs(): Promise<number>;
   readonly awake: boolean;
   readonly settling: boolean;
@@ -523,6 +524,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     get settling() { return warmUp.busy; },
     wake() { awake = true; },
     followUp: warmUp.wake,
+    calm: warmUp.calm,
     pictureMs,
     drawnSize() {
       return { width: Math.round(viewWidth * pixelRatio), height: Math.round(viewHeight * pixelRatio) };

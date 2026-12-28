@@ -10,6 +10,13 @@ import { SHARD } from './shards.ts';
 
 const pieces = (plates: number): number => plates + Math.round(plates * DEBRIS.crumb.each);
 
+test('debris has room for its colours from the start, so the first crash needs no new shader', () => {
+  const debris = new Debris(), colours = debris.object.instanceColor;
+  assert.equal(colours?.count, DEBRIS.capacity);
+  debris.spawn(0, 0.5, 0, 1, 0, 8, 4, [new THREE.Color(0xff0000)]);
+  assert.equal(debris.object.instanceColor, colours);
+});
+
 test('debris settles on the ground, expires old pieces while keeping newer ones, and clears cleanly', () => {
   const debris = new Debris();
   const red = new THREE.Color(0xff0000);

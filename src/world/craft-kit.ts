@@ -142,7 +142,7 @@ function layTaut(pack: LidPack, name: string, slot: number, into: Slab): void {
 }
 
 function shapeOf({ points, rests, ways, shades, threads, notes, slots, corners }: Slab): THREE.BufferGeometry {
-  const shape = new THREE.BufferGeometry(), count = slots.length, aim = new Int16Array(count * 4), bone = new Uint8Array(count * 4), weight = new Uint8Array(count * 4);
+  const shape = new THREE.BufferGeometry(), count = slots.length, aim = new Int16Array(count * 4), bone = new Float32Array(count * 4), weight = new Uint8Array(count * 4);
   for (let i = 0; i < count; i++) {
     for (let k = 0; k < 3; k++) aim[i * 4 + k] = Math.round((ways[i * 3 + k] ?? 0) * CRAFT_KIT.wayRange);
     bone[i * 4] = slots[i] ?? 0;

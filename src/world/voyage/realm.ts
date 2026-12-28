@@ -7,6 +7,7 @@ import { PROBE } from '../../render/vehicle-probe.ts';
 import type { GradeLook } from '../../render/world-grade.ts';
 import { skyEnvironment } from '../../render/sky-environment.ts';
 import { plainTexture } from '../mirage/land.ts';
+import { createSkyPainter, type Paint } from './painted-sky.ts';
 import { GLOWS, type Glow, type VoyageUniforms } from './voyage-light.ts';
 
 export interface RealmLight {
@@ -59,7 +60,7 @@ export interface RealmTools {
   readonly uniforms: VoyageUniforms;
   readonly light: boolean;
   picture(url: string, options?: PictureOptions): Promise<THREE.Texture>;
-  environment(paint: (way: THREE.Vector3, into: THREE.Color) => void): THREE.Texture;
+  environment(paint: Paint): THREE.Texture;
 }
 
 export interface OwnTools extends RealmTools {
@@ -68,31 +69,8 @@ export interface OwnTools extends RealmTools {
 
 export type RealmMaker = (tools: RealmTools) => AsyncGenerator<void, Realm>;
 
-const PAINTED = { wide: 64, tall: 32, sigma: 0.03, far: 20 } as const;
-
-export function paintedEnvironment(renderer: THREE.WebGLRenderer, paint: (way: THREE.Vector3, into: THREE.Color) => void): THREE.Texture {
-  const { wide, tall, sigma, far } = PAINTED, data = new Float32Array(wide * tall * 4), way = new THREE.Vector3(), colour = new THREE.Color();
-  for (let row = 0; row < tall; row++) {
-    for (let column = 0; column < wide; column++) {
-      const turn = ((column + 0.5) / wide - 0.5) * Math.PI * 2, rise = ((row + 0.5) / tall - 0.5) * Math.PI;
-      way.set(Math.cos(rise) * Math.cos(turn), Math.sin(rise), Math.cos(rise) * Math.sin(turn));
-      paint(way, colour.setRGB(0, 0, 0));
-      data.set([colour.r, colour.g, colour.b, 1], (row * wide + column) * 4);
-    }
-  }
-  const picture = new THREE.DataTexture(data, wide, tall, THREE.RGBAFormat, THREE.FloatType);
-  picture.mapping = THREE.EquirectangularReflectionMapping;
-  picture.magFilter = picture.minFilter = THREE.NearestFilter;
-  picture.needsUpdate = true;
-  const sky = new THREE.Scene();
-  sky.background = picture;
-  const environment = skyEnvironment(renderer, sky, sigma, 0.1, far);
-  picture.dispose();
-  return environment;
-}
-
 export function createTools(renderer: THREE.WebGLRenderer, path: VoyagePath, uniforms: VoyageUniforms, light: boolean): OwnTools {
-  const skies: THREE.Texture[] = [];
+  const skies: THREE.Texture[] = [], painter = createSkyPainter((sky, sigma, near, far) => skyEnvironment(renderer, sky, sigma, near, far));
   return {
     path, uniforms, light,
     async picture(url, { colour = false, tiles = true, anisotropy = 4 } = {}) {
@@ -101,12 +79,13 @@ export function createTools(renderer: THREE.WebGLRenderer, path: VoyagePath, uni
       return texture;
     },
     environment(paint) {
-      const sky = paintedEnvironment(renderer, paint);
+      const sky = painter.paint(paint);
       skies.push(sky);
       return sky;
     },
     dispose() {
       for (const { renderTarget } of skies.splice(0)) renderTarget?.dispose();
+      painter.dispose();
     },
   };
 }

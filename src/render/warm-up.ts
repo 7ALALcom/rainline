@@ -3,7 +3,7 @@ import { isDrawn, type Drawn } from './draw-alone.ts';
 import type { Rest } from './gpu-rest.ts';
 import { keepOut, letIn } from './layer-hold.ts';
 
-export const WARM_UP = { materials: 3, atOnce: 8, compileBatches: 3, quickMs: 30, slowMs: 90, mostBatches: 16, quietMs: 40, quietAhead: 3, expectedSteps: 120, letInPerFrame: 2, longestCallMs: 1000 } as const;
+export const WARM_UP = { materials: 3, atOnce: 8, compileBatches: 3, quickMs: 30, slowMs: 90, mostBatches: 16, quietMs: 40, quietGroup: 6, askMs: 16, driverMs: 1500, driverShare: 0.4, openingMs: 20_000, longLinkMs: 2_000, digestMs: 3_000, expectedSteps: 120, sightGroup: 8, letInPerFrame: 2, longestCallMs: 20_000 } as const;
 
 type Visit = (object: THREE.Object3D) => void;
 export type Report = (share: number) => void;
@@ -23,6 +23,7 @@ export interface WarmTools {
 
 interface Call {
   readonly from: number;
+  readonly done: Promise<void>;
   linked: boolean;
 }
 
@@ -81,8 +82,9 @@ function onStage(part: THREE.Object3D): boolean {
 }
 
 export function createWarmUp({ parallel = false, compile, prime, rest, settled = () => Promise.resolve(), report = nothing, now = () => performance.now(), pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) }: WarmTools) {
-  const queue: Batch[] = [], late: Batch[] = [], ready: Batch[] = [], met = new WeakSet<Drawn>(), gone = new WeakSet<Drawn>(), calls = new WeakMap<Drawn, Call>(), held = new Set<Drawn>(), rounds = new Set<Promise<void>>(), working = new Set<Drawn>();
-  let waiting = new Set<Drawn>(), turns = new WeakMap<Drawn, number>(), turnFor = anyTime, sightCall: Call | undefined, compiling = 0, priming = false, opened = false, awake = false, stride = 1, steps = 0, taken = 0;
+  const queue: Batch[] = [], late: Batch[] = [], ready: Batch[] = [], met = new WeakSet<Drawn>(), gone = new WeakSet<Drawn>(), calls = new WeakMap<Drawn, Call>(), underway = new Set<Call>(), held = new Set<Drawn>(), rounds = new Set<Promise<void>>(), working = new Set<Drawn>();
+  let waiting = new Set<Drawn>(), turns = new WeakMap<Drawn, number>(), turnFor = anyTime, compiling = 0, priming = false, opened = false, awake = false, stride = 1, steps = 0, taken = 0, linkMs = 0, freeAt = 0, freeAwaited = false, inView = false, driverIsFree = nothing;
+  const calm = new Promise<void>((resolve) => { driverIsFree = resolve; });
 
   const hold = (part: Drawn): void => {
     if (held.has(part)) return;
@@ -97,12 +99,22 @@ export function createWarmUp({ parallel = false, compile, prime, rest, settled =
   }, Infinity);
   const hasLinked = (part: Drawn): boolean => calls.get(part)?.linked === true, isLinking = (part: Drawn): boolean => calls.get(part)?.linked === false;
   const call = (parts: readonly Drawn[], progress?: Report): Promise<void> => {
-    const asked: Call = { from: now(), linked: false };
+    const from = now(), done = compile(new Selection(parts), progress).catch((error: unknown) => console.error(error)).then(() => {
+      underway.delete(asked);
+      asked.linked = true;
+      linkMs = Math.max(awake ? 0 : linkMs, now() - from);
+    });
+    const asked: Call = { from, done, linked: false };
     for (const part of parts) if (!hasLinked(part)) calls.set(part, asked);
-    return compile(new Selection(parts), progress).catch((error: unknown) => console.error(error)).then(() => { asked.linked = true; });
+    underway.add(asked);
+    return done;
   };
-  const isPending = (asked: Call | undefined): boolean => asked !== undefined && !asked.linked && now() - asked.from < WARM_UP.longestCallMs;
-  const mayEnter = (part: Drawn): boolean => calls.has(part) && !isPending(calls.get(part));
+  const allLinked = async (): Promise<void> => { while (underway.size > 0) await Promise.all([...underway].map(({ done }) => done)); };
+  const used = (): void => { if (awake) freeAt = Math.max(freeAt, now() + Math.min(linkMs, WARM_UP.driverMs)); };
+  const linking = (): boolean => {
+    for (const { from } of underway) if (now() - from < WARM_UP.longestCallMs) return true;
+    return false;
+  };
   const wanted = (batches: readonly Batch[]): Batch[] => batches.flatMap((batch) => {
     const parts = batch.parts.filter((part) => !gone.has(part));
     if (parts.length > 0) return [{ ...batch, parts }];
@@ -116,7 +128,6 @@ export function createWarmUp({ parallel = false, compile, prime, rest, settled =
   };
 
   const nextQuiet = (): Batch | undefined => {
-    if (!awake || compiling + ready.length + (isPending(sightCall) ? 1 : 0) >= WARM_UP.quietAhead) return undefined;
     const called = soonest(late, ({ turn }) => turn), parts = soonest(byMaterial([...waiting].filter((part) => !isLinking(part))), turnOf);
     if (called && (!parts || called.turn <= turnOf(parts))) return late.splice(late.indexOf(called), 1)[0];
     if (!parts) return undefined;
@@ -132,11 +143,32 @@ export function createWarmUp({ parallel = false, compile, prime, rest, settled =
     } };
   };
 
+  const linkGroup = async (first: Batch): Promise<Batch[]> => {
+    const group: Batch[] = [], links: Promise<void>[] = [], from = now();
+    let batch: Batch | undefined = first;
+    while (batch) {
+      group.push(batch);
+      const asks = !batch.parts.every(hasLinked), more = group.length < WARM_UP.quietGroup && late.length + waiting.size > 0;
+      if (asks) links.push(call(batch.parts));
+      if (asks && more) await pause(WARM_UP.askMs);
+      batch = more ? nextQuiet() : undefined;
+    }
+    await Promise.all(links);
+    const took = now() - from;
+    if (links.length > 0 && took > WARM_UP.longLinkMs) {
+      const digest = Math.min(took * WARM_UP.driverShare, WARM_UP.digestMs);
+      freeAt = Math.max(freeAt, now() + digest);
+      await pause(digest);
+    }
+    return group;
+  };
+
   const primeReady = async (): Promise<void> => {
     if (priming || !opened) return;
     priming = true;
     while (ready.length > 0) {
       await settled();
+      if (awake) await allLinked();
       if (parallel && !awake) {
         for (const batch of ready.splice(0)) {
           stepped(batch);
@@ -152,6 +184,7 @@ export function createWarmUp({ parallel = false, compile, prime, rest, settled =
         console.error(error);
       }
       await rest();
+      used();
       const took = now() - from;
       if (took < WARM_UP.quickMs) stride = Math.min(stride * 2, WARM_UP.mostBatches);
       else if (took > WARM_UP.slowMs) stride = Math.max(1, stride >> 1);
@@ -164,32 +197,46 @@ export function createWarmUp({ parallel = false, compile, prime, rest, settled =
     priming = false;
   };
 
-  const pump = (): void => {
-    let quietly = false;
-    while (compiling < WARM_UP.atOnce) {
-      const batch: Batch | undefined = queue.shift() ?? (quietly ? undefined : nextQuiet());
-      if (!batch) return;
-      quietly ||= batch.quiet;
-      const batches = awake ? [batch] : [batch, ...queue.splice(0, parallel ? queue.length : WARM_UP.compileBatches - 1)];
+  const drawLinked = async (batches: readonly Batch[]): Promise<void> => {
+    compiling--;
+    ready.push(...wanted(batches));
+    if (awake || queue.length > 0) pump();
+    await primeReady();
+    pump();
+  };
+
+  const followUp = (): void => {
+    if (!awake || priming || inView || compiling + ready.length > 0 || linking()) return;
+    const left = freeAt - now(), first = left > 0 ? undefined : nextQuiet();
+    if (first) {
       compiling++;
-      let linked = 0;
-      const progress = (share: number): void => {
-        const count = Math.floor(batches.length * share);
-        while (linked < count && linked < batches.length) {
-          const next = batches[linked++];
-          if (next) stepped(next);
-        }
-      };
-      const parts = batches.flatMap((each) => each.parts), known = batch.quiet && parts.every(hasLinked);
-      void (known ? Promise.resolve() : call(parts, parallel && !awake ? progress : undefined)).then(async () => {
-        compiling--;
-        progress(1);
-        ready.push(...wanted(batches));
-        if (awake || queue.length > 0) pump();
-        await primeReady();
+      void linkGroup(first).then(drawLinked);
+    } else if (left > 0 && !freeAwaited) {
+      freeAwaited = true;
+      void pause(left).then(() => {
+        freeAwaited = false;
         pump();
       });
     }
+  };
+
+  const pump = (): void => {
+    while (queue.length > 0 && compiling < WARM_UP.atOnce) {
+      const batches = queue.splice(0, awake ? 1 : parallel ? queue.length : WARM_UP.compileBatches);
+      compiling++;
+      let shown = 0;
+      const progress = (share: number): void => {
+        for (const batch of batches.slice(shown, Math.floor(batches.length * share))) {
+          shown++;
+          stepped(batch);
+        }
+      };
+      void call(batches.flatMap(({ parts }) => parts), parallel && !awake ? progress : undefined).then(() => {
+        progress(1);
+        return drawLinked(batches);
+      });
+    }
+    followUp();
   };
 
   const enter = (parts: readonly Drawn[], quiet: boolean, size: number = WARM_UP.materials, needed?: number): Promise<void> => {
@@ -253,23 +300,34 @@ export function createWarmUp({ parallel = false, compile, prime, rest, settled =
       opened = true;
       void primeReady().then(pump);
     },
+    calm,
     wake(): void {
+      if (!awake) {
+        const rest = Math.min(linkMs * WARM_UP.driverShare, WARM_UP.openingMs);
+        freeAt = now() + rest;
+        if (rest > 0) void pause(rest).then(driverIsFree);
+        else driverIsFree();
+      }
       awake = true;
       pump();
     },
     catchUp(): void {
-      if (held.size === 0) return;
-      const seen = byMaterial([...working, ...waiting].filter((part) => held.has(part) && onStage(part)));
-      const some = (which: (part: Drawn) => boolean): Drawn[] => seen.map((parts) => parts.filter(which)).filter((parts) => parts.length > 0).slice(0, WARM_UP.letInPerFrame).flat();
-      const unasked = isPending(sightCall) ? [] : some((part) => !calls.has(part)), [first] = unasked;
-      if (first) {
-        void call(unasked).then(pump);
-        sightCall = calls.get(first);
+      const cleared = inView, seen = held.size === 0 ? [] : byMaterial([...working, ...waiting].filter((part) => held.has(part) && onStage(part)));
+      inView = seen.length > 0;
+      if (!inView) {
+        if (cleared) pump();
+        return;
       }
-      for (const part of some(mayEnter)) {
+      const some = (count: number, which: (part: Drawn) => boolean): Drawn[] => seen.map((parts) => parts.filter(which)).filter((parts) => parts.length > 0).slice(0, count).flat();
+      const asked = seen.filter((parts) => parts.some((part) => calls.has(part))).length, room = now() < freeAt ? 0 : Math.max(0, WARM_UP.sightGroup - asked);
+      const unasked = some(Math.min(WARM_UP.letInPerFrame, room), (part) => !calls.has(part));
+      if (unasked.length > 0) void call(unasked).then(pump);
+      const entering = linking() ? [] : some(WARM_UP.letInPerFrame, (part) => calls.has(part));
+      for (const part of entering) {
         waiting.delete(part);
         release(part);
       }
+      if (entering.length > 0) used();
     },
   };
 }

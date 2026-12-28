@@ -38,13 +38,13 @@ export interface Slab {
   readonly ways: Int16Array;
   readonly threads: Float32Array;
   readonly shades: Uint8Array;
-  readonly bones: Uint8Array;
+  readonly bones: Float32Array;
   readonly corners: Uint32Array;
 }
 
 export const freshSlab = (vertices: number, corners: number): Slab => ({
   count: 0, used: 0, points: new Float32Array(vertices * 3), rests: new Float32Array(vertices * 3), notes: new Float32Array(vertices * 4), ways: new Int16Array(vertices * 4), threads: new Float32Array(vertices * 2),
-  shades: new Uint8Array(vertices), bones: new Uint8Array(vertices * 4), corners: new Uint32Array(corners),
+  shades: new Uint8Array(vertices), bones: new Float32Array(vertices * 4), corners: new Uint32Array(corners),
 });
 
 export function vertex(into: Slab, slot: number, from: ArrayLike<number>, at = 0): number {

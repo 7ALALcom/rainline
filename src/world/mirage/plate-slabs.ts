@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../sim/math.ts';
 import { PLATE_WAVE } from '../../../sim/mirage/world.ts';
-import { captureModeOf } from '../../capture-mode.ts';
+import { startsOnTheWay } from '../../capture-mode.ts';
 import { UNREFLECTED_LAYER } from '../../render/reflection.ts';
 import { holdsLess, ownDevice } from '../../render/small-pictures.ts';
 import { planPlates } from './ground.ts';
@@ -76,7 +76,7 @@ export function slabField(plates: readonly Tile[], rims: Rims, geometry: THREE.B
 }
 
 export function buildPlateSlabs({ track, shared, stage }: LandmarkSite): Landmark {
-  const group = new THREE.Group(), filmed = captureModeOf(typeof window === 'undefined' ? '' : window.location.search) !== null, clock = createDustClock(PLATE_TAKES);
+  const group = new THREE.Group(), filmed = startsOnTheWay(typeof window === 'undefined' ? '' : window.location.search), clock = createDustClock(PLATE_TAKES);
   let frames = 0, slabs: SlabField | null = null, crumbs: CrumbField | null = null, dust: ReturnType<typeof showDust> | null = null;
   const start = async (): Promise<void> => {
     const plates = planPlates(track), field = slabField(plates, planRims(plates.length), slabShape(holdsLess(ownDevice())), slabSkin(shared)), pieces = crumbField(planCrumbs(track, plates), slabSkin(shared, 'plate-crumb')), puffs = showDust('plates', planPlateDust(track, plates), shared), root = new THREE.Group();

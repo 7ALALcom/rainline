@@ -123,6 +123,7 @@ test('parallel opening releases linked materials for the full scene draw once th
     },
     prime(parts) { sizes.push(parts.length); },
     rest: () => Promise.resolve(),
+    now: () => 0,
   });
   const done = warm.prepare(root);
   assert.deepEqual(calls, [visible.map((mesh) => mesh.name)]);
@@ -154,7 +155,7 @@ test('steps grow while the graphics card is quick', async () => {
   assert.deepEqual(primed.map(({ length }) => length / WARM_UP.materials), [1, 2, 4]);
 });
 
-test('hidden parts follow one material at a time once the game is on screen, with a pause after each', async () => {
+test('hidden parts are linked one material at a time once the game is on screen, and drawn one at a time with a pause after each', async () => {
   const { root, night, lens } = world(), { warmUp, compiled, pauses } = watch(), shared = new THREE.MeshStandardMaterial();
   night.add(part('tower', shared), part('shop'), part('bridge', shared));
   warmUp.open();
@@ -165,7 +166,7 @@ test('hidden parts follow one material at a time once the game is on screen, wit
   warmUp.wake();
   await settle();
   assert.deepEqual(compiled.slice(1), [['lens'], ['tower', 'bridge'], ['shop']]);
-  assert.deepEqual([pauses, lens.layers.mask, warmUp.busy], [[WARM_UP.quietMs, WARM_UP.quietMs, WARM_UP.quietMs], 1, false]);
+  assert.deepEqual([pauses, lens.layers.mask, warmUp.busy], [[WARM_UP.askMs, WARM_UP.askMs, WARM_UP.quietMs, WARM_UP.quietMs, WARM_UP.quietMs], 1, false]);
 });
 
 test('what loads during the race comes before the hidden parts, one material at a time, and shows up as a whole', async () => {
@@ -181,7 +182,7 @@ test('what loads during the race comes before the hidden parts, one material at 
   await settle();
   assert.deepEqual(compiled.slice(1), [['lens'], ['arch'], ['rubble'], ['tower']]);
   assert.deepEqual(primed.slice(1).map(({ length }) => length), [1, 1, 1, 1]);
-  assert.deepEqual([whole, pauses.length], [true, 4]);
+  assert.deepEqual([whole, pauses.filter((ms) => ms === WARM_UP.quietMs).length], [true, 4]);
 });
 
 test('the race prepares first what the car reaches first, whether it was hidden or loads now', async () => {
@@ -199,20 +200,136 @@ test('the race prepares first what the car reaches first, whether it was hidden 
   assert.deepEqual(compiled.slice(1).flat(), ['lens', 'street', 'sea', 'core', 'harbour', 'bridge', 'festival']);
 });
 
-test('the next shaders are asked for while the last ones are drawn, but never too many at once', async () => {
-  const links: (() => void)[] = [], root = new THREE.Group(), names = Array.from({ length: 8 }, (_, i) => `wall ${i}`);
-  const warmUp = createWarmUp({ compile: () => new Promise<void>((linked) => { links.push(linked); }), prime: () => undefined, rest: () => Promise.resolve(), pause: () => new Promise(() => undefined) });
+function card(linkMs: number, longer: Readonly<Record<string, number>> = {}) {
+  const steps: string[] = [], state = { clock: 0, linking: 0 };
+  const after = (ms: number): Promise<void> => new Promise((done) => { timers.push({ at: state.clock + ms, done }); }), timers: { readonly at: number; readonly done: () => void }[] = [];
+  const names = (selection: THREE.Object3D): string => {
+    const found: string[] = [];
+    selection.traverse(({ name }) => found.push(name));
+    return found.join(' ');
+  };
+  const warmUp = createWarmUp({
+    async compile(selection) {
+      steps.push(`link ${names(selection)}`);
+      state.linking++;
+      await after(longer[names(selection)] ?? linkMs);
+      state.linking--;
+    },
+    prime(parts) { steps.push(`${state.linking > 0 ? 'early ' : ''}draw ${parts.map(({ name }) => name).join(' ')}`); },
+    rest: () => Promise.resolve(),
+    now: () => state.clock,
+    pause: after,
+  });
+  const run = async (ms: number, frame: () => void = () => undefined): Promise<void> => {
+    for (const end = state.clock + ms; state.clock < end; state.clock++) {
+      for (const { done } of timers.filter(({ at }) => at <= state.clock)) done();
+      timers.splice(0, timers.length, ...timers.filter(({ at }) => at > state.clock));
+      await settle(3);
+      frame();
+    }
+  };
+  return { warmUp, steps, state, run };
+}
+
+test('links and first uses take turns, a group at a time, and the driver gets its time before the next group', async () => {
+  const { warmUp, steps, state, run } = card(300), root = new THREE.Group(), names = Array.from({ length: WARM_UP.quietGroup + 2 }, (_, i) => `wall ${i}`), first = names.slice(0, WARM_UP.quietGroup), second = names.slice(WARM_UP.quietGroup);
   root.add(...names.map((name) => part(name)));
   warmUp.open();
   warmUp.wake();
-  await settle();
   void warmUp.settleIn(root);
-  await settle();
-  for (let step = 0; step < names.length; step++) {
-    links[step]?.();
+  const starts: number[] = [];
+  let seen = 0;
+  await run(4000, () => { for (; seen < steps.length; seen++) if (steps[seen] === `draw ${first.at(-1)}` || steps[seen] === `link ${second[0]}`) starts.push(state.clock); });
+  assert.deepEqual(steps, [first, second].flatMap((group) => [...group.map((name) => `link ${name}`), ...group.map((name) => `draw ${name}`)]));
+  const [drawn = 0, asked = 0] = starts;
+  assert.ok(asked - drawn >= 300, `the next group came ${asked - drawn} ms after the last use`);
+  assert.equal(warmUp.busy, false);
+});
+
+test('the pause for the driver is as long as its links took, up to a limit', async () => {
+  const waits = await Promise.all([20, WARM_UP.driverMs * 4].map(async (linkMs) => {
+    const { warmUp, steps, state, run } = card(linkMs), root = new THREE.Group(), times: number[] = [];
+    root.add(...Array.from({ length: WARM_UP.quietGroup + 1 }, (_, i) => part(`wall ${i}`)));
+    warmUp.open();
+    warmUp.wake();
+    void warmUp.settleIn(root);
+    let seen = 0;
+    await run(linkMs * 2 + WARM_UP.driverMs + 1500, () => { for (; seen < steps.length; seen++) times.push(state.clock); });
+    const next = steps.lastIndexOf(`link wall ${WARM_UP.quietGroup}`);
+    return (times[next] ?? 0) - (times[next - 1] ?? 0);
+  }));
+  const [quick = 0, slow = 0] = waits;
+  assert.ok(quick < WARM_UP.quietMs * 3, `${quick} ms`);
+  assert.ok(slow >= WARM_UP.driverMs && slow < WARM_UP.driverMs + WARM_UP.quietMs * 3, `${slow} ms`);
+});
+
+test('after the opening the driver gets a share of the time its links took before anything new is linked', async () => {
+  const waits = await Promise.all([0, 4000, WARM_UP.openingMs * 4].map(async (linkMs) => {
+    const { warmUp, steps, state, run } = card(linkMs, { last: 0, grid: 0 }), root = new THREE.Group(), tower = part('tower');
+    tower.visible = false;
+    root.add(part('road'), tower);
+    warmUp.open();
+    const ready = Promise.all([warmUp.prepare(root), warmUp.settleIn(part('last'))]);
+    await run(linkMs + 10);
+    await ready;
+    const from = state.clock;
+    let linkedAt = Number.NaN, calmAt = Number.NaN;
+    void warmUp.calm.then(() => { calmAt = state.clock - from; });
     await settle();
-  }
-  assert.equal(links.length, 1 + WARM_UP.quietAhead);
+    assert.ok(Number.isNaN(calmAt), 'before the race nothing is calm');
+    warmUp.wake();
+    void warmUp.settleIn(part('grid'), 'grid');
+    await run(WARM_UP.openingMs + 100, () => { if (Number.isNaN(linkedAt) && steps.includes('link tower')) linkedAt = state.clock - from; });
+    assert.ok(Math.abs(linkedAt - calmAt) <= 2, `${calmAt} ms`);
+    return linkedAt;
+  }));
+  const [none = -1, some = -1, most = -1] = waits, near = (is: number, wanted: number): boolean => Math.abs(is - wanted) <= 2;
+  assert.ok(near(none, 0) && near(some, 4000 * WARM_UP.driverShare) && near(most, WARM_UP.openingMs), waits.join(', '));
+});
+
+test('a very long link gets a rest before its first use, and nothing new is linked meanwhile', async () => {
+  const { longLinkMs, driverShare, digestMs } = WARM_UP, long = longLinkMs * 2, endless = digestMs / driverShare * 2;
+  const rests = await Promise.all([longLinkMs / 2, long, endless].map(async (linkMs) => {
+    const { warmUp, steps, state, run } = card(10, { paint: linkMs }), root = new THREE.Group(), tower = part('tower'), times = new Map<string, number>();
+    tower.visible = false;
+    root.add(tower);
+    warmUp.open();
+    warmUp.wake();
+    void warmUp.settleIn(part('paint'));
+    await run(20);
+    void warmUp.prepare(root);
+    let seen = 0, frames = 0;
+    await run(linkMs + digestMs + 2000, () => {
+      for (; seen < steps.length; seen++) times.set(steps[seen] ?? '', state.clock);
+      tower.visible = state.clock > linkMs + 100;
+      if (++frames % 16 === 0) warmUp.catchUp();
+    });
+    const drawn = times.get('draw paint') ?? Number.NaN, next = times.get('link tower') ?? Number.NaN;
+    assert.ok(next >= drawn - 16, `${next} ms, ${drawn} ms`);
+    return drawn - linkMs;
+  }));
+  const [short = -1, some = -1, most = -1] = rests, near = (is: number, wanted: number): boolean => Math.abs(is - wanted) <= 3;
+  assert.ok(near(short, 0) && near(some, long * driverShare) && near(most, digestMs), rests.join(', '));
+});
+
+test('nothing is drawn for the first time while a link for something in view is under way', async () => {
+  const { warmUp, steps, run } = card(200), root = new THREE.Group(), street = new THREE.Group(), tower = part('tower');
+  street.add(tower);
+  street.visible = false;
+  root.add(street);
+  warmUp.open();
+  await warmUp.prepare(root);
+  const hill = new THREE.Group(), trees = Array.from({ length: 3 }, (_, i) => part(`tree ${i}`));
+  hill.add(...trees);
+  warmUp.wake();
+  void warmUp.settleIn(hill);
+  let frames = 0;
+  await run(3000, () => {
+    if (++frames === 100) street.visible = true;
+    if (frames % 16 === 0) warmUp.catchUp();
+  });
+  assert.deepEqual(steps.filter((step) => step.startsWith('early')), []);
+  assert.deepEqual([steps.filter((step) => step === 'link tower').length, [tower, ...trees].map(({ layers }) => layers.mask)], [1, [1, 1, 1, 1]]);
 });
 
 test('a newly selected race grid goes ahead of scenery without reopening boot progress', async () => {
@@ -228,7 +345,7 @@ test('a newly selected race grid goes ahead of scenery without reopening boot pr
   await scenery;
   await settle();
   assert.deepEqual(compiled, [['pier'], cars.map(({ name }) => name), ['boat']]);
-  assert.deepEqual([pauses.length, shares.length], [2, 0]);
+  assert.deepEqual([pauses.filter((ms) => ms === WARM_UP.quietMs).length, shares.length], [2, 0]);
 });
 
 test('quiet parts are drawn one by one, also when a race grid is ready in front of them', async () => {
@@ -264,7 +381,7 @@ test('a hidden part that comes on screen meanwhile is not left for later', async
   assert.deepEqual([compiled.at(-1), lens.layers.mask, tower.layers.mask], [['lens'], 1, 0]);
 });
 
-test('hidden parts that come on screen during the race are compiled together and let in a few materials at a time', async () => {
+test('hidden parts that come on screen during the race are all linked first, then let in a few materials at a time', async () => {
   const { root, night, lens } = world(), { warmUp, compiled } = watch(), shops = ['tower', 'shop', 'arch', 'quay', 'pier'].map((name) => part(name)), shed = part('shed');
   const shown = (): number => shops.filter(({ layers }) => layers.mask === 1).length, counts: number[] = [];
   night.add(...shops, shed);
@@ -276,12 +393,12 @@ test('hidden parts that come on screen during the race are compiled together and
   night.visible = true;
   warmUp.catchUp();
   assert.deepEqual([compiled.length, shown()], [2, 0]);
-  for (let frame = 0; frame < 4; frame++) {
+  for (let frame = 0; frame < 6; frame++) {
     await turn();
     warmUp.catchUp();
     counts.push(shown());
   }
-  assert.deepEqual(counts, [WARM_UP.letInPerFrame, WARM_UP.letInPerFrame * 2, shops.length, shops.length]);
+  assert.deepEqual(counts, [0, 0, WARM_UP.letInPerFrame, WARM_UP.letInPerFrame * 2, shops.length, shops.length]);
   assert.deepEqual(compiled.slice(1), [['tower', 'shop'], ['arch', 'quay'], ['pier']]);
   assert.deepEqual([shed.layers.mask, lens.layers.mask], [0, 0]);
   warmUp.wake();
@@ -290,46 +407,53 @@ test('hidden parts that come on screen during the race are compiled together and
 });
 
 test('a part is asked for once, whether it came into view first or had its turn first', async () => {
-  const links: { readonly names: string[]; readonly link: () => void }[] = [], root = new THREE.Group(), street = new THREE.Group(), square = new THREE.Group(), tower = part('tower'), arch = part('arch');
-  const warmUp = createWarmUp({
-    compile: (selection) => new Promise<void>((link) => {
-      const names: string[] = [];
-      selection.traverse(({ name }) => names.push(name));
-      links.push({ names, link });
-    }),
-    prime: () => undefined, rest: () => Promise.resolve(), pause: () => Promise.resolve(),
-  });
-  street.add(tower);
-  square.add(arch);
-  root.add(street, square, part('lamp'));
-  root.children.forEach((child) => { child.visible = false; });
-  warmUp.open();
-  await warmUp.prepare(root);
-  street.visible = true;
-  warmUp.catchUp();
-  warmUp.wake();
-  square.visible = true;
-  warmUp.catchUp();
-  await settle();
-  const asked = (): string[] => links.flatMap(({ names }) => names).toSorted(), finish = (wanted: string): void => links.find(({ names }) => names.includes(wanted))?.link();
-  assert.deepEqual(asked().filter((name) => name !== 'lamp'), ['arch', 'tower']);
-  assert.deepEqual([tower, arch].map(({ layers }) => layers.mask), [0, 0]);
-  finish('tower');
-  await settle();
-  assert.deepEqual([tower, arch].map(({ layers }) => layers.mask), [1, 0]);
-  finish('arch');
-  await settle();
-  assert.deepEqual([asked(), arch.layers.mask], [['arch', 'lamp', 'tower'], 1]);
+  for (const [first, second] of [['tower', 'arch'], ['arch', 'tower']] as const) {
+    const links: { readonly names: string[]; readonly link: () => void }[] = [], root = new THREE.Group(), street = new THREE.Group(), square = new THREE.Group(), tower = part('tower'), arch = part('arch');
+    const warmUp = createWarmUp({
+      compile: (selection) => new Promise<void>((link) => {
+        const names: string[] = [];
+        selection.traverse(({ name }) => names.push(name));
+        links.push({ names, link });
+      }),
+      prime: () => undefined, rest: () => Promise.resolve(), pause: () => Promise.resolve(),
+    });
+    street.add(tower);
+    square.add(arch);
+    root.add(street, square, part('lamp'));
+    root.children.forEach((child) => { child.visible = false; });
+    warmUp.open();
+    await warmUp.prepare(root);
+    street.visible = true;
+    warmUp.catchUp();
+    warmUp.wake();
+    square.visible = true;
+    warmUp.catchUp();
+    await settle();
+    const asked = (): string[] => links.flatMap(({ names }) => names).toSorted(), finish = (wanted: string): void => links.find(({ names }) => names.includes(wanted))?.link();
+    assert.deepEqual(asked(), ['arch', 'tower']);
+    assert.deepEqual([tower, arch].map(({ layers }) => layers.mask), [0, 0]);
+    finish(first);
+    await settle();
+    warmUp.catchUp();
+    assert.deepEqual([tower, arch].map(({ layers }) => layers.mask), [0, 0]);
+    finish(second);
+    await settle();
+    warmUp.catchUp();
+    assert.deepEqual([asked(), tower.layers.mask, arch.layers.mask], [['arch', 'tower'], 1, 1]);
+    warmUp.catchUp();
+    await settle();
+    assert.deepEqual(asked(), ['arch', 'lamp', 'tower']);
+  }
 });
 
-test('parts that come into view unprepared are asked for a few at a time, and a stuck call does not hold up the rest', async () => {
+test('parts that come into view unprepared are asked for a few per frame up to a limit, and a stuck call does not hold up the rest for ever', async () => {
   const links: (() => void)[] = [], root = new THREE.Group(), night = new THREE.Group(), state = { clock: 0 };
   const warmUp = createWarmUp({ compile: () => new Promise<void>((link) => { links.push(link); }), prime: () => undefined, rest: () => Promise.resolve(), now: () => state.clock });
   const frames = (): number => {
-    for (let frame = 0; frame < 5; frame++) warmUp.catchUp();
+    for (let frame = 0; frame < WARM_UP.sightGroup; frame++) warmUp.catchUp();
     return links.length;
   };
-  night.add(...Array.from({ length: WARM_UP.letInPerFrame * 3 }, (_, i) => part(`shop ${i}`)));
+  night.add(...Array.from({ length: WARM_UP.sightGroup + WARM_UP.letInPerFrame }, (_, i) => part(`shop ${i}`)));
   night.visible = false;
   root.add(night);
   await warmUp.prepare(root);
@@ -340,14 +464,15 @@ test('parts that come into view unprepared are asked for a few at a time, and a 
   asked.push(frames());
   state.clock = WARM_UP.longestCallMs;
   asked.push(frames());
-  assert.deepEqual(asked, [1, 2, 3]);
+  const most = WARM_UP.sightGroup / WARM_UP.letInPerFrame;
+  assert.deepEqual(asked, [most, most, most + 1]);
 });
 
 test('what is thrown away leaves the line, and what waited for it goes on', async () => {
   const links: (() => void)[] = [], primed: string[] = [], reef = new THREE.Group(), pier = new THREE.Group();
   const warmUp = createWarmUp({ compile: () => new Promise<void>((link) => { links.push(link); }), prime(parts) { primed.push(...parts.map(({ name }) => name)); }, rest: () => Promise.resolve(), pause: () => Promise.resolve() });
   let ended = false;
-  reef.add(...Array.from({ length: WARM_UP.quietAhead * 3 }, (_, i) => part(`coral ${i}`)));
+  reef.add(...Array.from({ length: WARM_UP.quietGroup * 3 }, (_, i) => part(`coral ${i}`)));
   pier.add(part('crane'));
   warmUp.open();
   warmUp.wake();
@@ -356,13 +481,13 @@ test('what is thrown away leaves the line, and what waited for it goes on', asyn
   await settle();
   warmUp.forget(reef);
   assert.equal(ended, false);
-  for (let step = 0; step < WARM_UP.quietAhead * 3; step++) {
+  for (let step = 0; step <= WARM_UP.quietGroup; step++) {
     links[step]?.();
     await settle();
   }
   await kept;
   assert.deepEqual([ended, primed, warmUp.busy], [true, ['crane'], false]);
-  assert.ok(links.length <= WARM_UP.quietAhead + 1, 'only what was already compiling is finished');
+  assert.ok(links.length <= WARM_UP.quietGroup + 1, 'only what was already compiling is finished');
 });
 
 test('throwing away one piece of what stands in line leaves the rest, and lets go of parts that never had a turn', async () => {

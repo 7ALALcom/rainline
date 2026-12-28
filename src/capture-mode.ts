@@ -37,6 +37,7 @@ export function captureStartMetres(search: string): number {
 }
 
 export const startsOnGrid = (search: string): boolean => captureStartMetres(search) === 0;
+export const startsOnTheWay = (search: string): boolean => captureModeOf(search) !== null && !startsOnGrid(search);
 
 export function captureEndMetres(search: string): number | null {
   const metres = Number(new URLSearchParams(search).get('for'));
