@@ -4,6 +4,7 @@ import { auroraSteps, curtainSteps } from './render/quality/aurora-steps.ts';
 import { rocketFlameSteps } from './render/quality/rocket-flame-steps.ts';
 import { shadowMapSize } from './render/quality/shadow-map-size.ts';
 import { shutter } from './render/quality/shutter.ts';
+import { starDensity, stellarDetail } from './render/quality/stellar-detail.ts';
 import { tarSeal } from './render/quality/tar-seal.ts';
 import { vehicleReflectionInterval } from './render/quality/vehicle-reflection-interval.ts';
 import type { Stage } from './render/stage.ts';
@@ -17,6 +18,7 @@ export function applyQualityTier(stage: Stage, active: ActiveVenue, tier: Qualit
   active.vehicleProbe?.setInterval(vehicleReflectionInterval(tier));
   active.venue.road.tarSeal.value = Number(tarSeal(tier));
   active.venue.road.streaks.value = Number(shutter(tier));
+  starDensity.value = stellarDetail(tier);
   curtainSteps.value = auroraSteps(tier);
   flameSteps.value = rocketFlameSteps(tier);
 }

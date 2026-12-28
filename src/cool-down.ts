@@ -173,7 +173,8 @@ export function createCoolDown(circuit: () => Track, others: () => readonly Othe
   }
 
   function think(car: CarState, wish: number, station: number): void {
-    const jumping = station > COOL.jump.from && station < COOL.jump.to, forking = station > COOL.fork.from && station < COOL.fork.to, course = forking ? { home: track.carried ? COOL.fork.after : COOL.fork.before, reach: COOL.fork.reach } : jumping ? { home: 0, reach: COOL.jump.reach } : COOL;
+    const flying = track.carried && station >= track.carried[0] && station < track.carried[1];
+    const jumping = station > COOL.jump.from && station < COOL.jump.to, forking = station > COOL.fork.from && station < COOL.fork.to, course = forking ? { home: track.carried ? COOL.fork.after : COOL.fork.before, reach: COOL.fork.reach } : flying ? { home: 0, reach: COOL.reach } : jumping ? { home: 0, reach: COOL.jump.reach } : COOL;
     if (Number.isNaN(lane)) {
       lane = line = car.lateral;
       drift = 0;

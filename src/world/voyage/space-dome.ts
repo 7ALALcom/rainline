@@ -4,11 +4,12 @@ import { linearAt, smoothAt, type Keys } from '../../../sim/mirage/voyage.ts';
 import { curtainSteps } from '../../render/quality/aurora-steps.ts';
 import { glslNumber as number, glslVector as vector } from '../mirage/glsl.ts';
 import { SKY_SHOT } from '../mirage/sky-shot.ts';
-import { mirrored, type RealmTools } from './realm.ts';
+import { mirrored, type RealmTools, type RealmView } from './realm.ts';
 import { AIR, AIR_GLSL, airTable } from './space-air.ts';
 import { AURORA, AURORA_GLSL } from './space-aurora.ts';
 import { DECK_GLSL, DECK_LOOK, decksShown } from './space-decks.ts';
 import { EARTH, EARTH_GLSL, STORMS } from './space-earth.ts';
+import { buildLens, LENS_GLSL } from './space-horizon.ts';
 import { PLANET, type SpaceState } from './space-plan.ts';
 
 export const DOME = {
@@ -62,8 +63,11 @@ vec3 beyond(vec3 way, float facing){
   colour += vec3(1.0, 0.97, 0.92) * ${number(sun.bright)} * (1.0 - smoothstep(${number(sun.size)}, ${number(sun.size + sun.soft)}, angle));
   return colour;
 }
+${LENS_GLSL}
 void main(){
-  vec3 way = normalize(vWay);
+  vec2 plane;
+  vec3 ray = normalize(vWay);
+  vec3 way = deflected(ray, plane);
   float r0 = R + uHigh, mu = dot(way, uUp), b = r0 * mu, c = uHigh * (2.0 * R + uHigh), room = b * b - c, facing = dot(way, uSun);
   bool hits = room > 0.0 && b < 0.0;
   float reach = b < 0.0 ? c / max(-b + sqrt(max(room, 0.0)), 1e-4) : sqrt(c);
@@ -101,6 +105,7 @@ void main(){
   float most = max(colour.r, max(colour.g, colour.b)), calm = 1.0 - smoothstep(${number(DOME.cream.until[0])}, ${number(DOME.cream.until[1])}, (most - min(colour.r, min(colour.g, colour.b))) / max(most, 1e-5));
   colour.g = max(colour.g, colour.r < colour.b ? mix(colour.r, colour.b, ${number(DOME.azure)}) : mix(colour.b, colour.r, ${number(DOME.cream.lifts)} * calm));
   colour.b = mix(colour.b, min(colour.b, colour.g * ${number(DOME.salmon.keeps)}), smoothstep(${number(DOME.salmon.from[0])}, ${number(DOME.salmon.from[1])}, (colour.r - colour.g) / max(colour.r, 1e-5)));
+  colour = horizonSky(plane, ray, colour, hits, mu, r0);
   gl_FragColor = vec4(max(colour + speck * ${number(DOME.grain)}, 0.0), 1.0);
 }`;
 
@@ -110,7 +115,7 @@ export function stormFlash(v: number, storm: number): number {
   return strength * (pulse(since) + 0.7 * pulse(since - again));
 }
 
-export async function* buildDome(tools: RealmTools): AsyncGenerator<void, { readonly mesh: THREE.Mesh; readonly billow: THREE.Texture; readonly deck: THREE.Texture; update(state: SpaceState): void }> {
+export async function* buildDome(tools: RealmTools): AsyncGenerator<void, { readonly mesh: THREE.Mesh; readonly billow: THREE.Texture; readonly deck: THREE.Texture; update(state: SpaceState, view: RealmView): void }> {
   const { folder } = DOME, sharp = { tiles: false, anisotropy: 8 } as const, read = (name: string, colour: boolean, tiles = false): Promise<THREE.Texture> => tools.picture(`${folder}/${name}.webp`, { ...sharp, colour, tiles });
   const [globe, near, coast, lights, farLights, swirl, heaps, billow, dusk, milky, moonFace, deck, cirrus] = await Promise.all([
     read('globe-day', true), read('near-day', true), read('coast-day', true), read('lights', false), read('globe-lights', false), read('swirl', false), read('cumulus', false, true), read('billow', false, true), tools.picture(SKY_SHOT.day.file, { anisotropy: 16, tiles: false }), read('milky', true), read('moon', false), read('deck', false, true), read('cirrus', false, true),
@@ -118,7 +123,9 @@ export async function* buildDome(tools: RealmTools): AsyncGenerator<void, { read
   dusk.wrapS = THREE.RepeatWrapping;
   yield;
   const table = yield* airTable(), toMoon = new THREE.Vector3().fromArray(moon.at).normalize(), storms = new Float32Array(STORMS);
+  const lens = buildLens(tools);
   const uniforms = {
+    ...lens.uniforms,
     uCurtainSteps: curtainSteps, uCurtainTime: tools.uniforms.uVoyageTime,
     tAir: { value: table }, tGlobe: { value: globe }, tNear: { value: near }, tCoast: { value: coast }, tLights: { value: lights }, tFarLights: { value: farLights }, tSwirl: { value: swirl }, tHeaps: { value: heaps }, tBillow: { value: billow }, tDusk: { value: dusk }, tMilky: { value: milky }, tMoon: { value: moonFace }, tDeck: { value: deck }, tCirrus: { value: cirrus },
     uUp: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3() }, uGlobe: { value: new THREE.Matrix3() }, uHigh: { value: 1 }, uPower: { value: 5 }, uHere: { value: new THREE.Vector2() }, uStorm: { value: storms }, uDusk: { value: 0 }, uMilky: { value: 0 },
@@ -133,7 +140,8 @@ export async function* buildDome(tools: RealmTools): AsyncGenerator<void, { read
   mesh.name = 'Space dome';
   return {
     mesh, billow, deck,
-    update({ v, height, up, sun: sunWay, globe: turn, latitude, longitude }) {
+    update({ v, height, up, sun: sunWay, globe: turn, latitude, longitude }, view) {
+      lens.update(view);
       uniforms.uUp.value.copy(up);
       uniforms.uSun.value.copy(sunWay);
       uniforms.uGlobe.value.copy(turn);

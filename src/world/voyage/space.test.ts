@@ -5,10 +5,12 @@ import * as THREE from 'three';
 import { createCourseDrive } from '../../../sim/mirage/course-drive.ts';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { freshParts } from '../../../sim/mirage/craft.ts';
+import { HORIZON, streamLift, streamWidth } from '../../../sim/mirage/horizon.ts';
 import { freshKit, voyageParts, voyageRoom } from '../../../sim/mirage/voyage.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { basisAt, freshBasis, type Realm } from './realm.ts';
 import { BURST } from './space-burst.ts';
+import { CURRENT } from './space-currents.ts';
 import { deckCover } from './space-decks.ts';
 import { ROCKET } from './space-rocket.ts';
 import { STATION_AT } from './space-station.ts';
@@ -26,8 +28,10 @@ const trip = (await createCourseDrive(buildTrack(MIRAGE_COAST), true)).prime();
 if (!trip) throw new Error('the course has no voyage');
 const { path } = trip, basis = freshBasis();
 
+const heroLights = createVoyageUniforms();
+
 async function build(light: boolean): Promise<Realm> {
-  const steps = buildSpace({ path, light, uniforms: createVoyageUniforms(), picture: async () => new THREE.Texture(), environment: () => new THREE.Texture() });
+  const steps = buildSpace({ path, light, uniforms: light ? createVoyageUniforms() : heroLights, picture: async () => new THREE.Texture(), environment: () => new THREE.Texture() });
   for (;;) {
     const step = await steps.next();
     if (step.done) return step.value;
@@ -130,4 +134,27 @@ test('the shake comes with the heat and stays small', () => {
     most = Math.max(most, realm.shake ?? 0);
   }
   assert.ok(most > 0.3 && most <= 0.4001, `it shakes by ${most.toFixed(2)}`);
+});
+
+test('the luminous paths follow both branches below the ship and their light clears on exit or reset', () => {
+  const v = HORIZON.wide;
+  look(realm, v);
+  const trails = realm.group.getObjectByName('Tidal currents');
+  assert.ok(trails instanceof THREE.Mesh && trails.visible);
+  const verts: THREE.BufferAttribute = trails.geometry.getAttribute('position');
+  const { point, up, left } = basisAt(path, v, 'home', basis);
+  for (const side of [-1, 1]) {
+    const base = (side < 0 ? 0 : verts.count / 2) + 2 * (v - CURRENT.from);
+    const middle = new THREE.Vector3().fromBufferAttribute(verts, base).lerp(new THREE.Vector3().fromBufferAttribute(verts, base + 1), 0.5).sub(point);
+    const x = side * streamWidth(v);
+    assert.ok(Math.abs(middle.dot(left) - x) < 0.01);
+    assert.ok(Math.abs(middle.dot(up) + CURRENT.under - streamLift(v, x)) < 0.01);
+  }
+  for (const station of [HORIZON.clears, HORIZON.arrives]) {
+    look(realm, v);
+    assert.ok(heroLights.uGlowColour.value.some(c => c.lengthSq() > 0));
+    look(realm, station);
+    assert.ok(heroLights.uGlowColour.value.every(c => c.lengthSq() === 0));
+    assert.equal(trails.visible, false);
+  }
 });

@@ -4,6 +4,7 @@ import { DRILL } from '../../../sim/mirage/auger.ts';
 import { freshFrame, halfOf, type VoyagePath } from '../../../sim/mirage/voyage-path.ts';
 import { MARK, VOYAGE, voyageRoom, type VoyageKit } from '../../../sim/mirage/voyage.ts';
 import { fetchParcel } from '../../render/parcel.ts';
+import { AFTERGLOW } from '../mirage/afterglow.ts';
 import { glslNumber as n, glslVector as colour } from '../mirage/glsl.ts';
 import { rocketBurn } from './kit-rockets.ts';
 import { seaCausticsOnCraft } from './sea-optics.ts';
@@ -120,6 +121,9 @@ if (uFieldPath.z > 0.0) {
   vec4 beam = texture(tVoyageField, uvw);
   vec3 tint = texture(tVoyageField, uvw + layer).rgb;
   vec3 ambient = texture(tVoyageField, uvw + 2.0 * layer).rgb;
+  float returnLight = smoothstep(${n(MARK.wings)}, ${n(MARK.glides)}, uFieldPath.x);
+  tint *= mix(vec3(1.0), ${colour(AFTERGLOW.dayTint)}, returnLight);
+  ambient *= mix(vec3(1.0), ${colour(AFTERGLOW.probeTint)}, returnLight);
   vec3 dominant = uFieldBasis * beam.xyz / max(length(beam.xyz), ${n(FIELD.minimum)});
   vec3 fieldNormal = geometryNormal * mat3(viewMatrix);
   float receive = dot(dominant, fieldNormal);

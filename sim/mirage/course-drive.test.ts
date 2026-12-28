@@ -6,8 +6,8 @@ import { wrapAngle } from '../math.ts';
 import { buildTrack, type Track } from '../track.ts';
 import { MIRAGE_COAST } from './course.ts';
 import { createCourseDrive, type CourseDrive } from './course-drive.ts';
-import { seaRide } from './craft.ts';
-import { SKY } from './sky-way.ts';
+import { craftRoom, seaRide } from './craft.ts';
+import { BREAKER, SEA_LEVEL, SKY } from './sky-way.ts';
 
 const STEP = 1 / 120, track = buildTrack(MIRAGE_COAST);
 let sum = 0;
@@ -48,6 +48,44 @@ test('a car that keeps left at the fork flies, sails and is back on its wheels o
   }
   const height = Math.max(...rows.filter(({ kind }) => kind === 'plane').map(({ y }) => y));
   assert.ok(height > 20 && height < 34, String(height));
+});
+
+test('the sky line banks across the air, drops and climbs, then skips off the swell and settles before diving', async () => {
+  const course = await createCourseDrive(track, true);
+  try {
+    for (const boost of [false, true]) {
+      const car = createCar(track), speed = boost ? 70 : 53;
+      moveAlongTrack(car, track, course.ways?.sky.toMain(SKY.leaps + 1) ?? 0);
+      course.enter(car, 'sky');
+      Object.assign(car, { vx: Math.sin(car.yaw) * speed, vz: Math.cos(car.yaw) * speed, speed, forwardSpeed: speed });
+      course.reset(car);
+      let left = 0, right = 0, first = 0, low = Infinity, last = 0, skip = 0, splash = 0, wet = 0;
+      for (let time = 0; time < 12 && car.progress < SKY.splashes + 99; time += STEP) {
+        const before = course.ride.craft?.splash ?? 0;
+        course.step(car, { ...IDLE_INPUT, throttle: 1, boost }, track, STEP, 0);
+        const craft = course.ride.craft;
+        assert.ok(craft);
+        const along = car.progress;
+        assert.ok(Math.abs(car.lateral) < craftRoom(along, craft.parts.wings), `room at ${along}`);
+        if (along < SKY.dives) {
+          left = Math.min(left, car.lateral);
+          right = Math.max(right, car.lateral);
+          if (along < 1540) first = Math.max(first, craft.y);
+          else if (along < 1610) low = Math.min(low, craft.y);
+          else last = Math.max(last, craft.y);
+        }
+        if (along > BREAKER.crest + BREAKER.fall) {
+          if (craft.afloat < 0.1) skip = Math.max(skip, craft.y - SEA_LEVEL);
+          if (craft.splash > before + 1) splash = craft.splash;
+          wet = craft.afloat;
+        }
+      }
+      assert.ok(right - left > 18 && first - low > 5 && last - low > 4, JSON.stringify({ left, right, first, low, last }));
+      assert.ok(skip > BREAKER.height && splash > 4 && wet > 0.8, JSON.stringify({ skip, splash, wet }));
+    }
+  } finally {
+    course.dispose();
+  }
 });
 
 test('a replay opening on the water or slip starts with the hull at running height', async () => {

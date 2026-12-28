@@ -1,4 +1,5 @@
 import { clamp, lerp } from '../math.ts';
+import { orbitRate } from './horizon.ts';
 import type { CraftParts } from './craft.ts';
 
 export type Key = readonly [at: number, value: number];
@@ -125,7 +126,7 @@ let hours: readonly number[] | null = null;
 function hoursTable(): readonly number[] {
   if (hours) return hours;
   const made = [0];
-  for (let at = 0; at < VOYAGE.metres; at += HOURS.step) made.push((made[made.length - 1] ?? 0) + HOURS.step / voyagePace(at + HOURS.step / 2));
+  for (let at = 0; at < VOYAGE.metres; at += HOURS.step) made.push((made[made.length - 1] ?? 0) + HOURS.step / (voyagePace(at + HOURS.step / 2) * orbitRate(at + HOURS.step / 2)));
   return hours = made;
 }
 

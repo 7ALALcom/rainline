@@ -2,7 +2,9 @@ import type { CarInput, CarState } from '../sim/car.ts';
 import { clamp, mod } from '../sim/math.ts';
 import { STATION } from '../sim/mirage/course.ts';
 import { onCrossing, streetCurvature } from '../sim/mirage/fold-ride.ts';
+import { HORIZON } from '../sim/mirage/horizon.ts';
 import { SKY, SKY_LINE, type ForkWay } from '../sim/mirage/sky-way.ts';
+import { VOYAGE } from '../sim/mirage/voyage.ts';
 import { locate, sampleAt, type Track } from '../sim/track.ts';
 
 export const LAP = {
@@ -168,7 +170,7 @@ function seatOn(track: Track, car: CarState): CarState {
 export function createLapDriver(circuit: () => Track, pace: number, hands: () => CarInput, others: () => readonly Other[], hunts = false, wish: ForkWay = 'bridge', sky: Track | null = null): (car: CarState, dt: number) => CarInput {
   const plans = plansOf(pace);
   let road: Track | null = null;
-  let lane: number = WEAVE.home, line = Number.NaN, drift = 0, ticks = 0, boosting = false, threat: Threat | null = null;
+  let lane: number = WEAVE.home, line = Number.NaN, drift = 0, ticks = 0, boosting = false, clear = false, threat: Threat | null = null;
   return (driven, dt) => {
     const under = circuit(), leads = wish === 'sky' && sky && !under.carried && driven.progress > FORK_LANES.turns && driven.progress < FORK_LANES.to ? sky : null, car = leads ? seatOn(leads, driven) : driven, track = leads ?? under, speeds = plans(track), station = car.progress, jumping = station > WEAVE.jumpFrom && station < WEAVE.jumpTo, forking = station > FORK_LANES.from && station < FORK_LANES.to;
     if (Number.isNaN(line) || track !== road) line = lane = car.lateral;
@@ -177,11 +179,14 @@ export function createLapDriver(circuit: () => Track, pace: number, hands: () =>
       const near = leads ? others().map((other) => ({ ...other, lateral: other.lateral + car.lateral - driven.lateral })) : others(), prey = hunts && !jumping ? preyOf(car, near) : null;
       lane = prey ? clamp(prey.lateral, -HUNT.reach, HUNT.reach) : forking && !track.carried ? chooseLane(car, lane, FORK_LANES[wish], FORK_LANES.reach, near, FORK_LANES[wish]) : chooseLane(car, lane, track.carried || jumping ? 0 : WEAVE.home, jumping ? WEAVE.bridgeReach : WEAVE.reach, near);
       threat = prey ? null : threatOn(car, lane, near);
+      clear = track === sky && !prey && !near.some((other) => Math.abs(other.distance - car.distance) < WEAVE.seconds * car.speed);
     }
     const left = lane - line, wantedDrift = Math.sign(left) * Math.min(WEAVE.fastest, Math.sqrt(2 * WEAVE.accel * Math.abs(left)) * WEAVE.ease), push = clamp((wantedDrift - drift) / dt, -WEAVE.accel, WEAVE.accel);
     drift += push * dt;
     line += drift * dt;
-    const steer = steerOnto(track, car, { line, drift, push }), speed = Math.max(car.speed, LAP.slowest);
+    const voyage = station - VOYAGE.dives, rift = voyage >= HORIZON.approach && voyage <= HORIZON.release;
+    const follows = isCarried(track, station) && (rift || (clear && station < VOYAGE.dives));
+    const steer = follows ? 0 : steerOnto(track, car, { line, drift, push }), speed = Math.max(car.speed, LAP.slowest);
     const plan = speeds[mod(car.trackIndex + Math.round(speed * LAP.planSeconds / track.spacing), speeds.length)] ?? LAP.top;
     const wanted = threat && threat.seconds < WEAVE.slowFor && threat.speed < car.speed ? Math.min(plan, Math.max(threat.speed, 0)) : plan, over = car.speed - wanted;
     boosting = -over > LAP.boostRoom && Math.abs(steer) < LAP.boostSteer && car.boost > (boosting ? LAP.boostUntil : LAP.boostFrom);

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { buildTrack, frameAlong } from '../track.ts';
 import { MIRAGE_COAST } from './course.ts';
 import { createWays, SEA_LEVEL } from './sky-way.ts';
-import { freshFrame, halfOf, type Half } from './voyage-path.ts';
+import { freshFrame, halfOf, LOOP, type Half } from './voyage-path.ts';
 import { MARK, PACE, ROOM, realmAt, smoothAt, VOYAGE, voyageKind, voyagePace, voyageRoom, voyageSeconds, voyageShare } from './voyage.ts';
 import { createVoyageWay } from './voyage-way.ts';
 
@@ -33,6 +33,38 @@ test('every metre of the path moves one metre on, with square axes and no sudden
       assert.ok(bend < 1.4, `${half} ${v}: ${bend.toFixed(2)} degrees in a metre`);
     }
   }
+});
+
+test('the sub turns through the shoals, banks back past the whale and dives around the vents', () => {
+  for (const [from, apex, to, side] of [[166, 226, 297, 1], [297, 361, 430, -1], [466, 512, 553, -1]] as const) {
+    path.frame(from, 'down', frame);
+    path.frame(to, 'down', next);
+    const yaw = (forward: Float64Array): number => Math.atan2(forward[0] ?? 0, forward[2] ?? 0);
+    assert.ok(side * (yaw(next.forward) - yaw(frame.forward)) > Math.PI / 8, `turn at ${apex}`);
+    assert.ok(side * (path.frame(apex, 'down', frame).left[1] ?? 0) < -0.11, `bank at ${apex}`);
+  }
+});
+
+test('the return flight carves both ways at even speed then lines up for touchdown', () => {
+  const flat = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 }, landing = LOOP.settles[0];
+  let shortest = Infinity, longest = 0;
+  for (let v: number = MARK.glides; v < landing; v++) {
+    path.frame(v, 'home', frame);
+    path.frame(v + 1, 'home', next);
+    const delta = next.point.map((n, i) => n - (frame.point[i] ?? 0)), distance = Math.hypot(...delta);
+    shortest = Math.min(shortest, distance);
+    longest = Math.max(longest, distance);
+    assert.ok(dot(delta, frame.forward) / distance > 0.9999, `nose at ${v}`);
+  }
+  assert.ok(longest - shortest < 0.01);
+  for (const [v, side] of [[MARK.glides, 0], [4630, 1], [4850, -1], [landing, 0]] as const) {
+    const { x, z, nx, nz } = frameAlong(way.track, VOYAGE.dives + v, flat), { point, left } = path.frame(v, 'home', frame);
+    const across = ((point[0] ?? 0) - x) * nx + ((point[2] ?? 0) - z) * nz;
+    if (side) assert.ok(side * across > 24 && side * (left[1] ?? 0) > 0.25, `bank at ${v}`);
+    else assert.ok(Math.abs(across) < 0.01 && Math.abs(left[1] ?? 0) < 0.001, `join at ${v}`);
+  }
+  assert.ok((path.frame(4630, 'home', frame).forward[1] ?? 0) < -0.5);
+  assert.ok(Math.abs(path.frame(4740, 'home', frame).forward[1] ?? 0) < 0.15);
 });
 
 test('the drill banks through two switchbacks and enters the geode and lava rooms on axis', () => {

@@ -4,6 +4,7 @@ import { SEA_LEVEL } from '../../../sim/mirage/sky-way.ts';
 import { halfOf, type Half } from '../../../sim/mirage/voyage-path.ts';
 import type { VoyageWay } from '../../../sim/mirage/voyage-way.ts';
 import { freshKit, MARK, type Realm as RealmName, type VoyageKit } from '../../../sim/mirage/voyage.ts';
+import { yieldWhileLoading } from '../../render/gpu-rest.ts';
 import type { Stage } from '../../render/stage.ts';
 import { holdsLess, ownDevice } from '../../render/small-pictures.ts';
 import { ROAD_ORDER } from '../road-order.ts';
@@ -27,7 +28,6 @@ export type VoyageStage = Pick<Stage, 'renderer' | 'camera' | 'settleIn' | 'forg
 
 const LOADING = { tries: 3, breathMs: 12 } as const;
 const ORDER: readonly RealmName[] = ['sea', 'earth', 'space', 'home'];
-const breath = (): Promise<void> => new Promise((resume) => { setTimeout(resume, LOADING.breathMs); });
 
 export function realmShown(v: number, eyeHeight: number): RealmName | null {
   if (v < MARK.reef && eyeHeight > SEA_LEVEL) return null;
@@ -51,7 +51,7 @@ export function createVoyageWorld(stage: VoyageStage, makers: RealmMakers) {
       const steps = (await makers[name]())(making);
       let step = await steps.next();
       while (!step.done) {
-        await breath();
+        await yieldWhileLoading(LOADING.breathMs);
         step = await steps.next();
       }
       const realm = step.value;

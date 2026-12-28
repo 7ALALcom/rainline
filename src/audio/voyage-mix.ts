@@ -1,5 +1,6 @@
 import { clamp, lerp, smoothstep } from '../../sim/math.ts';
 import type { Craft } from '../../sim/mirage/craft.ts';
+import { HORIZON } from '../../sim/mirage/horizon.ts';
 import { MARK, VOYAGE, voyagePace, type VoyageKit } from '../../sim/mirage/voyage.ts';
 import type { LoopSound, ShotSound } from './sounds.ts';
 
@@ -22,6 +23,7 @@ export const VOYAGE_SOUND = {
   lava: { gain: 0.85, comes: [lake - 30, lake + 16], goes: [crust - 16, crust + 90], chase: { gain: 0.8, comes: [solid + 20, solid + 180], goes: [MARK.bursts - 10, MARK.bursts + 70], rate: 1.24 } },
   core: { gain: 0.95, comes: [crust + 60, VOYAGE.centre - 40], goes: [VOYAGE.centre + 30, solid + 90], rate: [0.86, 1.12] },
   rocket: { gain: 0.95, idle: 0.66, rate: [0.94, 1.08], vacuum: 0.07 },
+  horizon: { falls: [HORIZON.station, HORIZON.crossing], rises: [HORIZON.fold, HORIZON.clears], hush: 0.63, pitch: 0.61, surge: 0.24 },
   orbit: { gain: 0.8, comes: [2860, 3040], goes: [MARK.falls + 10, MARK.plasma[0] + 60] },
   fire: { gain: 0.95, rate: [0.86, 1.1] },
   thin: { up: [MARK.clouds + 30, MARK.space - 20], down: [MARK.plasma[0] - 40, MARK.plasma[0] + 130] },
@@ -141,7 +143,9 @@ export function mixTrip(v: number | null | undefined, craft: Pick<Craft, 'thrust
   set(voices['voyage-lava-loop'], lava.gain * during(v, lava.comes, lava.goes) + lava.chase.gain * chased, lerp(1, lava.chase.rate, chased) * slow);
   set(voices['voyage-core-loop'], core.gain * during(v, core.comes, core.goes), lerp(...core.rate, during(v, core.comes, core.goes)));
   set(voices['voyage-rocket-loop'], rocket.gain * kit.rockets * lerp(rocket.idle, 1, thrust) * lerp(rocket.vacuum, 1, air), lerp(...rocket.rate, thrust) * slow);
-  set(voices['voyage-orbit-loop'], orbit.gain * during(v, orbit.comes, orbit.goes), 1);
+  const { falls, rises, hush, pitch, surge } = VOYAGE_SOUND.horizon, draw = during(v, falls, rises);
+  const exit = during(v, rises, [HORIZON.clears, MARK.plasma[0]]);
+  set(voices['voyage-orbit-loop'], orbit.gain * during(v, orbit.comes, orbit.goes) * (1 - hush * draw), lerp(1, pitch, draw) + surge * exit);
   set(voices['voyage-fire-loop'], fire.gain * kit.heat, lerp(...fire.rate, kit.heat) * slow);
   const wet = smoothstep(...radio.dives, v), dug = smoothstep(...radio.digs, v), gone = smoothstep(...radio.leaves, v), back = smoothstep(...radio.returns, v);
   into.radio = lerp(lerp(lerp(lerp(1, radio.sea, wet), radio.earth, dug), radio.space, gone), 1, back);

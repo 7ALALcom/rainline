@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IDLE_INPUT } from '../car.ts';
-import { clearParts, CRAFT_PARTS, craftKindAt, craftParts, craftRoom, createCraft, FLOAT, FLY, freshParts, glide, heldDrift, isAloft, seaRide, stepBoat, stepPlane, type CraftPlace } from './craft.ts';
+import { clearParts, CRAFT_PARTS, craftKindAt, craftParts, craftRoom, createCraft, FLOAT, FLY, freshParts, glide, heldDrift, isAloft, seaRide, skyDrift, stepBoat, stepPlane, type CraftPlace } from './craft.ts';
 import { channelHalf, flightHeight, SEA_LEVEL, SKY } from './sky-way.ts';
 
 const STEP = 1 / 120, FULL = { ...IDLE_INPUT, throttle: 1 }, NO_FLOOR = Number.NEGATIVE_INFINITY;
@@ -62,6 +62,27 @@ test('wings need more room than a hull, and nobody drifts out of the channel', (
   assert.equal(heldDrift(9, narrow, narrow, FLY.turnBack), 0);
   assert.ok(heldDrift(9, narrow + 1, narrow, FLY.turnBack) < 0 && heldDrift(-9, -narrow - 1, narrow, FLY.turnBack) > 0);
   assert.equal(heldDrift(3, 0, narrow, FLY.turnBack), 3);
+});
+
+test('the racing line bends both ways, yields to steering and leaves the road and dive clear', () => {
+  for (const at of [SKY.leaps, SKY.splashes + 99, SKY.wheels]) assert.equal(skyDrift(placeAt(at, FLY.speed), 0), 0);
+  for (const at of [1460, 1560, 1650, 1790, 1840]) {
+    const place = placeAt(at, FLY.speed), free = skyDrift(place, 0);
+    assert.ok(Math.abs(free) > 10);
+    for (const steer of [-1, 1]) {
+      assert.ok(Math.abs(skyDrift(place, steer)) === 0);
+      assert.ok(Math.abs(skyDrift(place, steer / 2)) < Math.abs(free));
+    }
+  }
+});
+
+test('slowing the orbital crossing preserves side control at the same speed', () => {
+  const fast = { ...placeAt(0, FLY.speed), drift: FLY.drift }, slow = { ...fast };
+  glide(fast, 0, STEP);
+  glide(slow, 0, STEP, 0.25);
+  assert.equal(slow.along, fast.along * 0.25);
+  assert.equal(slow.lateral, fast.lateral);
+  assert.equal(slow.speed, fast.speed);
 });
 
 test('the channel makes space for the folded inner panels, the outer wings and the sponsons only as they emerge', () => {

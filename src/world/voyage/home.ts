@@ -12,8 +12,8 @@ import { HOME_LOOK } from './voyage-looks.ts';
 export const HOME = {
   cover: [[4440, 1], [4470, 0.96], [4492, 0.8], [4520, 0.6], [4556, 0]],
   hole: [[4440, 0], [4452, 0.4], [4476, 7], [4510, 20], [4556, 44]],
-  bright: [0.72, 0.665, 0.57],
-  shade: [0.29, 0.325, 0.37],
+  bright: [0.74, 0.64, 0.595],
+  shade: [0.25, 0.338, 0.353],
   order: 34,
   under: [0.2, 0.205, 0.2],
 } as const satisfies Record<string, unknown> & { cover: Keys; hole: Keys };

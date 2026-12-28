@@ -37,3 +37,18 @@ test('a linked program is read once, before it draws, and one still linking is l
   assert.deepEqual([quick.state.read, slow.state.read], [1, 1]);
   assert.doesNotThrow(() => { createLinks(() => null).read(); });
 });
+
+test('a missed completion signal does not stall later batches and the shader can still be read', async () => {
+  let clock = 0, ready = false;
+  const late = { ...program(0), isReady: () => ready };
+  const all = [late], links = createLinks(() => all, async (ms) => { clock += ms; }, () => clock);
+  await links.linked();
+  const next = program(1);
+  all.push(next);
+  await links.linked();
+  links.read();
+  assert.deepEqual([clock, next.state.read, late.state.read], [LINKS.longestMs + LINKS.pollMs, 1, 0]);
+  ready = true;
+  links.read();
+  assert.equal(late.state.read, 1);
+});

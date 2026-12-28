@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../../sim/math.ts';
-import type { Track } from '../../../sim/track.ts';
+import { BREAKER, breakerAt } from '../../../sim/mirage/sky-way.ts';
+import { locate, sampleAt, type Track } from '../../../sim/track.ts';
 import { UNREFLECTED_LAYER, type PlanarReflection } from '../../render/reflection.ts';
 import { holdsLess, ownDevice, type Device } from '../../render/small-pictures.ts';
 import { drawnOutside } from '../cabin/dry.ts';
@@ -12,12 +13,14 @@ import { coarseLocator, groundAt, inHeadland, LAND, overWater } from './ground-p
 import { HARBOUR, harbourPlace } from './harbour.ts';
 import { HULL_MAP, hullMap } from './hull-map.ts';
 import { PROBE_PARS } from './probes.ts';
+import { seaLine } from './sea-line.ts';
 import { offShore, SEA_WEATHER, seaWeather } from './sea-weather.ts';
 import { handOver } from './sky.ts';
 import { quayRings } from './village-works.ts';
 
 export const WATER = {
   size: 3000,
+  breaker: { edge: 12, span: 38, across: 42, along: 84, lace: 0.32, crest: [0.57, 0.94], spume: [0.32, 0.7], colour: 0.16, foam: 0.86 },
   waveTexture: 256,
   waveCount: 54,
   waveReach: 26,
@@ -79,6 +82,7 @@ export interface WaterMood {
 export const WATER_MOODS = {
   day: { deep: [0.005, 0.043, 0.058], shallow: [0.014, 0.084, 0.084], foam: [0.78, 0.76, 0.7], sun: [3.2, 2.36, 1.44], coastal: 1, clear: 0.34 },
   dusk: { deep: [0.018, 0.034, 0.046], shallow: [0.06, 0.09, 0.09], foam: [0.42, 0.33, 0.27], sun: [3.4, 1.9, 0.9], coastal: 0, clear: 0.32 },
+  afterglow: { deep: [0.009, 0.081, 0.086], shallow: [0.065, 0.224, 0.178], foam: [0.51, 0.52, 0.46], sun: [3.35, 1.68, 1.3], coastal: 0, clear: 0.24 },
   night: { deep: [0.0022, 0.005, 0.0095], shallow: [0.004, 0.009, 0.013], foam: [0.035, 0.042, 0.052], sun: [0.05, 0.06, 0.08], coastal: 0, clear: 0.32 },
 } as const satisfies Record<string, WaterMood>;
 
@@ -220,12 +224,40 @@ export function quayBlock(track: Track): { readonly at: readonly [number, number
   return { at: [x, z, (to - from) / 2 + 3, deep / 2], way: [bx - ax, bz - az] };
 }
 
+export function baySurface(track: Track): THREE.PlaneGeometry {
+  const line = seaLine(track), hint = Math.round(BREAKER.crest / line.spacing), centre = sampleAt(line, hint);
+  const { edge, span, across, along } = WATER.breaker, half = WATER.size / 2;
+  const axis = (at: number, steps: number, origin: number): number => {
+    if (at < edge) return lerp(-half, origin - span, at / edge);
+    if (at > steps + edge) return lerp(origin + span, half, (at - edge - steps) / edge);
+    return origin - span + 2 * span * (at - edge) / steps;
+  };
+  const columns = along + edge * 2, rows = across + edge * 2;
+  const surface = new THREE.PlaneGeometry(WATER.size, WATER.size, columns, rows), position = surface.getAttribute('position');
+  for (let row = 0; row <= rows; row++) {
+    const z = axis(row, across, centre.z);
+    for (let column = 0; column <= columns; column++) {
+      const x = axis(column, along, centre.x);
+      let rise = 0;
+      if (Math.abs(x - centre.x) < span && Math.abs(z - centre.z) < span) {
+        const at = locate(line, x, z, hint);
+        rise = breakerAt(at.progress, at.lateral);
+      }
+      position.setXYZ(row * (columns + 1) + column, x, rise, z);
+    }
+  }
+  surface.computeVertexNormals();
+  return surface;
+}
+
 const VERTEX = `#include <common>
 #include <fog_pars_vertex>
 varying vec3 vPlace;
+varying vec3 vBreaker;
 void main(){
   vec4 place = modelMatrix * vec4(position, 1.0);
   vPlace = place.xyz;
+  vBreaker = vec3(-normal.xz / max(0.01, normal.y), position.y / ${glsl(BREAKER.height)});
   vec4 mvPosition = viewMatrix * place;
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -239,6 +271,7 @@ uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFoam; uniform vec3 uSun
 uniform sampler2D tWeather; uniform sampler2D tHulls; uniform vec3 uHullsAt; uniform float uHullInset; uniform float uHullReach; uniform vec4 uQuayAt; uniform vec2 uQuayWay;
 ${PROBE_PARS}
 varying vec3 vPlace;
+varying vec3 vBreaker;
 const vec2 WIND = vec2(${glsl(Math.cos(WATER.windAngle))}, ${glsl(Math.sin(WATER.windAngle))});
 float hullAway(vec2 p){
   return textureLod(tHulls, (p - uHullsAt.xy) / (2.0 * uHullsAt.z) + 0.5, 0.0).r * (uHullReach + uHullInset) - uHullInset;
@@ -298,7 +331,7 @@ void main(){
   if (close > 0.0) spot += clamp(view.xz / max(view.y, ${glsl(WATER.near.lean)}) * heaveAt(spot + bend, grain) * force, -${glsl(WATER.near.reach)}, ${glsl(WATER.near.reach)}) * close;
 #endif
   vec3 waves = wavesAt(spot, bend, mix(grain, max(grain, footprint * ${glsl(WATER.calm.coarse)}), uCoastal), close) * force;
-  vec2 slope = waves.xy;
+  vec2 slope = waves.xy + vBreaker.xy;
   if (uCoastal > 0.0) slope += swellAt(vPlace.xz, footprint) * uCoastal * mix(${glsl(WATER.lee.swell)}, 1.0, open) * mix(${glsl(WATER.weather.swell)}, 1.0, gust);
   float sunSeen = mix(1.0, probeSun(vPlace, uDusk), uProbed);
   vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
@@ -375,6 +408,10 @@ void main(){
   float edge = max(min(hull, quay), 0.0), lace = texture2D(tWaves, vPlace.xz / ${glsl(WATER.line.lace[0])} + uTime * 0.03).x * 0.55 + texture2D(tWaves, vPlace.zx / ${glsl(WATER.line.lace[1])} - uTime * 0.04).y * 0.45;
   float line = (1.0 - smoothstep(${glsl(WATER.line.from)}, ${glsl(WATER.line.wide)} * (0.6 + lace) + footprint, edge)) * ${glsl(WATER.line.wide)} / (${glsl(WATER.line.wide)} + footprint);
   colour = mix(colour, uFoam * (1.0 - 0.4 * shaded), line * mix(smoothstep(${WATER.line.tears.map(glsl).join(', ')}, lace), 0.5, smoothstep(0.2, 0.9, footprint)) * mix(${glsl(WATER.line.gain.night)}, ${glsl(WATER.line.gain.day)}, uCoastal));
+  float whitecap = smoothstep(${WATER.breaker.crest.map(glsl).join(', ')}, vBreaker.z + (lace - 0.5) * ${glsl(WATER.breaker.lace)});
+  float spume = smoothstep(${WATER.breaker.spume.map(glsl).join(', ')}, lace + waves.z);
+  colour = mix(colour, uShallow, vBreaker.z * ${glsl(WATER.breaker.colour)});
+  colour = mix(colour, uFoam * (1.0 - 0.4 * shaded), whitecap * spume * ${glsl(WATER.breaker.foam)});
   vec3 inView = (viewMatrix * vec4(vPlace, 1.0)).xyz;
   float holds = ${glsl(WATER.held.most)} * uCoastal * (1.0 - smoothstep(${WATER.held.low.map(glsl).join(', ')}, cameraPosition.y - vPlace.y)) * (1.0 - smoothstep(${WATER.held.sides.map(glsl).join(', ')}, abs(inView.x * projectionMatrix[0][0]) / max(-inView.z, 0.1))) * (1.0 - smoothstep(${WATER.held.metres.map(glsl).join(', ')}, away));
   gl_FragColor = vec4(colour, 1.0 - holds);
@@ -391,7 +428,7 @@ void main(){
 
 export interface WaterView {
   readonly mesh: THREE.Mesh;
-  update(night: number, dusk: number, sunWay: THREE.Vector3): void;
+  update(night: number, dusk: number, sunWay: THREE.Vector3, afterglow?: number): void;
 }
 
 export const waterDefines = (on: Device = ownDevice()): Record<string, string> => (holdsLess(on) ? {} : { LEANS: '' });
@@ -406,27 +443,28 @@ export function buildWater(track: Track, mirror: PlanarReflection, shared: Mirag
   };
   const material = new THREE.ShaderMaterial({ uniforms, defines: waterDefines(), vertexShader: VERTEX, fragmentShader: FRAGMENT, fog: true });
   drawnOutside(material);
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(WATER.size, WATER.size, 24, 24).rotateX(-Math.PI / 2), material);
+  const mesh = new THREE.Mesh(baySurface(track), material);
   mesh.name = 'Mirage bay';
   mesh.renderOrder = DRAW_ORDER.sea;
   mesh.position.y = LAND.seaLevel;
   mesh.layers.set(UNREFLECTED_LAYER);
-  const { day, dusk: sunset, night: dark } = WATER_MOODS;
+  const { day, dusk: sunset, night: dark, afterglow: pearl } = WATER_MOODS, tint = new THREE.Color();
   return {
     mesh,
-    update(night, dusk, sunWay) {
+    update(night, dusk, sunWay, afterglow = 0) {
       const turned = smoothstep(0.2, 0.8, night);
       const blend = (into: THREE.Color, pick: (mood: WaterMood) => readonly [number, number, number]): void => {
         const a = pick(day), b = pick(sunset), c = pick(dark);
         into.setRGB(lerp(lerp(a[0], b[0], dusk), c[0], turned), lerp(lerp(a[1], b[1], dusk), c[1], turned), lerp(lerp(a[2], b[2], dusk), c[2], turned));
+        if (afterglow > 0) into.lerp(tint.setRGB(...pick(pearl)), afterglow);
       };
       blend(uniforms.uDeep.value, (mood) => mood.deep);
       blend(uniforms.uShallow.value, (mood) => mood.shallow);
       blend(uniforms.uFoam.value, (mood) => mood.foam);
       blend(uniforms.uSunColour.value, (mood) => mood.sun);
       uniforms.uSunColour.value.multiplyScalar(handOver(night));
-      uniforms.uCoastal.value = lerp(lerp(day.coastal, sunset.coastal, dusk), dark.coastal, turned);
-      uniforms.uClear.value = lerp(lerp(day.clear, sunset.clear, dusk), dark.clear, turned);
+      uniforms.uCoastal.value = lerp(lerp(lerp(day.coastal, sunset.coastal, dusk), dark.coastal, turned), pearl.coastal, afterglow);
+      uniforms.uClear.value = lerp(lerp(lerp(day.clear, sunset.clear, dusk), dark.clear, turned), pearl.clear, afterglow);
       uniforms.uSkyLow.value.copy(uniforms.uFoam.value);
       uniforms.uSunWay.value.copy(sunWay);
       mirror.enabled = true;

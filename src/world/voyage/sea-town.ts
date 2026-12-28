@@ -18,7 +18,7 @@ export const TOWN = {
   nave: { back: 14.4, aside: 0 },
   bell: { high: 20.4, size: 0.92, colour: [0.1, 0.135, 0.1], tilt: 0.32 },
   boat: { v: 352, across: -18, bow: 1.12, heel: 0.86, pitch: 0.07, size: 1.72, high: 1.3 },
-  chunk: 48,
+  chunk: 18,
   grains: [1.12, 1.9, 2.2],
 } as const;
 

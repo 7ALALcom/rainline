@@ -1,4 +1,5 @@
 import { clamp, lerp, smoothstep } from '../math.ts';
+import { orbitRate } from './horizon.ts';
 import { MARK, VOYAGE } from './voyage.ts';
 
 type Level = readonly [v: number, metres: number];
@@ -36,4 +37,4 @@ export function orbitShare(v: number): number {
   return smoothstep(...up, v) * (1 - smoothstep(...down, v));
 }
 
-export const tripSpeed = (speed: number, v: number): number => speed * VOYAGE_LOG.orbit.most ** orbitShare(v);
+export const tripSpeed = (speed: number, v: number): number => speed / orbitRate(v) * VOYAGE_LOG.orbit.most ** orbitShare(v);

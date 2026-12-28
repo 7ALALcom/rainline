@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { smoothstep } from '../../../sim/math.ts';
+import { HORIZON } from '../../../sim/mirage/horizon.ts';
 import { smoothAt, type Keys } from '../../../sim/mirage/voyage.ts';
 import { glslNumber as number } from '../mirage/glsl.ts';
 import { seededRandom, type Random } from '../random.ts';
@@ -83,7 +85,7 @@ export function buildStars(light: boolean): { readonly points: THREE.Points; upd
   return {
     points,
     update({ v, up, height }) {
-      uniforms.uShown.value = smoothAt(STARS.shows, v);
+      uniforms.uShown.value = smoothAt(STARS.shows, v) * (1 - smoothstep(HORIZON.arrives, HORIZON.station, v) + smoothstep(HORIZON.window, HORIZON.clears, v));
       uniforms.uMoonShown.value = smoothAt(moon.shows, v);
       uniforms.uUp.value.copy(up);
       uniforms.uHigh.value = height;

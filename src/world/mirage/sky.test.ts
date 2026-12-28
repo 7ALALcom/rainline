@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { lerp } from '../../../sim/math.ts';
 import { COURSE_METRES, STATION } from '../../../sim/mirage/course.ts';
 import { TURN, worldAt } from '../../../sim/mirage/world.ts';
+import { AFTERGLOW } from './afterglow.ts';
 import { BLAZE } from './finish.ts';
 import { LAUNCH_SITE } from './launch-site.ts';
 import { NIGHT_HILLS } from './night-hills.ts';
@@ -16,6 +17,7 @@ test('sky photos ready before the scene supply the first capture without another
   await photos.loaded;
   const { tDay, tDusk, tView, uPhotos } = photos.uniforms;
   assert.deepEqual([tDay.value.name, tDusk.value.name, tView.value.name, uPhotos.value], [SKY_SHOT.day.file, SKY_SHOT.dusk.file, DAY_SKY.file, 1]);
+  assert.equal(photos.uniforms.tMoon.value.name, AFTERGLOW.moon);
   let captures = 1;
   photos.refreshIfLate(() => { captures++; });
   await Promise.resolve();
@@ -58,7 +60,7 @@ test('an incomplete or abandoned sky keeps the fallback and releases every photo
     if (abandoned) photos.dispose();
     await photos.loaded;
     if (!abandoned) photos.dispose();
-    assert.deepEqual([updates, photos.uniforms.uPhotos.value, released], [0, 0, abandoned ? 4 : 3]);
+    assert.deepEqual([updates, photos.uniforms.uPhotos.value, released], [0, 0, abandoned ? 5 : 4]);
   }
 });
 

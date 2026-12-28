@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as THREE from 'three';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
+import { BREAKER, breakerAt } from '../../../sim/mirage/sky-way.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { waterScale } from '../../render/quality/water-scale.ts';
 import { tierAt } from '../../render/quality.ts';
@@ -8,8 +10,25 @@ import { DAY_SKY } from './day-sky.ts';
 import { hazeAt } from './finish.ts';
 import { coarseLocator, LAND } from './ground-plan.ts';
 import { HARBOUR, harbourPlace } from './harbour.ts';
-import { bedDepth, depthAt, FRAGMENT, plannedShore, quayBlock, shoreMaps, WATER, WATER_MOODS, waterDefines, wavePixels, waveTile } from './water.ts';
+import { besideLine, seaLine } from './sea-line.ts';
+import { baySurface, bedDepth, depthAt, FRAGMENT, plannedShore, quayBlock, shoreMaps, WATER, WATER_MOODS, waterDefines, wavePixels, waveTile } from './water.ts';
 import { MIRAGE_SKY } from './sky.ts';
+
+test('the visible breaker crests under the hull, all the way across the channel, with a flat sea beyond', () => {
+  const track = buildTrack(MIRAGE_COAST), line = seaLine(track), mesh = new THREE.Mesh(baySurface(track), new THREE.MeshBasicMaterial()), ray = new THREE.Raycaster();
+  ray.ray.direction.set(0, -1, 0);
+  for (const lateral of [-32, -22, -12, 0, 12, 22, 32]) {
+    for (let along = BREAKER.crest - 24; along <= BREAKER.crest + 12; along += 2) {
+      const { x, z } = besideLine(line, along, lateral);
+      ray.ray.origin.set(x, BREAKER.height + 1, z);
+      const surface = ray.intersectObject(mesh)[0];
+      assert.ok(surface && surface.face && surface.face.normal.y > 0.9);
+      assert.ok(Math.abs(surface.point.y - breakerAt(along, lateral)) < 0.05, `${along}, ${lateral} at ${surface.point.y}`);
+    }
+  }
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+});
 
 test('the sea bed falls away from the quay without a step', () => {
   const depth = (lateral: number): number => bedDepth({ station: 1200, lateral }, 0, 0);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createRest, REST, type Fences } from './gpu-rest.ts';
+import { createRest, yieldWhileLoading, REST, type Fences } from './gpu-rest.ts';
 
 function card(polls: number) {
   const steps: string[] = [], state = { asked: 0, lost: false, clock: 0 };
@@ -21,7 +21,7 @@ test('a rest ends once the graphics card has finished everything it was given, a
   const { steps, waits, rest } = card(5);
   await rest();
   assert.deepEqual(steps, ['fence', 'flush', 'delete']);
-  assert.deepEqual(waits, Array.from({ length: 5 }, () => REST.pollMs));
+  assert.deepEqual(waits, Array.from({ length: 4 }, () => REST.pollMs));
 });
 
 test('a rest gives up after its longest wait, and at once when the graphics are lost', async () => {
@@ -31,7 +31,8 @@ test('a rest gives up after its longest wait, and at once when the graphics are 
   const lost = card(Number.POSITIVE_INFINITY);
   lost.state.lost = true;
   await lost.rest();
-  assert.equal(lost.waits.length, 1);
+  assert.equal(lost.waits.length, 0);
+  assert.deepEqual(lost.steps, []);
 });
 
 test('without a fence there is nothing to wait for', async () => {
@@ -45,4 +46,31 @@ test('in a hidden tab, where timers crawl, the card is simply waited for', async
   let yields = 0;
   await createRest(gl, (ms) => { waits.push(ms); return Promise.resolve(); }, () => 0, { hidden: () => true, yield: () => { yields++; return Promise.resolve(); } })();
   assert.deepEqual([steps, waits, yields], [['finish'], [], 1]);
+});
+
+test('building a voyage keeps its visible pacing and yields without chained timers when hidden', async () => {
+  const seen: number[] = [];
+  let hidden = false;
+  const tab = { hidden: () => hidden, async yield() { seen.push(0); } };
+  const wait = async (ms: number) => { seen.push(ms); };
+  for (hidden of [false, true, true, false]) await yieldWhileLoading(12, tab, wait);
+  assert.deepEqual(seen, [12, 0, 0, 12]);
+});
+
+test('a stalled fence drains once and later uploads yield without repeating the timeout', async () => {
+  const { state, rest, steps } = card(Infinity);
+  await rest();
+  await rest();
+  assert.deepEqual(steps, ['fence', 'flush', 'finish', 'delete', 'finish']);
+  assert.equal(state.clock, REST.longestMs);
+  state.clock += REST.retryMs;
+  await rest();
+  assert.deepEqual(steps.slice(-4), ['fence', 'flush', 'finish', 'delete']);
+});
+
+test('a quick upload yields to the browser without waiting on a throttled timer', async () => {
+  const { waits, rest, steps } = card(1);
+  await rest();
+  assert.deepEqual(steps, ['fence', 'flush', 'delete']);
+  assert.deepEqual(waits, []);
 });

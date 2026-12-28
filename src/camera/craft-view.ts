@@ -48,7 +48,7 @@ export const CRAFT_VIEW = {
   slope: { climb: 0.55, most: 0.36, sea: 0.3, level: [SKY.splashes - 52, SKY.splashes + 4], left: 0.5, rate: 4.4 },
   float: { air: 14, sea: 5 },
   upright: {
-    aspect: [1.5, 0.46], distance: 4.4, reveal: 2.9, height: 0.9, fov: 12, side: 0.22,
+    aspect: [1.5, 0.46], distance: 4.6, reveal: 2.9, height: 0.9, fov: 12, wings: 3, side: 0.22,
     span: { from: [SKY.leaps - 46, SKY.leaps + 29], until: [SKY.splashes - 48, SKY.splashes + 16] },
     beam: { from: [SKY.splashes - 56, SKY.splashes + 8], until: [SKY.wheels + 16, SKY.wheels + 80], distance: 4.6 },
     voyage: { tight: 1.2, distance: 4.4, room: [3, 7] },
@@ -91,7 +91,7 @@ export function craftShot(sky: number, aspect: number, into: CraftShot, byThumbs
   const reveal = sceneShare(along, CRAFT_SCENES.unfold) + sceneShare(along, CRAFT_SCENES.fold);
   into.distance = upright.distance * tall + upright.beam.distance * narrow * sceneShare(along, upright.beam) + lerp(byThumbs ? thumbs.reveal : 0, upright.reveal, narrow) * reveal;
   into.height = upright.height * tall;
-  into.fov = upright.fov * tall;
+  into.fov = (upright.fov + upright.wings) * tall;
   into.side = into.aim = into.ahead = into.turn = 0;
   into.look = byThumbs ? thumbs.look * (1 - narrow) * sceneShare(along, CRAFT_SCENES.air) : 0;
   for (const scene of away ? VOYAGE_SHOTS : SCENES) {

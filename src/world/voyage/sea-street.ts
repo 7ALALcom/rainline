@@ -50,7 +50,8 @@ function drawLantern(pen: Pen, x: number, y: number): void {
 export function planPosts(bed: SeaBed): THREE.Matrix4[] {
   const { from, to, every, beside, lean, falls, sway } = STREET.posts, random = seededRandom(STREET.seed), poses: THREE.Matrix4[] = [], tip = new THREE.Matrix4();
   for (let v = from, side = 1; v < to; v += every * between(random, 0.86, 1.16), side = -side) {
-    const down = random() < falls, tilt = down ? between(random, 1.32, 1.5) : between(random, lean[0], lean[1]), swing = (random() - 0.5) * sway, across = bed.roadAt(v) + side * (BED.road.half + beside);
+    const down = random() < falls, tilt = down ? between(random, 1.32, 1.5) : between(random, lean[0], lean[1]), swing = (random() - 0.5) * sway;
+    const across = side * (roomAt(v) + beside) + bed.roadAt(v);
     if (Math.abs(v - ARCH.v) < STREET.posts.apart) continue;
     poses.push(standOn(bed, v, across, 0, new THREE.Matrix4()).multiply(tip.makeRotationAxis(new THREE.Vector3(Math.cos(swing), 0, Math.sin(swing)), -side * tilt)).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2 + swing * 1.6)));
   }

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { SKY_SHOT } from '../mirage/sky-shot.ts';
 
 export const HOME_SKY = {
-  sun: [0.6, 0.25, 0.55],
-  sunTone: [0.86, 0.66, 0.43],
-  skyTone: [0.19, 0.225, 0.27],
+  sun: SKY_SHOT.dusk.sun,
+  sunTone: [0.88, 0.57, 0.486],
+  skyTone: [0.155, 0.251, 0.263],
 } as const;
 
 export const homeSun = (): THREE.Vector3 => new THREE.Vector3(...HOME_SKY.sun).normalize();

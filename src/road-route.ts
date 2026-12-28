@@ -25,6 +25,7 @@ export interface Route {
   readonly split: number;
   readonly world?: boolean;
   readonly guided?: boolean;
+  readonly touchdown?: number | undefined;
 }
 
 export interface Fronts {
@@ -60,7 +61,7 @@ const overWater = ({ way }: CourseDrive, along: number): boolean => way.name ===
 export function routeOf(drive: CourseDrive, car: CarState, x: number, z: number, { lead, split }: Fronts = ALONE): Route {
   const { way, circuit, home } = drive, sample = sampleAt(circuit, car.trackIndex);
   const along = mod(sample.s + (x - sample.x) * sample.tx + (z - sample.z) * sample.tz, circuit.length), station = way.toMain(along);
-  return { way: way.name, along, station, index: way === home ? car.trackIndex : Math.round(station / home.track.spacing), lateral: car.lateral, height: drive.ride.bodyY, craft: drive.ride.craft, ahead: lead, split, world: drive.travels(car), guided: drive.guiding(car) };
+  return { way: way.name, along, station, index: way === home ? car.trackIndex : Math.round(station / home.track.spacing), lateral: car.lateral, height: drive.ride.bodyY, craft: drive.ride.craft, ahead: lead, split, world: drive.travels(car), guided: drive.guiding(car), touchdown: drive.touchdown };
 }
 
 export function confineToRoad(position: THREE.Vector3, drive: CourseDrive, car: CarState): number {

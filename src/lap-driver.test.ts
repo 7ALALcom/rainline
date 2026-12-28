@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { createCar, IDLE_INPUT, moveAlongTrack } from '../sim/car.ts';
 import { createCourseDrive } from '../sim/mirage/course-drive.ts';
 import { MIRAGE_COAST } from '../sim/mirage/course.ts';
+import { HORIZON } from '../sim/mirage/horizon.ts';
 import { SKY } from '../sim/mirage/sky-way.ts';
 import { buildTrack } from '../sim/track.ts';
 import { captureHunts, capturePace, chooseLane, createLapDriver, HUNT, LAP, preyOf, threatOn, WEAVE, withHands, type Other } from './lap-driver.ts';
@@ -45,6 +46,25 @@ test('held keys take over from the lap driver one control at a time', () => {
   assert.deepEqual(withHands(driven, { ...idle, steer: -1, handbrake: true }), { ...driven, steer: -1, handbrake: true });
   assert.deepEqual(withHands(driven, { ...idle, brake: 1 }), { ...driven, throttle: 0, brake: 1 });
   assert.equal(withHands(driven, { ...idle, boost: true }).boost, true);
+});
+
+test('a filmed lap rides the sky and rift currents while the player can still choose either bank', async () => {
+  const track = buildTrack(MIRAGE_COAST), course = await createCourseDrive(track, true), car = createCar(track);
+  try {
+    const sky = course.ways?.sky;
+    assert.ok(sky);
+    for (const [way, at] of [['sky', SKY.leaps + 100], ['sky', SKY.splashes + 37], ['voyage', HORIZON.split]] as const) {
+      moveAlongTrack(car, track, way === 'sky' ? sky.toMain(at) : 0);
+      course.enter(car, way, at);
+      Object.assign(car, { lateral: -5, speed: 53 });
+      let steer = 0;
+      const drive = createLapDriver(() => course.circuit, 1, () => ({ ...IDLE_INPUT, steer }), () => [], false, 'sky', sky.track);
+      for (let frame = 0; frame < 120; frame++) assert.equal(drive(car, 1 / 120).steer, 0, `${way} at ${at}`);
+      for (steer of [-1, 1]) assert.equal(drive(car, 1 / 120).steer, steer);
+    }
+  } finally {
+    course.dispose();
+  }
 });
 
 test('a filmed car takes the way the page asks for and stays clear of the wall between them', async () => {

@@ -38,7 +38,8 @@ export const SLIP = { foot: -8.6, ease: 0.22 } as const;
 export const GORE = { lane: 8.9, wide: DECK_HALF + 0.5, half: [0.15, 0.5], soft: 1.5, softMetres: 26, early: 4, meets: 1320.9 } as const;
 export const ASPHALT = { from: 1208, eases: 16 } as const;
 export const CHANNEL = { air: 26, sea: 24, opens: 46, funnel: 84, foot: DECK_HALF - 0.4 } as const;
-export const FLIGHT_PATH = [[SKY.leaps, SKY_RAMP.height], [1455, 17], [1520, 26.4], [1600, 27.5], [1655, 25], [1700, 16.5], [1745, 4.2], [SKY.splashes, SEA_LEVEL + 0.3]] as const;
+export const FLIGHT_PATH = [[SKY.leaps, SKY_RAMP.height], [1455, 17], [1515, 29.8], [1577, 21.5], [1640, 28], [1700, 16.5], [1745, 4.2], [SKY.splashes, SEA_LEVEL + 0.3]] as const;
+export const BREAKER = { crest: SKY.splashes + 29, climb: 14, fall: 7, height: 1.33, slant: 0.1, bow: 0.006, fade: [21, 31] } as const;
 const RAIL_STEP = 3, MERGE_FADE = 24, SPLASH_EASE = 0.35, OVERLAP = 40, JOINT = 26;
 
 export type ForkWay = 'bridge' | 'sky';
@@ -68,6 +69,12 @@ export interface Ways {
 export const overFork = (along: number): boolean => along >= SKY.parts - GORE.early && along < SKY.nose;
 export const inFlight = (along: number): boolean => along >= SKY.leaps && along < SKY.splashes;
 export const atSea = (along: number): boolean => along >= SKY.splashes && along < SKY.wheels;
+
+export function breakerAt(along: number, lateral: number): number {
+  const { crest, climb, fall, height, slant, bow, fade } = BREAKER;
+  const metres = along - crest + lateral * (slant + bow * lateral);
+  return height * smoothstep(-climb, 0, metres) * (1 - smoothstep(0, fall, metres)) * (1 - smoothstep(...fade, Math.abs(lateral)));
+}
 
 export const rampHeight = (along: number): number => SKY_RAMP.height * clamp((along - SKY.climbs) / (SKY.leaps - SKY.climbs), 0, 1) ** SKY_RAMP.bend;
 

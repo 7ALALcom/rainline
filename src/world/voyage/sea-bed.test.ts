@@ -30,6 +30,27 @@ test('the bottom keeps 7 to 13 metres below the level flight', () => {
   }
 });
 
+test('the banks stay square to the route through rolls and never fold back at either edge', () => {
+  const a = freshSpot(), b = freshSpot();
+  for (let v = 30; v < BED.lip.at; v++) {
+    const { point, forward } = path.frame(v, 'down', frame);
+    for (const across of [-BED.wide, BED.wide]) {
+      bed.flat(v, across, a);
+      bed.flat(v + 1, across, b);
+      assert.ok(Math.abs((a.x - (point[0] ?? 0)) * (forward[0] ?? 0) + (a.z - (point[2] ?? 0)) * (forward[2] ?? 0)) < 0.001);
+      assert.ok((b.x - a.x) * (forward[0] ?? 0) + (b.z - a.z) * (forward[2] ?? 0) > 0, `fold at ${v}, ${across}`);
+    }
+  }
+});
+
+test('the foot of a building maps back to the same sand when the sub banks', () => {
+  const spot = freshSpot();
+  for (let v = 130; v < 433; v += 3) for (const across of [-32, -18, 18, 32]) {
+    const { x, y, z } = bed.floor(v, across, spot), near = v + 3;
+    assert.ok(Math.abs(bed.under(x, z, near) - y) < 0.05, `foundation at ${v}, ${across}`);
+  }
+});
+
 test('nothing of the bottom reaches into the room of the craft', () => {
   for (let v = 40; v < 446; v += 4) for (let across = -60; across <= 60; across += 3) {
     const at = bed.floor(v, across, freshSpot()), { apart, v: close } = nearest(at, 40, 660);

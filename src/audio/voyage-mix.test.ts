@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { HORIZON } from '../../sim/mirage/horizon.ts';
 import { MARK, VOYAGE, voyageParts, voyagePace, freshKit } from '../../sim/mirage/voyage.ts';
 import { freshParts } from '../../sim/mirage/craft.ts';
 import { ALL_SOUNDS, START_SOUNDS, TRIP_SOUNDS } from './sounds.ts';
@@ -81,4 +82,10 @@ test('every event of the trip is played once, in order, at any frame rate', () =
   events.step(100, 50, () => assert.fail('nothing at the start'));
   events.step(100 + VOYAGE_SOUND.longest + 40, 50, () => assert.fail('nothing after a leap'));
   events.step(null, 50, () => assert.fail('nothing off the trip'));
+});
+
+test('the orbital tone sinks into the horizon and rises through the exit', () => {
+  const before = heard(HORIZON.station).voices['voyage-orbit-loop'], inside = heard(HORIZON.wide).voices['voyage-orbit-loop'], out = heard(HORIZON.clears).voices['voyage-orbit-loop'];
+  assert.ok(inside.rate < before.rate && before.rate < out.rate);
+  assert.ok(inside.volume < before.volume * 0.5 && out.volume > inside.volume);
 });

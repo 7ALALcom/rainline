@@ -5,10 +5,11 @@ import { STRADA, type Garage } from '../coastline/garage.ts';
 import { createCircuitDrive } from '../coastline/race.ts';
 import { clamp, damp, lerp, mod, smoothstep, wrapAngle } from '../math.ts';
 import { frameAlong, locate, sampleAt, type Track } from '../track.ts';
-import { clearParts, craftKindAt, craftParts, createCraft, FLOAT, FLY, glide, seaRide, SPECK, stepBoat, stepPlane, type CraftPlace } from './craft.ts';
+import { clearParts, craftKindAt, craftParts, createCraft, FLOAT, FLY, glide, seaRide, skyDrift, SPECK, stepBoat, stepPlane, type CraftPlace } from './craft.ts';
 import { settleHump } from './hump.ts';
 import { foldPatch, streetCurvature } from './fold-ride.ts';
-import { flightHeight, GORE, overFork, SKY, SKY_LINE, createWays, type Way, type WayName, type Ways } from './sky-way.ts';
+import { breakerAt, flightHeight, GORE, overFork, SKY, SKY_LINE, createWays, type Way, type WayName, type Ways } from './sky-way.ts';
+import { orbitRate } from './horizon.ts';
 import { voyageAlong } from './voyage-path.ts';
 import { stepVoyage, voyageLead, voyageYaw, type VoyageLead } from './voyage-ride.ts';
 import { createVoyageWay, voyageFits, type VoyageWay } from './voyage-way.ts';
@@ -140,13 +141,13 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
       craftParts(place.along, craft.parts);
     }
     if (trip && way === trip) Object.assign(nose, stepVoyage(craft, place, voyageAlong(place.along), trip.path, driven, boosting, dt));
-    else if (craft.kind === 'plane') stepPlane(craft, place, curvature, driven, boosting, dt);
+    else if (craft.kind === 'plane') stepPlane(craft, place, curvature, driven, boosting, dt, skyDrift(place, driven.steer));
     else {
       const floor = slipHeight(place.along);
-      stepBoat(craft, place, curvature, floor, driven, boosting, dt);
+      stepBoat(craft, place, curvature, floor, driven, boosting, dt, skyDrift(place, driven.steer));
       if (craft.y <= floor + SPECK) craft.climb = Math.max(craft.climb, ((track.relief?.base(place.along + 1) ?? 0) - floor) * place.speed);
     }
-    glide(place, curvature, dt);
+    glide(place, curvature, dt, way === trip ? orbitRate(voyageAlong(place.along)) : 1);
     craft.lead = damp(craft.lead, 1, HAND_OVER.leadRate, dt);
     swum = damp(swum, sailing(), HAND_OVER.crabRate, dt);
     askew = damp(askew, 0, HAND_OVER.yawRate, dt);
@@ -229,7 +230,7 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
     ride.climb = 0;
     ride.grounded = false;
     board(car);
-    const water = seaRide(place.speed);
+    const water = seaRide(place.speed) + breakerAt(place.along, place.lateral);
     ride.bodyY = craft.y = kind === 'plane' ? flightHeight(car.progress) : Math.max(slipHeight(car.progress), water);
     craft.afloat = kind === 'boat' && craft.y <= water + SPECK ? 1 : 0;
     craft.lead = 1;
@@ -238,6 +239,7 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
   function enter(car: CarState, name: WayName, inTrip: number = car.progress): void {
     const next = name === 'voyage' && ways ? voyage() : name === 'sky' && ways ? ways.sky : home, station = car.progress, { distance, vx, vz } = car;
     way = next;
+    landed = Number.NaN;
     if (next === home) return;
     const along = next === trip ? VOYAGE.dives + clamp(inTrip, 0, VOYAGE.metres - 1) : next.fromMain(station), raced = next.raced?.(along);
     moveAlongTrack(car, next.track, along);
@@ -254,6 +256,7 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
     prime: (): VoyageWay | null => (ways ? voyage() : null),
     sampleRide: (index: number, x: number, z: number, yaw: number) => inner.sampleRide(index, x, z, yaw, way.track),
     get way(): Way { return way; },
+    get touchdown(): number | undefined { return way === ways?.sky && Number.isFinite(landed) ? landed : undefined; },
     get circuit(): Track { return way.track; },
   };
 }

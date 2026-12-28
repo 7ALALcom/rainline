@@ -333,6 +333,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
       renderer.setRenderTarget(previous);
       lightsStale = true;
     }
+    gl.flush();
     await links.linked(progress);
   };
   const freshLights = (): void => {
@@ -386,6 +387,7 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
   };
   const preparePasses = async (done: Report = () => undefined): Promise<void> => {
     const passes = compilePasses(scenePass.target), last = passes.at(-1);
+    gl.flush();
     await links.linked();
     await rest();
     links.read();

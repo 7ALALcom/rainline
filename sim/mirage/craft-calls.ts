@@ -1,4 +1,5 @@
 import type { Craft } from './craft.ts';
+import { HORIZON } from './horizon.ts';
 import { SKY, type WayName } from './sky-way.ts';
 import { MARK, VOYAGE } from './voyage.ts';
 
@@ -30,6 +31,9 @@ export const CRAFT_CALLS = {
     { along: VOYAGE.dives + VOYAGE.centre + 34, call: { text: 'Through the core', tone: 'best' } },
     { along: VOYAGE.dives + MARK.bursts + 22, call: { text: 'Eruption', tone: 'best' } },
     { along: VOYAGE.dives + MARK.space + 12, call: { text: 'In orbit', tone: 'best' } },
+    { along: VOYAGE.dives + HORIZON.station, call: { text: 'Black hole', tone: 'best' } },
+    { along: VOYAGE.dives + HORIZON.centered - 18, call: { text: 'Choose a current', tone: 'good' } },
+    { along: VOYAGE.dives + HORIZON.clears, call: { text: 'Parallel Earth', tone: 'best' } },
     { along: VOYAGE.dives + MARK.plasma[0] + 24, call: { text: 'Re-entry', tone: 'good' } },
     { along: VOYAGE.dives + MARK.wings + 34, call: { text: 'Wings out', tone: 'good' } },
     { along: VOYAGE.dives + VOYAGE.metres - 14, call: { text: 'Round the world', tone: 'best' } },

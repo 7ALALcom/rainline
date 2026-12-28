@@ -4,6 +4,7 @@ import { createCar, IDLE_INPUT, moveAlongTrack, type CarInput, type CarState } f
 import { buildTrack } from '../track.ts';
 import { MIRAGE_COAST } from './course.ts';
 import { createCourseDrive } from './course-drive.ts';
+import { HORIZON } from './horizon.ts';
 import { SEA_LEVEL } from './sky-way.ts';
 import { MARK, VOYAGE, voyageSeconds } from './voyage.ts';
 
@@ -96,4 +97,29 @@ test('the trip is promised at the fork only while it is open and still fits into
     assert.equal(drive.travels(car), open, `lap ${lap + 1}`);
   }
   drive.dispose();
+});
+
+test('both steering choices and hands-free flight return to the same orbit', async () => {
+  const { approach, split, wide, fold, release } = HORIZON;
+  const fly = (steer: number) => travel(null, ({ progress }) => {
+    const v = progress - VOYAGE.dives;
+    return { ...IDLE_INPUT, throttle: 1, steer: v > approach && v < split ? steer : 0 };
+  }, voyageSeconds());
+  const high = await fly(1), low = await fly(-1), guided = await fly(0);
+  const sample = (rows: Row[], v: number): Row => {
+    const spot = rows.find(({ way, along }) => way === 'voyage' && along >= VOYAGE.dives + v);
+    assert.ok(spot);
+    return spot;
+  };
+  for (const v of [wide, fold]) {
+    const left = sample(high, v), right = sample(low, v), pilot = sample(guided, v);
+    assert.ok(left.lateral > 5 && right.lateral < -5 && pilot.lateral > 5, [left.lateral, right.lateral, pilot.lateral].join(', '));
+    assert.ok(left.y > right.y + 5 && pilot.y > right.y + 5, [left.y, right.y, pilot.y].join(', '));
+  }
+  for (const path of [high, low, guided]) {
+    const exit = sample(path, release + 45);
+    assert.ok(Math.abs(exit.lateral) < 0.75, String(exit.lateral));
+    assert.equal(exit.kind, 'ship');
+    assert.ok(exit.time - sample(path, approach).time > 5);
+  }
 });

@@ -74,10 +74,10 @@ export function createSeaBed(path: VoyagePath): SeaBed {
   const frame = freshFrame(), spot = freshSpot(), { dunes, swell, mounds, banks, road, fall } = BED;
 
   const flat = (v: number, across: number, into: Spot): Spot => {
-    const { point, left } = path.frame(v, 'down', frame), size = Math.hypot(left[0] ?? 1, left[2] ?? 0) || 1;
-    into.x = (point[0] ?? 0) + (left[0] ?? 0) / size * across;
+    const { point, forward } = path.frame(v, 'down', frame), size = Math.hypot(forward[0] ?? 0, forward[2] ?? 1) || 1;
+    into.x = (point[0] ?? 0) + (forward[2] ?? 1) / size * across;
     into.y = point[1] ?? 0;
-    into.z = (point[2] ?? 0) + (left[2] ?? 0) / size * across;
+    into.z = (point[2] ?? 0) - (forward[0] ?? 0) / size * across;
     return into;
   };
 
@@ -121,8 +121,8 @@ export function createSeaBed(path: VoyagePath): SeaBed {
   const beside = (x: number, z: number, near: number): { readonly v: number; readonly across: number } => {
     let v = near, across = 0;
     for (let round = 0; round < 7; round++) {
-      const { point, left, forward } = path.frame(v, 'down', frame), dx = x - (point[0] ?? 0), dz = z - (point[2] ?? 0), size = Math.hypot(forward[0] ?? 0, forward[2] ?? 1) || 1;
-      across = dx * (left[0] ?? 1) + dz * (left[2] ?? 0);
+      const { point, forward } = path.frame(v, 'down', frame), dx = x - (point[0] ?? 0), dz = z - (point[2] ?? 0), size = Math.hypot(forward[0] ?? 0, forward[2] ?? 1) || 1;
+      across = (dx * (forward[2] ?? 1) - dz * (forward[0] ?? 0)) / size;
       v = clamp(v + (dx * (forward[0] ?? 0) + dz * (forward[2] ?? 1)) / size * 0.8, BED.from, BED.lip.at + 12);
     }
     return { v, across };

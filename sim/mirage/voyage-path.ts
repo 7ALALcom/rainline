@@ -6,19 +6,23 @@ export type Half = 'down' | 'home';
 
 export const HEADING: Readonly<Record<Half, { readonly pitch: Keys; readonly turn: Keys; readonly roll: Keys }>> = {
   down: {
-    pitch: [[0, 0], [18, -3], [50, -20], [90, -27], [130, -17], [172, -3], [250, 2], [330, -2], [425, -7], [480, -26], [540, -52], [600, -76], [650, -90], [700, -90], [790, -60], [892, -116], [965, -90], [1240, -90], [1310, -116], [1385, -90], [1720, -90], [1783, -69], [1850, -90], [2200, -90]],
-    turn: [[0, 0], [60, 0], [165, -24], [255, -42], [335, -20], [430, -32], [665, -32], [775, -49], [896, -19], [985, -32], [1235, -32], [1370, -15], [1710, -15], [1850, -32], [2200, -32]],
-    roll: [[640, 0], [1000, 46], [1240, 46], [1400, 90], [1700, 180], [1900, 180]],
+    pitch: [[0, 0], [18, -3], [50, -20], [90, -27], [130, -17], [172, -3], [250, 2], [330, -2], [425, -7], [480, -26], [540, -52], [600, -76], [650, -90], [700, -90], [790, -54], [892, -120], [965, -90], [1240, -90], [1310, -116], [1385, -90], [1720, -90], [1783, -69], [1850, -90], [2200, -90]],
+    turn: [[0, 0], [30, 0], [166, -29], [297, 5], [430, -29], [466, -29], [553, -55], [650, -32], [665, -32], [775, -49], [896, -19], [985, -32], [1235, -32], [1370, -15], [1710, -15], [1850, -32], [2200, -32]],
+    roll: [[0, 0], [42, 0], [105, -7], [166, 0], [226, 11], [297, 0], [361, -11], [430, 0], [466, 0], [512, -10], [553, 0], [593, 8], [640, 0], [1000, 46], [1240, 46], [1400, 90], [1700, 180], [1900, 180]],
   },
   home: {
-    pitch: [[1900, 90], [2220, 90], [2300, 65], [2402, 113], [2495, 90], [2640, 90], [2780, 78], [2900, 56], [3040, 28], [3220, 6], [3400, 0], [3700, -3], [3960, -12], [4140, -33], [4330, -39], [MARK.glides, -25]],
+    pitch: [[1900, 90], [2220, 90], [2300, 59], [2402, 119], [2495, 90], [2640, 90], [2780, 78], [2900, 56], [3040, 28], [3220, 6], [3400, 0], [3700, -3], [3960, -12], [4140, -33], [4330, -39], [MARK.glides, -25]],
     turn: [[1900, 0], [3000, 0], [3300, 24], [3700, -10], [4100, 0]],
     roll: [[2020, -180], [2220, -180], [2540, 0], [3020, 0], [3960, 360]],
   },
 };
 
-export const GLIDE: Keys = [[4430, 294.6], [MARK.glides, 262], [4640, 196], [4759, 146], [4900, 88], [5000, 48], [5078, 19], [5128, 7.6], [5166, 4.9], [VOYAGE.metres, 5.5], [5224, 7.1]];
+export const GLIDE: Keys = [[4430, 294.6], [MARK.glides, 262], [4580, 224], [4690, 155], [4780, 141], [4930, 75], [5000, 48], [5078, 19], [5128, 7.6], [5166, 4.9], [VOYAGE.metres, 5.5], [5224, 7.1]];
 export const LOOP = { straight: 584, lineFrom: 1996, pointMetres: 5, first: 180, seek: { radius: [420, 900], rounds: 40 }, settles: [5000, VOYAGE.metres] } as const;
+const APPROACH: Readonly<{ across: Keys; bank: Keys }> = {
+  across: [[MARK.glides, 0], [4630, 30], [4850, -26], [LOOP.settles[0], 0]],
+  bank: [[MARK.glides, 0], [4535, 14], [4630, -23], [4750, 0], [4850, 22], [4968, -12], [LOOP.settles[0], 0]],
+};
 
 const FLOATS = 12, RADIANS = Math.PI / 180;
 
@@ -100,6 +104,24 @@ function write(into: Float64Array, slot: number, x: number, y: number, z: number
   into.set([x, y, z, ch * cr - ux * sr, -uy * sr, -sh * cr - uz * sr, ux * cr + ch * sr, uy * cr, uz * cr - sh * sr, sh * cp, sp, ch * cp], at);
 }
 
+function glideStations(): Float64Array {
+  const from = MARK.glides, span = LOOP.settles[0] - from, arc = new Float64Array(span + 1), stations = new Float64Array(span + 1);
+  let length = 0;
+  for (let i = 1; i <= span; i++) {
+    const v = from + i, across = smoothAt(APPROACH.across, v) - smoothAt(APPROACH.across, v - 1), rise = smoothAt(GLIDE, v) - smoothAt(GLIDE, v - 1);
+    length += Math.hypot(1, across, rise);
+    arc[i] = length;
+  }
+  let edge = 1;
+  for (let i = 0; i <= span; i++) {
+    const distance = length * (i / span);
+    while (edge < span && (arc[edge] ?? length) < distance) edge++;
+    const start = arc[edge - 1] ?? 0;
+    stations[i] = from + edge - 1 + (distance - start) / ((arc[edge] ?? length) - start);
+  }
+  return stations;
+}
+
 export function createVoyagePath(flat: Track, water: number): VoyagePath {
   const { metres, centre, past, dives } = VOYAGE, frame = blank(), downSlots = centre + past + 1, homeFrom = centre - past, homeSlots = metres - homeFrom + 1;
   const down = new Float64Array(downSlots * FLOATS), home = new Float64Array(homeSlots * FLOATS), { down: dive, home: back } = HEADING;
@@ -112,9 +134,12 @@ export function createVoyagePath(flat: Track, water: number): VoyagePath {
     y += Math.sin(pitch);
     z += Math.cos(turn) * Math.cos(pitch);
   }
+  const stations = glideStations();
   for (let v: number = MARK.glides; v <= metres; v++) {
-    const { x: px, z: pz, tx, tz } = frameAlong(flat, dives + v, frame), slope = smoothAt(GLIDE, v + 1) - smoothAt(GLIDE, v - 1);
-    write(home, v - homeFrom, px, smoothAt(GLIDE, v), pz, Math.atan2(tx, tz), Math.atan2(slope, 2), 0);
+    const at = stations[v - MARK.glides] ?? v, { x: px, z: pz, tx, tz, nx, nz } = frameAlong(flat, dives + at, frame);
+    const across = smoothAt(APPROACH.across, at), drift = smoothAt(APPROACH.across, at + 1) - smoothAt(APPROACH.across, at - 1);
+    const slope = smoothAt(GLIDE, at + 1) - smoothAt(GLIDE, at - 1), turn = Math.atan2(tx, tz) + Math.atan2(drift, 2);
+    write(home, v - homeFrom, px + nx * across, smoothAt(GLIDE, at), pz + nz * across, turn, Math.atan2(slope, Math.hypot(2, drift)), smoothAt(APPROACH.bank, at) * RADIANS);
   }
   const gate = frameAlong(flat, dives + MARK.glides, frame), course = Math.atan2(gate.tx, gate.tz);
   x = gate.x;

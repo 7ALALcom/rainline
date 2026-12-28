@@ -1,6 +1,6 @@
 import type { CarInput } from '../car.ts';
 import { clamp, damp, lerp, smoothstep } from '../math.ts';
-import { channelHalf, flightHeight, SEA_LEVEL, SKY } from './sky-way.ts';
+import { breakerAt, channelHalf, flightHeight, SEA_LEVEL, SKY } from './sky-way.ts';
 import { freshKit, type VoyageKit } from './voyage.ts';
 
 export type CraftKind = 'car' | 'plane' | 'boat' | 'sub' | 'drill' | 'ship';
@@ -58,6 +58,11 @@ const BEAM = {
   float: [[0.315, CRAFT_EXTENT.body], [0.4, 1.34], [0.48, 1.45], [0.57, 1.45], [0.648, CRAFT_EXTENT.float]],
 } as const;
 
+const SLALOM = {
+  sweeps: [[1435, 1500, 13], [1500, 1618, -26], [1618, 1683, 13], [1754, 1810, -9], [1810, 1866, 9]],
+  release: [0, 0.38],
+} as const;
+
 export const FLY = {
   speed: 60,
   boost: 72,
@@ -77,6 +82,9 @@ export const FLY = {
   bankSteer: 0.62,
   bankDrift: 0.2,
   bankRate: 5.2,
+  rollSpeed: 2.45,
+  anticipation: 0.3,
+  margin: 0.4,
   pitchShare: 0.82,
   pitchRate: 9,
   crab: 0.62,
@@ -96,6 +104,7 @@ export const FLOAT = {
   brakeRate: 1.5,
   driftShare: 0.34,
   driftRate: 2.6,
+  airSteering: 0.44,
   crab: 1.3,
   lead: 0.09,
   rides: [-0.42, 0.12],
@@ -116,6 +125,8 @@ export const FLOAT = {
   leanRate: 5,
   splashFade: 1.7,
   splashLeast: 1.6,
+  touch: 0.31,
+  lift: 0.46,
   splashDrag: 2.4,
   dragFrom: 0.7,
   dry: 0.4,
@@ -188,20 +199,31 @@ export function heldDrift(drift: number, lateral: number, room: number, turnBack
   return clamp(drift, (-room - lateral) * turnBack, (room - lateral) * turnBack);
 }
 
+export function skyDrift({ along, speed }: CraftPlace, steer: number): number {
+  for (const [from, to, metres] of SLALOM.sweeps) {
+    if (along < from) break;
+    if (along >= to) continue;
+    const phase = (along - from) / (to - from);
+    return (1 - smoothstep(...SLALOM.release, Math.abs(steer))) * speed * metres / (to - from) * (1 - Math.cos(phase * Math.PI * 2));
+  }
+  return 0;
+}
+
 export const chopAt = (along: number, lateral: number): number => FLOAT.chop.reduce((sum, [height, metres, slant]) => sum + height * Math.sin((along + lateral * slant) * Math.PI * 2 / metres), 0);
 
 export const chopSlope = (along: number, lateral: number): number => (chopAt(along + 1, lateral) - chopAt(along - 1, lateral)) / 2;
 
 export const seaRide = (speed: number): number => SEA_LEVEL + lerp(FLOAT.rides[0], FLOAT.rides[1], smoothstep(FLOAT.planes[0], FLOAT.planes[1], speed));
 
-const pulled = (speed: number, curvature: number): number => speed * speed * curvature / FLY.gravity;
+const pulled = (place: CraftPlace, curvature: number, before: number, steer: number, dt: number): number =>
+  place.speed * place.speed * curvature + (place.drift - before) / Math.max(dt, SPECK) * (1 - Math.abs(steer));
 
-export function glide(place: CraftPlace, curvature: number, dt: number): void {
-  place.along += place.speed / Math.max(FLY.tightest, 1 - place.lateral * curvature) * dt;
+export function glide(place: CraftPlace, curvature: number, dt: number, rate = 1): void {
+  place.along += place.speed / Math.max(FLY.tightest, 1 - place.lateral * curvature) * dt * rate;
   place.lateral += place.drift * dt;
 }
 
-export function stepPlane(craft: Craft, place: CraftPlace, curvature: number, input: CarInput, boosting: boolean, dt: number): void {
+export function stepPlane(craft: Craft, place: CraftPlace, curvature: number, input: CarInput, boosting: boolean, dt: number, sweep = 0): void {
   const { roll, thrust } = FLY, wish = boosting ? FLY.boost : input.brake > 0 ? lerp(FLY.speed, FLY.brake, input.brake) : lerp(FLY.coast, FLY.speed, input.throttle);
   place.speed = damp(place.speed, wish, FLY.speedRate, dt);
   if (craft.spin === 0 && input.handbrake && Math.abs(input.steer) > roll.from && craft.parts.wings === 1) craft.spin = Math.sign(input.steer) * Number.EPSILON;
@@ -210,37 +232,38 @@ export function stepPlane(craft: Craft, place: CraftPlace, curvature: number, in
     if (Math.abs(craft.spin) >= 1) craft.spin = 0;
   }
   const rolling = Math.sign(craft.spin) * Math.sin(Math.min(1, Math.abs(craft.spin)) * Math.PI) * roll.drift;
-  const wanted = heldDrift(input.steer * FLY.drift + rolling, place.lateral, craftRoom(place.along, craft.parts.wings), FLY.turnBack);
+  const wanted = heldDrift(input.steer * FLY.drift + rolling + sweep, place.lateral + place.drift * FLY.anticipation, craftRoom(place.along, craft.parts.wings) - FLY.margin, FLY.turnBack);
   const before = place.drift;
   place.drift = damp(place.drift, wanted, FLY.driftRate, dt);
   const height = flightHeight(place.along), rise = (flightHeight(place.along + 1) - height) * place.speed;
   craft.climb = clamp(craft.climb + ((height - craft.y) * FLY.spring + (rise - craft.climb) * FLY.damper) * dt, -FLY.climbMost, FLY.climbMost);
   craft.y += craft.climb * dt;
-  const turning = clamp(pulled(place.speed, curvature) * FLY.bankPerPull * FLY.gravity, -FLY.bankMost, FLY.bankMost), pulling = clamp((place.drift - before) / Math.max(dt, SPECK) / FLY.drift, -1, 1) * FLY.bankDrift;
-  craft.roll = damp(craft.roll, -(turning + input.steer * FLY.bankSteer + pulling) * craft.parts.wings, FLY.bankRate, dt);
+  const turning = clamp(pulled(place, curvature, before, input.steer, dt) * FLY.bankPerPull, -FLY.bankMost, FLY.bankMost), pulling = clamp((place.drift - before) / Math.max(dt, SPECK) / FLY.drift, -1, 1) * FLY.bankDrift;
+  const bank = -(turning + input.steer * FLY.bankSteer + pulling * Math.abs(input.steer)) * craft.parts.wings;
+  craft.roll += clamp(damp(craft.roll, bank, FLY.bankRate, dt) - craft.roll, -FLY.rollSpeed * dt, FLY.rollSpeed * dt);
   craft.pitch = damp(craft.pitch, -Math.atan2(craft.climb, place.speed) * FLY.pitchShare, FLY.pitchRate, dt);
   craft.thrust = damp(craft.thrust, (boosting ? 1 : thrust.idle + input.throttle * thrust.throttle) * craft.parts.jet, thrust.rate, dt);
   craft.afloat = damp(craft.afloat, 0, FLY.driesRate, dt);
   craft.splash = damp(craft.splash, 0, FLOAT.splashFade, dt);
 }
 
-export function stepBoat(craft: Craft, place: CraftPlace, curvature: number, floor: number, input: CarInput, boosting: boolean, dt: number): void {
+export function stepBoat(craft: Craft, place: CraftPlace, curvature: number, floor: number, input: CarInput, boosting: boolean, dt: number, sweep = 0, swell = breakerAt(place.along, place.lateral)): void {
   const wish = input.brake > 0 ? 0 : boosting ? FLOAT.boost : lerp(FLOAT.coast, FLOAT.speed, input.throttle);
   place.speed = Math.max(FLOAT.forward, damp(place.speed, wish, input.brake > 0 ? FLOAT.brakeRate * input.brake : input.throttle > 0 || boosting ? FLOAT.speedRate : FLOAT.coastRate, dt));
   place.speed = Math.max(FLOAT.forward, place.speed - craft.splash * FLOAT.splashDrag * smoothstep(FLOAT.speed * FLOAT.dragFrom, FLOAT.speed, place.speed) * dt);
-  const wanted = heldDrift(input.steer * place.speed * FLOAT.driftShare, place.lateral, craftRoom(place.along, craft.parts.wings), FLY.turnBack);
-  place.drift = damp(place.drift, wanted, FLOAT.driftRate, dt);
-  const planing = smoothstep(FLOAT.planes[0], FLOAT.planes[1], place.speed), level = Math.max(floor, seaRide(place.speed) + chopAt(place.along, place.lateral) * planing), under = level - craft.y, wet = smoothstep(-FLOAT.clear, 0, under);
-  const falling = -craft.climb;
-  craft.climb += (under > 0 ? under * FLOAT.spring - craft.climb * FLOAT.damper : -FLY.gravity * (1 - wet) + under * FLOAT.spring * wet - craft.climb * FLOAT.damper * wet) * dt;
-  if (under > 0 && craft.afloat < FLOAT.dry && falling > FLOAT.splashLeast) {
+  const wanted = heldDrift(input.steer * place.speed * FLOAT.driftShare + sweep, place.lateral + place.drift * FLY.anticipation, craftRoom(place.along, craft.parts.wings) - FLY.margin, FLY.turnBack), before = place.drift;
+  place.drift = damp(place.drift, wanted, FLOAT.driftRate * lerp(FLOAT.airSteering, 1, craft.afloat), dt);
+  const planing = smoothstep(FLOAT.planes[0], FLOAT.planes[1], place.speed), level = Math.max(floor, seaRide(place.speed) + swell + chopAt(place.along, place.lateral) * planing), under = level - craft.y, wet = smoothstep(-FLOAT.clear, 0, under);
+  const falling = -craft.climb, rise = swell > 0 ? Math.max(0, breakerAt(place.along + 1, place.lateral) - swell) * place.speed * FLOAT.lift : 0;
+  craft.climb += (wet * (under * FLOAT.spring + (rise - craft.climb) * FLOAT.damper) - FLY.gravity * (1 - wet)) * dt;
+  if (under > -FLOAT.touch && craft.afloat < FLOAT.dry && falling > FLOAT.splashLeast) {
     craft.splash = Math.max(craft.splash, falling);
     craft.climb *= FLOAT.slam;
   }
   craft.y = Math.max(floor, craft.y + craft.climb * dt);
   craft.afloat = damp(craft.afloat, wet, FLOAT.wetRate, dt);
   craft.splash = damp(craft.splash, 0, FLOAT.splashFade, dt);
-  const bow = FLOAT.bow * smoothstep(FLOAT.bowFrom[0], FLOAT.bowFrom[1], place.speed) + chopSlope(place.along, place.lateral) * FLOAT.slap * planing * wet, pull = clamp(pulled(place.speed, curvature) * FLOAT.leanPerPull * FLY.gravity, -FLOAT.leanMost, FLOAT.leanMost);
+  const bow = FLOAT.bow * smoothstep(FLOAT.bowFrom[0], FLOAT.bowFrom[1], place.speed) * craft.afloat + chopSlope(place.along, place.lateral) * FLOAT.slap * planing * wet, pull = clamp(pulled(place, curvature, before, input.steer, dt) * FLOAT.leanPerPull, -FLOAT.leanMost, FLOAT.leanMost);
   craft.pitch = damp(craft.pitch, -Math.atan2(craft.climb, Math.max(place.speed, FLOAT.pitchSpeed)) * FLOAT.pitchShare - bow, FLOAT.pitchRate, dt);
   craft.roll = damp(craft.roll, -(pull + input.steer * FLOAT.leanSteer), FLOAT.leanRate, dt);
   craft.thrust = damp(craft.thrust, (boosting ? 1 : input.throttle * FLOAT.thrust.throttle) * craft.parts.deck, FLOAT.thrust.rate, dt);

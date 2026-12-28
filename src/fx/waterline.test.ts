@@ -47,7 +47,7 @@ test('at full speed the boat runs over the flat sea the player sees: keel in, hu
     Object.assign(craft, { kind: 'boat', y: SEA_LEVEL + PLANING, afloat: 1, pitch: TRIM });
     while (place.along < SKY.slipFrom) {
       craftParts(place.along, craft.parts);
-      stepBoat(craft, place, 0, Number.NEGATIVE_INFINITY, { throttle: 1, brake: 0, steer: 0, handbrake: false, boost: boosting }, boosting, dt);
+      stepBoat(craft, place, 0, Number.NEGATIVE_INFINITY, { throttle: 1, brake: 0, steer: 0, handbrake: false, boost: boosting }, boosting, dt, 0, 0);
       place.along += place.speed * dt;
       const high = craft.y - SEA_LEVEL, lift = -Math.sin(craft.pitch), at = `${lateral} ${place.along.toFixed(0)} ${high.toFixed(2)}`;
       pitches.push(craft.pitch);
