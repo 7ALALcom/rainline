@@ -41,7 +41,7 @@ import { shutter as tierShutter } from './quality/shutter.ts';
 import { crashedLately, openGraphics, recoverGraphics } from './graphics-recovery.ts';
 import { holdsLess, ownDevice } from './small-pictures.ts';
 import { createShadowTwins, createSheets, LampsOf, partsIn, passMaterials, wearingAll } from './twin-materials.ts';
-import { createWarmUp, type Report } from './warm-up.ts';
+import { createWarmUp, type Priority, type Report, type Turn } from './warm-up.ts';
 import { drawAlone, type Drawn } from './draw-alone.ts';
 
 export function bloomThresholdFor(exposure: number): number {
@@ -225,7 +225,9 @@ export interface Stage {
   readonly linkOpening?: (grid: THREE.Scene) => void;
   compile(object: THREE.Object3D): Promise<void>;
   prepare(root: THREE.Object3D): Promise<void>;
-  settleIn(root: THREE.Object3D, priority?: 'background' | 'grid'): Promise<void>;
+  settleIn(root: THREE.Object3D, priority?: Priority): Promise<void>;
+  arrange(turn: Turn): void;
+  forget(root: THREE.Object3D): void;
   preparePasses(report?: Report): Promise<void>;
   alsoPrime(view: (() => void) | null): void;
   open(): void;
@@ -512,6 +514,8 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     async compile(object) { await Promise.all([compile(object), picturesSettled()]); },
     prepare: warmUp.prepare,
     settleIn: warmUp.settleIn,
+    arrange: warmUp.arrange,
+    forget: warmUp.forget,
     preparePasses,
     alsoPrime(view) { alsoPrimed = view; },
     open: warmUp.open,

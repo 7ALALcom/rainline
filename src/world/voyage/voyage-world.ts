@@ -6,6 +6,7 @@ import type { VoyageWay } from '../../../sim/mirage/voyage-way.ts';
 import { freshKit, MARK, type Realm as RealmName, type VoyageKit } from '../../../sim/mirage/voyage.ts';
 import type { Stage } from '../../render/stage.ts';
 import { holdsLess, ownDevice } from '../../render/small-pictures.ts';
+import { ROAD_ORDER } from '../road-order.ts';
 import { createTools, type OwnTools, type Realm, type RealmLight, type RealmMaker, type RealmView } from './realm.ts';
 import { createSeamVeil, WASH } from './seams.ts';
 import { createVoyageUniforms } from './voyage-light.ts';
@@ -21,11 +22,11 @@ export interface VoyageStep {
   readonly kit: VoyageKit;
 }
 
-export type VoyageStage = Pick<Stage, 'renderer' | 'camera' | 'settleIn' | 'hideFromAo' | 'resetShutter'>;
+export type VoyageStage = Pick<Stage, 'renderer' | 'camera' | 'settleIn' | 'forget' | 'hideFromAo' | 'resetShutter'>;
 
-const LOADING = { tries: 3 } as const;
+const LOADING = { tries: 3, breathMs: 12 } as const;
 const ORDER: readonly RealmName[] = ['sea', 'earth', 'space', 'home'];
-const breath = (): Promise<void> => new Promise((resume) => { setTimeout(resume, 0); });
+const breath = (): Promise<void> => new Promise((resume) => { setTimeout(resume, LOADING.breathMs); });
 
 export function realmShown(v: number, eyeHeight: number): RealmName | null {
   if (v < MARK.reef && eyeHeight > SEA_LEVEL) return null;
@@ -43,7 +44,7 @@ export function createVoyageWorld(stage: VoyageStage, makers: RealmMakers) {
   async function build(trip: VoyageWay): Promise<void> {
     const making = createTools(stage.renderer, trip.path, uniforms, holdsLess(ownDevice()));
     tools = making;
-    await stage.settleIn(veil.mesh);
+    const settling = [stage.settleIn(veil.mesh, ROAD_ORDER.trip)];
     for (const name of ORDER) {
       const steps = (await makers[name]())(making);
       let step = await steps.next();
@@ -62,8 +63,10 @@ export function createVoyageWorld(stage: VoyageStage, makers: RealmMakers) {
       group.add(realm.group);
       for (const overlay of realm.overlays ?? []) stage.hideFromAo(overlay);
       realms.set(name, realm);
-      await stage.settleIn(realm.group);
+      settling.push(stage.settleIn(realm.group, ROAD_ORDER.trip));
     }
+    await Promise.all(settling);
+    if (disposed) return;
     stage.hideFromAo(veil.mesh);
     ready = true;
   }
@@ -71,6 +74,7 @@ export function createVoyageWorld(stage: VoyageStage, makers: RealmMakers) {
   function clear(): void {
     for (const realm of realms.values()) {
       group.remove(realm.group);
+      stage.forget(realm.group);
       realm.dispose();
     }
     realms.clear();
@@ -129,6 +133,7 @@ export function createVoyageWorld(stage: VoyageStage, makers: RealmMakers) {
     dispose(): void {
       disposed = true;
       clear();
+      stage.forget(veil.mesh);
       veil.dispose();
     },
   };

@@ -42,6 +42,7 @@ import { playerRacer, rivalRacer } from './racers.ts';
 import { fleetCar } from './rival-fleet.ts';
 import { createRivalFx, rivalPools, type FxFrame, type RivalFx, type RivalPools } from './rival-fx.ts';
 import { loadRivalView, type RivalView } from './rival-view.ts';
+import { createRoadOrder, ROAD_ORDER } from './road-order.ts';
 import { createStagedHits, type StagedHits } from './staged-hits.ts';
 import { loadTrafficView, roadModels, type TrafficView } from './traffic-view.ts';
 
@@ -73,7 +74,7 @@ export function showRivalParticles({ overlays }: Pick<RivalPools, 'overlays'>): 
 }
 
 export interface RoadRaceOptions {
-  readonly stage: GridStage & Pick<Stage, 'camera' | 'hideFromAo' | 'setMovers' | 'firstPicture'>;
+  readonly stage: GridStage & Pick<Stage, 'camera' | 'hideFromAo' | 'setMovers' | 'firstPicture' | 'arrange'>;
   readonly hud: Pick<Hud, 'toast' | 'setRun' | 'onRun' | 'behindVeil' | 'setLoading'>;
   readonly capture: boolean;
   readonly search: string;
@@ -133,7 +134,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
   let over = false, staged: StagedHits | null = null, pools: RivalPools | null = null, fx: RivalFx | null = null;
 
   const opens = voyageAsked(search), waits = capture && !startsOnGrid(search), finishAt = (): number | null => (here && racing && laps ? laps * here.track.length : null);
-  const kit = fitOnce(() => here?.carVisual.fitVoyage?.((part) => stage.settleIn(part)));
+  const kit = fitOnce(() => here?.carVisual.fitVoyage?.((part) => stage.settleIn(part, ROAD_ORDER.trip)));
   const loadVoyage = async (): Promise<void> => {
     const trip = drive().prime();
     if (trip && here) await Promise.all([here.venue.voyage?.load(trip), kit.fit()]);
@@ -262,6 +263,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       road = here && createRoadTraffic(active.track, random);
       field = here && (field ?? createRivals(active.track, active.track.relief, RIVALS.grid.map((_, seat) => fleetCar(seat).id), () => drive().ways));
       hiddenFromAo.clear();
+      stage.arrange(createRoadOrder(active.track));
       if (here) addToGrid(stage, craftFx.group).catch((error: unknown) => console.error(error));
       if (here && opens) void stage.firstPicture.then(() => { if (here === active) drive().prime(); });
       hud.setRun(here && !capture ? run : null);

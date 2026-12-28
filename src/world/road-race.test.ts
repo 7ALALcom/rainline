@@ -48,6 +48,8 @@ test('opening prepares the placed cars and leaves hidden parts and spray for lat
   });
   effects.visible = folded.visible = true;
   warm.catchUp();
+  await new Promise((resolve) => { setImmediate(resolve); });
+  warm.catchUp();
   assert.deepEqual([folded.layers.mask, spray.layers.mask], [1, 1]);
 });
 

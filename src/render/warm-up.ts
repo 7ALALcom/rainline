@@ -3,10 +3,12 @@ import { isDrawn, type Drawn } from './draw-alone.ts';
 import type { Rest } from './gpu-rest.ts';
 import { keepOut, letIn } from './layer-hold.ts';
 
-export const WARM_UP = { materials: 3, atOnce: 8, compileBatches: 3, quickMs: 30, slowMs: 90, mostBatches: 16, quietMs: 40, expectedSteps: 120 } as const;
+export const WARM_UP = { materials: 3, atOnce: 8, compileBatches: 3, quickMs: 30, slowMs: 90, mostBatches: 16, quietMs: 40, quietAhead: 3, expectedSteps: 120, letInPerFrame: 2, longestCallMs: 1000 } as const;
 
 type Visit = (object: THREE.Object3D) => void;
 export type Report = (share: number) => void;
+export type Turn = (part: Drawn) => number;
+export type Priority = 'background' | 'grid' | { readonly at: number };
 
 export interface WarmTools {
   readonly parallel?: boolean;
@@ -19,13 +21,19 @@ export interface WarmTools {
   readonly pause?: (ms: number) => Promise<void>;
 }
 
+interface Call {
+  readonly from: number;
+  linked: boolean;
+}
+
 interface Batch {
   readonly parts: readonly Drawn[];
   readonly quiet: boolean;
+  readonly turn: number;
   readonly done: () => void;
 }
 
-const nothing = (): void => undefined;
+const nothing = (): void => undefined, anyTime: Turn = () => 0;
 const materialKey = ({ material }: Drawn): string => (Array.isArray(material) ? material : [material]).map(({ uuid }) => uuid).join('|');
 
 export class Selection extends THREE.Object3D {
@@ -56,14 +64,25 @@ function partsOf(root: THREE.Object3D, shown: boolean): Drawn[] {
   return parts;
 }
 
+function soonest<Item>(items: readonly Item[], turn: (item: Item) => number): Item | undefined {
+  let best: Item | undefined, least = Infinity;
+  for (const item of items) {
+    const at = turn(item);
+    if (best !== undefined && at >= least) continue;
+    best = item;
+    least = at;
+  }
+  return best;
+}
+
 function onStage(part: THREE.Object3D): boolean {
   for (let at: THREE.Object3D | null = part; at; at = at.parent) if (!at.visible) return false;
   return true;
 }
 
 export function createWarmUp({ parallel = false, compile, prime, rest, settled = () => Promise.resolve(), report = nothing, now = () => performance.now(), pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) }: WarmTools) {
-  const queue: Batch[] = [], late: Batch[] = [], ready: Batch[] = [], met = new WeakSet<Drawn>(), held = new Set<Drawn>(), rounds = new Set<Promise<void>>();
-  let waiting = new Set<Drawn>(), working: readonly Drawn[] = [], compiling = 0, priming = false, opened = false, awake = false, stride = 1, steps = 0, taken = 0;
+  const queue: Batch[] = [], late: Batch[] = [], ready: Batch[] = [], met = new WeakSet<Drawn>(), gone = new WeakSet<Drawn>(), calls = new WeakMap<Drawn, Call>(), held = new Set<Drawn>(), rounds = new Set<Promise<void>>(), working = new Set<Drawn>();
+  let waiting = new Set<Drawn>(), turns = new WeakMap<Drawn, number>(), turnFor = anyTime, sightCall: Call | undefined, compiling = 0, priming = false, opened = false, awake = false, stride = 1, steps = 0, taken = 0;
 
   const hold = (part: Drawn): void => {
     if (held.has(part)) return;
@@ -71,6 +90,25 @@ export function createWarmUp({ parallel = false, compile, prime, rest, settled =
     keepOut(part);
   };
   const release = (part: Drawn): void => { if (held.delete(part)) letIn(part); };
+  const turnOf = (parts: readonly Drawn[]): number => parts.reduce((least, part) => {
+    const at = turns.get(part) ?? turnFor(part);
+    turns.set(part, at);
+    return Math.min(least, at);
+  }, Infinity);
+  const hasLinked = (part: Drawn): boolean => calls.get(part)?.linked === true, isLinking = (part: Drawn): boolean => calls.get(part)?.linked === false;
+  const call = (parts: readonly Drawn[], progress?: Report): Promise<void> => {
+    const asked: Call = { from: now(), linked: false };
+    for (const part of parts) if (!hasLinked(part)) calls.set(part, asked);
+    return compile(new Selection(parts), progress).catch((error: unknown) => console.error(error)).then(() => { asked.linked = true; });
+  };
+  const isPending = (asked: Call | undefined): boolean => asked !== undefined && !asked.linked && now() - asked.from < WARM_UP.longestCallMs;
+  const mayEnter = (part: Drawn): boolean => calls.has(part) && !isPending(calls.get(part));
+  const wanted = (batches: readonly Batch[]): Batch[] => batches.flatMap((batch) => {
+    const parts = batch.parts.filter((part) => !gone.has(part));
+    if (parts.length > 0) return [{ ...batch, parts }];
+    batch.done();
+    return [];
+  });
   const stepped = ({ quiet }: Batch): void => {
     if (quiet || awake) return;
     taken++;
@@ -78,14 +116,20 @@ export function createWarmUp({ parallel = false, compile, prime, rest, settled =
   };
 
   const nextQuiet = (): Batch | undefined => {
-    if (!awake || compiling > 0 || priming || ready.length > 0) return undefined;
-    const called = late.shift();
-    if (called) return called;
-    const [parts] = byMaterial([...waiting]);
+    if (!awake || compiling + ready.length + (isPending(sightCall) ? 1 : 0) >= WARM_UP.quietAhead) return undefined;
+    const called = soonest(late, ({ turn }) => turn), parts = soonest(byMaterial([...waiting].filter((part) => !isLinking(part))), turnOf);
+    if (called && (!parts || called.turn <= turnOf(parts))) return late.splice(late.indexOf(called), 1)[0];
     if (!parts) return undefined;
-    for (const part of parts) waiting.delete(part);
-    working = parts;
-    return { parts, quiet: true, done: () => { parts.forEach(release); } };
+    for (const part of parts) {
+      waiting.delete(part);
+      working.add(part);
+    }
+    return { parts, quiet: true, turn: turnOf(parts), done: () => {
+      for (const part of parts) {
+        working.delete(part);
+        release(part);
+      }
+    } };
   };
 
   const primeReady = async (): Promise<void> => {
@@ -100,7 +144,8 @@ export function createWarmUp({ parallel = false, compile, prime, rest, settled =
         }
         continue;
       }
-      const batches = ready.splice(0, stride), from = now();
+      const quietFrom = ready.findIndex(({ quiet }) => quiet), batches = ready.splice(0, quietFrom < 0 ? stride : Math.max(1, Math.min(stride, quietFrom))), from = now();
+      if (batches.length === 0) continue;
       try {
         prime(batches.flatMap(({ parts }) => parts));
       } catch (error) {
@@ -120,9 +165,11 @@ export function createWarmUp({ parallel = false, compile, prime, rest, settled =
   };
 
   const pump = (): void => {
+    let quietly = false;
     while (compiling < WARM_UP.atOnce) {
-      const batch = queue.shift() ?? nextQuiet();
+      const batch: Batch | undefined = queue.shift() ?? (quietly ? undefined : nextQuiet());
       if (!batch) return;
+      quietly ||= batch.quiet;
       const batches = awake ? [batch] : [batch, ...queue.splice(0, parallel ? queue.length : WARM_UP.compileBatches - 1)];
       compiling++;
       let linked = 0;
@@ -133,19 +180,19 @@ export function createWarmUp({ parallel = false, compile, prime, rest, settled =
           if (next) stepped(next);
         }
       };
-      const selection = new Selection(batches.flatMap(({ parts }) => parts));
-      void compile(selection, parallel && !awake ? progress : undefined).catch((error: unknown) => console.error(error)).then(async () => {
+      const parts = batches.flatMap((each) => each.parts), known = batch.quiet && parts.every(hasLinked);
+      void (known ? Promise.resolve() : call(parts, parallel && !awake ? progress : undefined)).then(async () => {
         compiling--;
         progress(1);
-        ready.push(...batches);
-        if (queue.length > 0) pump();
+        ready.push(...wanted(batches));
+        if (awake || queue.length > 0) pump();
         await primeReady();
         pump();
       });
     }
   };
 
-  const enter = (parts: readonly Drawn[], quiet: boolean, size: number = WARM_UP.materials): Promise<void> => {
+  const enter = (parts: readonly Drawn[], quiet: boolean, size: number = WARM_UP.materials, needed?: number): Promise<void> => {
     const groups = byMaterial(parts), batches: Drawn[][] = [];
     for (let at = 0; at < groups.length; at += size) batches.push(groups.slice(at, at + size).flat());
     if (batches.length === 0) return Promise.resolve();
@@ -157,7 +204,7 @@ export function createWarmUp({ parallel = false, compile, prime, rest, settled =
         parts.forEach(release);
         finish();
       };
-      (quiet ? late : queue).push(...batches.map((batch): Batch => ({ parts: batch, quiet, done })));
+      (quiet ? late : queue).push(...batches.map((batch): Batch => ({ parts: batch, quiet, turn: quiet ? needed ?? turnOf(batch) : 0, done })));
     });
     if (!quiet) steps += batches.length * 2;
     rounds.add(round);
@@ -180,13 +227,26 @@ export function createWarmUp({ parallel = false, compile, prime, rest, settled =
         hold(part);
       }
       waiting = new Set([...hidden, ...waiting]);
+      turnOf(hidden);
       void enter(shown, false);
       await Promise.all(rounds);
     },
-    settleIn(root: THREE.Object3D, priority: 'background' | 'grid' = 'background'): Promise<void> {
+    settleIn(root: THREE.Object3D, priority: Priority = 'background'): Promise<void> {
       const parts = meet(partsOf(root, false));
       if (!awake) return enter(parts, false);
-      return priority === 'grid' ? enter(parts, false, WARM_UP.materials * WARM_UP.atOnce) : enter(parts, true, 1);
+      if (priority === 'grid') return enter(parts, false, WARM_UP.materials * WARM_UP.atOnce);
+      return enter(parts, true, 1, priority === 'background' ? undefined : priority.at);
+    },
+    arrange(turn: Turn): void {
+      turnFor = turn;
+      turns = new WeakMap();
+    },
+    forget(root: THREE.Object3D): void {
+      for (const part of partsOf(root, false)) {
+        gone.add(part);
+        if (waiting.delete(part)) release(part);
+      }
+      for (const line of [queue, late, ready]) line.push(...wanted(line.splice(0)));
     },
     open(): void {
       if (opened) return;
@@ -199,8 +259,14 @@ export function createWarmUp({ parallel = false, compile, prime, rest, settled =
     },
     catchUp(): void {
       if (held.size === 0) return;
-      for (const part of [...waiting, ...working]) {
-        if (!held.has(part) || !onStage(part)) continue;
+      const seen = byMaterial([...working, ...waiting].filter((part) => held.has(part) && onStage(part)));
+      const some = (which: (part: Drawn) => boolean): Drawn[] => seen.map((parts) => parts.filter(which)).filter((parts) => parts.length > 0).slice(0, WARM_UP.letInPerFrame).flat();
+      const unasked = isPending(sightCall) ? [] : some((part) => !calls.has(part)), [first] = unasked;
+      if (first) {
+        void call(unasked).then(pump);
+        sightCall = calls.get(first);
+      }
+      for (const part of some(mayEnter)) {
         waiting.delete(part);
         release(part);
       }
