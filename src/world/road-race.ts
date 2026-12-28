@@ -4,12 +4,12 @@ import type { Fixtures } from '../../sim/coastline/fixtures.ts';
 import type { CircuitDrive } from '../../sim/coastline/race.ts';
 import { clamp, mod } from '../../sim/math.ts';
 import type { CourseDrive } from '../../sim/mirage/course-drive.ts';
-import { voyageAsked } from '../road-route.ts';
+import { guideFirstLap, voyageAsked } from '../road-route.ts';
 import type { ForkWay } from '../../sim/mirage/sky-way.ts';
 import { isAloft } from '../../sim/mirage/craft.ts';
 import { onCrossing } from '../../sim/mirage/fold-ride.ts';
 import { followHump, HUMP } from '../../sim/mirage/hump.ts';
-import { RACE } from '../../sim/mirage/race-end.ts';
+import { lapDistance, RACE } from '../../sim/mirage/race-end.ts';
 import { createRoadCalls, placeText } from '../../sim/mirage/road-calls.ts';
 import { RoadContacts } from '../../sim/mirage/road-contacts.ts';
 import { spotOf } from '../../sim/mirage/road-place.ts';
@@ -55,6 +55,7 @@ export const ROAD_RACE = {
   captureSeed: 7,
   idleStep: 1 / 30,
   rivalHeight: 1.2,
+  tripAttempts: 3,
   spray: { full: 1, touch: 0.5 },
 } as const;
 
@@ -117,8 +118,16 @@ export function fitOnce(work: () => Promise<void> | undefined) {
   };
   return {
     get fitted() { return fitted; },
-    fit: (): Promise<void> => fitting ??= run().catch((error: unknown) => console.error(error)),
+    fit: (): Promise<void> => fitting ??= run().catch((error: unknown) => {
+      fitting = null;
+      console.error(error);
+    }),
   };
+}
+
+export async function prepareVoyage(load: () => Promise<void>, ready: () => boolean): Promise<boolean> {
+  for (let attempt = 0; attempt < ROAD_RACE.tripAttempts && !ready(); attempt++) await load();
+  return ready();
 }
 
 export function createRoadRace({ stage, hud, capture, search, drive, paint, bank, passed }: RoadRaceOptions) {
@@ -133,10 +142,14 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
   helm.rotation.order = 'YXZ';
   let over = false, staged: StagedHits | null = null, pools: RivalPools | null = null, fx: RivalFx | null = null;
 
-  const opens = voyageAsked(search), waits = capture && !startsOnGrid(search), finishAt = (): number | null => (here && racing && laps ? laps * here.track.length : null);
+  const opens = voyageAsked(search), guide = guideFirstLap(search, opens), waits = capture && !startsOnGrid(search);
+  let extended = false, loadingTrip = false;
+  const lapMetres = (length: number): number => lapDistance(length, racing && laps, extended);
+  const finishAt = (): number | null => (here && racing && laps ? laps * lapDistance(here.track.length, laps, guide) : null);
   const kit = fitOnce(() => here?.carVisual.fitVoyage?.((part) => stage.settleIn(part, ROAD_ORDER.trip)));
+  const prepared = (): boolean => kit.fitted && here?.venue.voyage?.ready === true;
   const loadVoyage = async (): Promise<void> => {
-    if (!waits) await stage.calm;
+    if (!guide && !waits) await stage.calm;
     const trip = drive().prime();
     if (trip && here) await Promise.all([here.venue.voyage?.load(trip), kit.fit()]);
   };
@@ -182,6 +195,8 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
   function reset(car: CarState, ride: CircuitDrive['ride']): void {
     const wanted = roadCast(search, !capture && run === 'race');
     last = { car, ride };
+    extended = false;
+    loadingTrip = false;
     over = false;
     contacts.forget();
     fx?.clear();
@@ -202,7 +217,11 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
   }
 
   const ready = async (): Promise<void> => {
-    await Promise.all([traffic ? carsLoading : null, racing ? rivalsLoading : null, waits && opens && drive().way.name !== 'bridge' ? loadVoyage() : null]);
+    if (here && opens && (guide || (waits && drive().way.name !== 'bridge'))) {
+      const available = await prepareVoyage(loadVoyage, prepared);
+      if (!available && guide) hud.toast('World trip unavailable. Short crossing open.', 'bad');
+    }
+    await Promise.all([traffic ? carsLoading : null, racing ? rivalsLoading : null]);
   };
 
   let changing = false, requested = 0;
@@ -251,6 +270,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     },
     get arcadeRun(): ArcadeRun | null { return startsOnGrid(search) ? arcadeRunOf(traffic !== null, racing !== null) : null; },
     get laps(): number | null { return racing && laps; },
+    lapMetres,
     get field(): readonly Rival[] { return racing?.rivals ?? []; },
     get lead(): number { return within(racing?.lead ?? 0); },
     get split(): number { return within(racing?.split ?? 0); },
@@ -272,10 +292,11 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     finish(): void {
       over = true;
       road?.close();
-      if (here && laps) racing?.retire(laps * here.track.length);
+      if (here && laps) racing?.retire(laps * lapMetres(here.track.length));
     },
     step(car: CarState, dt: number): void {
       if (!here) return;
+      if (guide && away()) extended = true;
       if (traffic) {
         const along = sampleAt(drive().circuit, car.trackIndex), pass = passBys.step(away() ? [] : traffic.vehicles, car.distance, car.lateral, car.vx * along.tx + car.vz * along.tz);
         if (pass) passed(pass.heavy, pass.intensity);
@@ -292,8 +313,12 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       const gone = here?.venue.voyage?.away === true;
       if (cars) cars.group.visible = traffic !== null && !gone;
       if (rivals) rivals.group.visible = racing !== null && !gone;
-      if (opens && running && !waits) void loadVoyage();
-      drive().plan(finishAt(), opens && !over && kit.fitted && here?.venue.voyage?.ready === true);
+      if (here && opens && running && !guide && !waits && !loadingTrip) {
+        loadingTrip = true;
+        void prepareVoyage(loadVoyage, prepared);
+      }
+      const available = opens && !over && prepared();
+      drive().plan(finishAt(), available, guide && available);
       if (!here) {
         stage.setMovers([]);
         return;

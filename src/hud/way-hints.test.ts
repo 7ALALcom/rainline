@@ -3,6 +3,23 @@ import { test } from 'node:test';
 import { fake, withFakeDom } from '../../test/fake-dom.ts';
 import { createWayHints, WAY_WORDS } from './way-hints.ts';
 
+test('a guided approach shows one destination and gives the choice back on the next approach', () => {
+  withFakeDom(() => {
+    for (const touch of [false, true]) {
+      const hints = createWayHints(touch), rows = fake(hints.element).byClass('way-hint');
+      const visible = (): string[] => rows.filter((row) => row.classes.has('on')).map((row) => row.textContent);
+      hints.write('guided', false, true);
+      assert.deepEqual(visible(), [WAY_WORDS.world + WAY_WORDS.assist]);
+      hints.write(null, false);
+      assert.deepEqual(visible(), []);
+      hints.write('right', false);
+      assert.deepEqual(visible(), [WAY_WORDS.left + WAY_WORDS.right]);
+      hints.write(null, true);
+      assert.deepEqual(visible(), [WAY_WORDS.tip[touch ? 1 : 0] + WAY_WORDS.rolls]);
+    }
+  });
+});
+
 test('the fork hint names both ways, marks the side the car is on and keeps it while it fades', () => {
   withFakeDom(() => {
     const hints = createWayHints(false), fork = fake(hints.element).byClass('fork')[0];

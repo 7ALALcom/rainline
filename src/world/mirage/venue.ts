@@ -140,7 +140,7 @@ function* assembleVenue(info: VenueInfo, stage: Stage, initiallyActive: boolean,
       last.set(view.x, 0, view.z);
       coast.update(station, night < 1, { x: view.x, z: view.z, eye, yaw: Math.atan2(ahead.x, ahead.z), detail: lerp(...MIRAGE.detail, Math.min(1, view.treeDetailMetres / MIRAGE.fullDetail)) });
       const lit = station > MIRAGE.cityFrom && station < WAVES.swap.until;
-      city.update(station, lit);
+      city.update(station, lit, view.route?.guided);
       monorail.update(station);
       settleBridge(station);
       bridge.update(moment.night, shared.uTime.value, pixels());

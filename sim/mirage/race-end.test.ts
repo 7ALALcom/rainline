@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createRaceEnd, RACE, type RaceEnd, type Runner } from './race-end.ts';
+import { createRaceEnd, lapDistance, RACE, type RaceEnd, type Runner } from './race-end.ts';
 
 const DT = 1 / 120, METRES = 3000, ME = RACE.player;
 const at = (seat: number, distance: number, speed = 50, returns = 0): Runner => ({ seat, distance, speed, returns });
@@ -12,6 +12,15 @@ function drive(end: RaceEnd, from: readonly Runner[], seconds: number): number |
   for (let i = 1; i <= Math.round(seconds / DT); i++) if (end.step(from.map((runner) => ({ ...runner, distance: runner.distance + runner.speed * i * DT })), DT)) done = i * DT;
   return done;
 }
+
+test('a single lap includes the extra distance earned on the voyage, finishing after the return', () => {
+  const trip = createRaceEnd(lapDistance(METRES, 1, true));
+  assert.equal(trip.step([at(ME, METRES + 1)], DT), false);
+  assert.equal(trip.step([at(ME, 2 * METRES)], DT), true);
+  assert.equal(lapDistance(METRES, 1, false), METRES);
+  assert.equal(lapDistance(METRES, 3, true), METRES);
+  assert.equal(lapDistance(METRES, null, true), METRES);
+});
 
 test('the race ends when the player crosses the last line and at no line before it', () => {
   const end = createRaceEnd(METRES);

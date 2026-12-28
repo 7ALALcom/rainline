@@ -410,8 +410,16 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
     if (!model) return;
     const kit = ownCraft(model, craftCloth, coatUniforms, { root, view: OWN_SHADOW });
     chassis.add(kit.group);
-    await settleIn(kit.group);
+    try {
+      await settleIn(kit.group);
+    } catch (error: unknown) {
+      chassis.remove(kit.group);
+      throw error;
+    }
     craft = kit;
+  }).catch((error: unknown) => {
+    craftFitting = null;
+    throw error;
   });
   const nitroGlow = new THREE.PointLight(CAR_LOOK.nitroGlowColour, 0, CAR_LOOK.nitroGlowReach, 2);
   nitroGlow.position.set(...CAR_LOOK.nitroGlowPosition);
@@ -534,9 +542,18 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
         const kit = step.value;
         chassis.add(kit.group);
         veils.add(kit.veils);
-        await settleIn(kit.group);
-        await settleIn(kit.veils);
+        try {
+          await settleIn(kit.group);
+          await settleIn(kit.veils);
+        } catch (error: unknown) {
+          chassis.remove(kit.group);
+          veils.remove(kit.veils);
+          throw error;
+        }
         voyage = kit;
+      }).catch((error: unknown) => {
+        voyageFitting = null;
+        throw error;
       });
       return voyageFitting;
     },

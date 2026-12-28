@@ -13,6 +13,7 @@ interface CallMark {
 }
 
 export type ForkSide = 'left' | 'right';
+export type ForkHint = ForkSide | 'guided';
 
 export const CRAFT_CALLS = {
   places: [
@@ -37,7 +38,7 @@ export const CRAFT_CALLS = {
   roll: { text: 'Barrel roll', tone: 'best' },
   rolled: 0.5,
   farthest: 24,
-  fork: { lane: -4.6, from: SKY.parts - 250, until: SKY.nose - 6, laps: 1, sign: [SKY.parts - 112, SKY.parts - 25] },
+  fork: { lane: -4.6, from: SKY.parts - 250, until: SKY.nose - 6, sign: [SKY.parts - 112, SKY.parts - 25] },
   tip: { from: SKY.leaps + 74, until: SKY.crosses - 60, flights: 1 },
   orbitTip: { from: VOYAGE.dives + MARK.space + 130, until: VOYAGE.dives + MARK.space + 470 },
   rollers: ['plane', 'ship', 'sub'],
@@ -47,17 +48,19 @@ export interface CallPlace {
   readonly way: WayName;
   readonly along: number;
   readonly lateral: number;
+  readonly guided?: boolean;
   readonly craft: Pick<Craft, 'kind' | 'spin'> | null;
 }
 
-export function headedFor({ way, along, lateral }: Pick<CallPlace, 'way' | 'along' | 'lateral'>): ForkSide {
+export function headedFor({ way, along, lateral, guided }: Pick<CallPlace, 'way' | 'along' | 'lateral' | 'guided'>): ForkSide {
+  if (guided) return 'left';
   return (along >= SKY.parts ? way !== 'bridge' : lateral > CRAFT_CALLS.fork.lane) ? 'left' : 'right';
 }
 
-export function forkSide(place: CallPlace, lap: number): ForkSide | null {
-  const { from, until, laps, sign } = CRAFT_CALLS.fork;
-  if (lap > laps || place.along < from || place.along >= until || (place.along >= sign[0] && place.along < sign[1])) return null;
-  return headedFor(place);
+export function forkHint(place: CallPlace): ForkHint | null {
+  const { from, until, sign } = CRAFT_CALLS.fork;
+  if (place.along < from || place.along >= until || (place.along >= sign[0] && place.along < sign[1])) return null;
+  return place.guided ? 'guided' : headedFor(place);
 }
 
 export function passed(before: number, now: number, marks: readonly CallMark[] = CRAFT_CALLS.places): CraftCall | null {

@@ -3,6 +3,10 @@ import { STATION } from './course.ts';
 
 export const RACE = { laps: 3, slowestPace: 14, player: -1 } as const;
 
+export function lapDistance(length: number, laps: number | null, roundTheWorld: boolean): number {
+  return laps === 1 && roundTheWorld ? length + length : length;
+}
+
 export const PARADE = { speed: 39, leap: 57, gather: [1196, STATION.rampFrom - 50], settle: [STATION.rampTo, STATION.shoreFrom - 60] } as const;
 
 export function paradeSpeed(station: number): number {
@@ -26,7 +30,7 @@ export interface Standing {
 
 export interface RaceEnd {
   readonly seconds: number;
-  step(runners: readonly Runner[], dt: number): boolean;
+  step(runners: readonly Runner[], dt: number, finishMetres?: number): boolean;
   standings(): readonly Standing[];
 }
 
@@ -47,7 +51,11 @@ export function createRaceEnd(metres: number): RaceEnd {
   let seconds = 0;
   return {
     get seconds() { return seconds; },
-    step(runners, dt) {
+    step(runners, dt, finishMetres = metres) {
+      if (finishMetres !== metres) {
+        metres = finishMetres;
+        for (const entry of entries.values()) entry.crossed = null;
+      }
       seconds += dt;
       let done = false;
       for (const { seat, distance, speed, returns } of runners) {

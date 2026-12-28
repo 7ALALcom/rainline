@@ -5,9 +5,9 @@ import type { VoyageKit } from '../../../sim/mirage/voyage.ts';
 import { lerp } from '../../../sim/math.ts';
 import { PROBE } from '../../render/vehicle-probe.ts';
 import type { GradeLook } from '../../render/world-grade.ts';
-import { skyEnvironment } from '../../render/sky-environment.ts';
+import { skyCollection } from '../../render/sky-environment.ts';
 import { plainTexture } from '../mirage/land.ts';
-import { createSkyPainter, type Paint } from './painted-sky.ts';
+import { createSkyPainter, PAINTED, type Paint } from './painted-sky.ts';
 import { GLOWS, type Glow, type VoyageUniforms } from './voyage-light.ts';
 
 export interface RealmLight {
@@ -70,7 +70,7 @@ export interface OwnTools extends RealmTools {
 export type RealmMaker = (tools: RealmTools) => AsyncGenerator<void, Realm>;
 
 export function createTools(renderer: THREE.WebGLRenderer, path: VoyagePath, uniforms: VoyageUniforms, light: boolean): OwnTools {
-  const skies: THREE.Texture[] = [], painter = createSkyPainter((sky, sigma, near, far) => skyEnvironment(renderer, sky, sigma, near, far));
+  const skies = skyCollection(renderer, light ? PAINTED.wide : undefined), painter = createSkyPainter(skies.capture);
   return {
     path, uniforms, light,
     async picture(url, { colour = false, tiles = true, anisotropy = 4 } = {}) {
@@ -78,13 +78,9 @@ export function createTools(renderer: THREE.WebGLRenderer, path: VoyagePath, uni
       texture.anisotropy = light ? 1 : anisotropy;
       return texture;
     },
-    environment(paint) {
-      const sky = painter.paint(paint);
-      skies.push(sky);
-      return sky;
-    },
+    environment: painter.paint,
     dispose() {
-      for (const { renderTarget } of skies.splice(0)) renderTarget?.dispose();
+      skies.dispose();
       painter.dispose();
     },
   };

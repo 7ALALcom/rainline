@@ -9,7 +9,7 @@ import { voyageAlong } from '../sim/mirage/voyage-path.ts';
 import { locate, sampleAt } from '../sim/track.ts';
 import { debrisFloor } from './fx/debris-floor.ts';
 import { crashedLately } from './render/graphics-recovery.ts';
-import { holdsLess, ownDevice, type Device } from './render/small-pictures.ts';
+import { captureModeOf, startsOnGrid } from './capture-mode.ts';
 
 export const ROAD_ROUTE = { cameraRoom: 1, slipMetres: 40 } as const;
 
@@ -24,6 +24,7 @@ export interface Route {
   readonly ahead: number;
   readonly split: number;
   readonly world?: boolean;
+  readonly guided?: boolean;
 }
 
 export interface Fronts {
@@ -40,10 +41,16 @@ export function wayAsked(search: string): WayName {
 
 export const forkAsked = (search: string): ForkWay => (wayAsked(search) === 'bridge' ? 'bridge' : 'sky');
 
-export function voyageAsked(search: string, on: Device = ownDevice(), crashed = crashedLately()): boolean {
+export function voyageAsked(search: string, crashed = crashedLately()): boolean {
   const asked = new URLSearchParams(search).get('voyage');
   if (wayAsked(search) === 'voyage') return true;
-  return asked === null ? VOYAGE.open && !holdsLess(on) && !crashed : asked !== '0';
+  return asked === null ? VOYAGE.open && !crashed : asked !== '0';
+}
+
+export function guideFirstLap(search: string, opens: boolean): boolean {
+  if (!opens || new URLSearchParams(search).get('route') === 'bridge') return false;
+  const mode = captureModeOf(search);
+  return mode === null || (mode === 'lap' && startsOnGrid(search));
 }
 
 export const tripOf = ({ way, along }: Pick<Route, 'way' | 'along'>): number | null => (way === 'voyage' ? voyageAlong(along) : null);
@@ -53,7 +60,7 @@ const overWater = ({ way }: CourseDrive, along: number): boolean => way.name ===
 export function routeOf(drive: CourseDrive, car: CarState, x: number, z: number, { lead, split }: Fronts = ALONE): Route {
   const { way, circuit, home } = drive, sample = sampleAt(circuit, car.trackIndex);
   const along = mod(sample.s + (x - sample.x) * sample.tx + (z - sample.z) * sample.tz, circuit.length), station = way.toMain(along);
-  return { way: way.name, along, station, index: way === home ? car.trackIndex : Math.round(station / home.track.spacing), lateral: car.lateral, height: drive.ride.bodyY, craft: drive.ride.craft, ahead: lead, split, world: drive.travels(car) };
+  return { way: way.name, along, station, index: way === home ? car.trackIndex : Math.round(station / home.track.spacing), lateral: car.lateral, height: drive.ride.bodyY, craft: drive.ride.craft, ahead: lead, split, world: drive.travels(car), guided: drive.guiding(car) };
 }
 
 export function confineToRoad(position: THREE.Vector3, drive: CourseDrive, car: CarState): number {

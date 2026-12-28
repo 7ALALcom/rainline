@@ -6,6 +6,7 @@ import { LIGHT_BOARD, lightBoard } from './signs.ts';
 export const JUMP_BOARD = {
   bright: 3.4,
   split: 59,
+  trip: { words: ['ROUND THE', 'WORLD'], font: '700 20px Arial, Helvetica, sans-serif', lines: [13, 36], centre: 92, width: 98, globe: { x: 21, y: 24, radius: 17, stroke: 2 } },
   sky: { font: '700 20px Arial, Helvetica, sans-serif', left: 20, wide: 37, lines: [13, 36], arrow: { tip: [2, 8], long: 17, head: 12, thick: 4.4 }, tone: { on: '#a08f78', core: '#a99f8e' } },
   bridge: { font: '700 15px Arial, Helvetica, sans-serif', left: 65, wide: 77, lines: [8.5, 24.5, 40.5], arrow: { at: 135, top: 2, long: 12, head: 5, thick: 3.2 } },
   rule: [2, 46],
@@ -45,11 +46,31 @@ function drawBoard(context: CanvasRenderingContext2D, units: Units): void {
 
 const boardOf = (units: Units): THREE.CanvasTexture => lightBoard((context) => drawBoard(context, units), (column) => (column < JUMP_BOARD.split ? JUMP_BOARD.sky.tone : LIGHT_BOARD));
 
-export function jumpBoardMaterial(units: { readonly current: Units; onChange(handler: (units: Units) => void): void }): THREE.MeshBasicMaterial {
-  const material = new THREE.MeshBasicMaterial({ map: boardOf(units.current), color: new THREE.Color().setScalar(JUMP_BOARD.bright) });
+export function drawTrip(context: CanvasRenderingContext2D): void {
+  const { font, words, lines, centre, width, globe: { x, y, radius, stroke } } = JUMP_BOARD.trip;
+  context.textAlign = 'center';
+  context.font = font;
+  words.forEach((word, i) => context.fillText(word, centre, lines[i] ?? 0, width));
+  context.lineWidth = stroke;
+  for (const [rx, ry] of [[radius, radius], [radius / 2, radius], [radius, radius / 2]] as const) {
+    context.beginPath();
+    context.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    context.stroke();
+  }
+}
+
+export function jumpBoard(units: { readonly current: Units; onChange(handler: (units: Units) => void): void }) {
+  const trip = lightBoard(drawTrip, () => JUMP_BOARD.sky.tone);
+  let choice = boardOf(units.current);
+  const material = new THREE.MeshBasicMaterial({ map: choice, color: new THREE.Color().setScalar(JUMP_BOARD.bright) });
   units.onChange((next) => {
-    material.map?.dispose();
-    material.map = boardOf(next);
+    choice.dispose();
+    choice = boardOf(next);
+    if (material.map !== trip) material.map = choice;
   });
-  return material;
+  material.addEventListener('dispose', () => {
+    trip.dispose();
+    choice.dispose();
+  });
+  return { material, update(guided: boolean) { material.map = guided ? trip : choice; } };
 }

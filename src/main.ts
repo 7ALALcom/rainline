@@ -481,9 +481,10 @@ async function boot(): Promise<void> {
       hud.toast('Drift lost', 'bad');
     }
 
-    const raceEvent = active.roam ? null : stepRace(race, car.distance, active.track.length, STEP);
+    const lapMetres = road.lapMetres(active.track.length);
+    const raceEvent = active.roam ? null : stepRace(race, car.distance, lapMetres, STEP);
     if (raceEvent?.kind === 'lap' && !finish.over && road.arcadeRun) active.arcade.lap(raceEvent.seconds, 0, road.arcadeRun);
-    finish.step({ car, race, drift, lapMetres: active.track.length }, STEP);
+    finish.step({ car, race, drift, lapMetres }, STEP);
     if (raceEvent?.kind === 'lap' && !finish.over) {
       const repaired = car.damage > 0 || debris.count > 0;
       mend();

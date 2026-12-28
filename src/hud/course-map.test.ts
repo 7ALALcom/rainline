@@ -107,6 +107,19 @@ test('what is driven skips the part of the course the other way went around', ()
   assert.equal(doneDashes(0.6, null), '0.6000 1');
 });
 
+test('the map highlights the guided route before the fork without marking it as driven', () => {
+  withFakeDom(() => {
+    const map = createCourseMap(), element = fake(map.element), [bridge, sky] = element.byClass('side');
+    map.setCourse(MIRAGE);
+    for (const guided of [false, true, false]) {
+      map.update(0.2, 1 / 60, true, [], { way: 'bridge', along: TRACK.length * 0.2, guided });
+      assert.deepEqual([bridge?.classes.has('thin'), sky?.classes.has('thin')], [guided, !guided]);
+      assert.equal(element.byClass('done')[1]?.getAttribute('opacity'), '0');
+      assert.equal(element.byClass('done')[0]?.getAttribute('stroke-dasharray'), '0.2000 1');
+    }
+  });
+});
+
 test('the mark follows the way the car is on, over both ends of it, without a jump', () => {
   withFakeDom(() => {
     const map = createCourseMap(), element = fake(map.element), { points, branch } = fitCourse(MIRAGE.outline, COURSE_MAP.size, COURSE_MAP.inset, MIRAGE.branch?.outline);

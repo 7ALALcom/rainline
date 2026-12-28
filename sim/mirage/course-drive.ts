@@ -3,32 +3,59 @@ import { finishCarStep } from '../coastline/drive.ts';
 import type { Fixtures } from '../coastline/fixtures.ts';
 import { STRADA, type Garage } from '../coastline/garage.ts';
 import { createCircuitDrive } from '../coastline/race.ts';
-import { clamp, damp, lerp, mod, wrapAngle } from '../math.ts';
+import { clamp, damp, lerp, mod, smoothstep, wrapAngle } from '../math.ts';
 import { frameAlong, locate, sampleAt, type Track } from '../track.ts';
 import { clearParts, craftKindAt, craftParts, createCraft, FLOAT, FLY, glide, seaRide, SPECK, stepBoat, stepPlane, type CraftPlace } from './craft.ts';
 import { settleHump } from './hump.ts';
-import { foldPatch } from './fold-ride.ts';
-import { flightHeight, GORE, overFork, SKY, createWays, type Way, type WayName, type Ways } from './sky-way.ts';
+import { foldPatch, streetCurvature } from './fold-ride.ts';
+import { flightHeight, GORE, overFork, SKY, SKY_LINE, createWays, type Way, type WayName, type Ways } from './sky-way.ts';
 import { voyageAlong } from './voyage-path.ts';
 import { stepVoyage, voyageLead, voyageYaw, type VoyageLead } from './voyage-ride.ts';
 import { createVoyageWay, voyageFits, type VoyageWay } from './voyage-way.ts';
 import { clearKit, MARK, VOYAGE, voyageKind, voyagePace, voyageParts } from './voyage.ts';
 
 export const HAND_OVER = { leastSpeed: 34, yawRate: 5, leadRate: 7, steerRate: 11, crabRate: 3.5, tangled: 0.3, slack: 3 } as const;
+const RAMP_GUIDE = { ease: [1170, 1190], lead: 0.15, room: 2.8, pull: 6, damping: 4.5, response: 0.75, minimum: 7, shortest: 10, opening: 4, margin: 1 } as const;
 
 export type CourseDrive = Awaited<ReturnType<typeof createCourseDrive>>;
 
 const straightOn = (track: Track): Way => ({ name: 'bridge', track, toMain: (along) => along, fromMain: (station) => station });
+
+function firstApproach(track: Track, start: number): Track {
+  const { relief } = track;
+  if (!relief?.sides) return track;
+  const { shortest, opening, margin } = RAMP_GUIDE;
+  const from = start >= SKY.parts ? SKY_LINE.leaves : Math.max(start, SKY_LINE.leaves), end = SKY.parts - GORE.early - margin;
+  if (end - from < shortest) return track;
+  const guide = [{ station: from, offset: track.wallOffset }, { station: end, offset: opening }, { station: SKY.parts, offset: opening }];
+  const sides = { left: relief.sides.left, right: [guide, ...relief.sides.right] };
+  return { ...track, relief: { ...relief, gentle: [from, GORE.meets], snug: [from, GORE.meets], sides } };
+}
 
 export async function createCourseDrive(road: Track, branches: boolean, garage: Garage = STRADA) {
   const ways: Ways | null = branches ? createWays(road) : null, home = ways?.bridge ?? straightOn(road);
   const inner = await createCircuitDrive(home.track, garage, branches ? foldPatch : undefined), { ride } = inner, craft = createCraft();
   const place: CraftPlace = { along: 0, lateral: 0, speed: 0, drift: 0 }, frame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
   const nose: VoyageLead = { turn: 0, rise: 0 };
-  let way: Way = home, afloat = false, askew = 0, swum = 0, trip: VoyageWay | null = null, finish: number | null = null, open = false, landed = Number.NaN;
+  let approach = firstApproach(home.track, 0);
+  let way: Way = home, afloat = false, askew = 0, swum = 0, trip: VoyageWay | null = null, finish: number | null = null, open = false, landed = Number.NaN, guideFirst = false;
 
   const voyage = (): VoyageWay => (trip ??= createVoyageWay(road, (ways ?? { sky: home }).sky));
   const stationOf = (car: CarState): number => way.toMain(car.progress);
+  const guiding = (car: CarState): boolean => guideFirst && ways !== null && way !== trip && car.distance < road.length && (car.progress < SKY.leaps || car.distance < 0 && car.progress > SKY.merges);
+
+  function towardRamp(car: CarState, input: CarInput): CarInput {
+    if (!ways || !guiding(car) || car.progress <= RAMP_GUIDE.ease[0] || car.progress >= SKY.leaps) return input;
+    const { ease, lead, room, pull, damping, response, minimum } = RAMP_GUIDE;
+    const ahead = car.progress >= SKY_LINE.leaves, track = ahead ? ways.sky.track : road;
+    const seat = ahead && way === home ? locate(track, car.x, car.z, car.trackIndex) : { index: car.trackIndex, lateral: car.lateral };
+    const here = sampleAt(track, seat.index), speed = Math.max(car.speed, minimum);
+    const bend = ahead ? sampleAt(track, seat.index + Math.round(lead * speed / track.spacing)).curvature : streetCurvature(track, car.progress);
+    const side = car.vx * here.nx + car.vz * here.nz;
+    const turn = bend * speed * speed + pull * (room * input.steer - seat.lateral) - damping * side;
+    const steer = clamp((turn + response * (turn - car.yawRate * speed)) / garage.road.tyreAcceleration, -1, 1);
+    return { ...input, steer: lerp(input.steer, steer, smoothstep(...ease, car.progress)) };
+  }
 
   function settle(car: CarState): void {
     const metres = way.raced?.(car.progress) ?? stationOf(car);
@@ -153,7 +180,7 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
     if (aloft && !afloat) board(car);
     if (!aloft && afloat) land(car);
     if (aloft) sail(car, input, dt, fixtures);
-    else inner.step(car, input, way.track, dt, wetness, fixtures);
+    else inner.step(car, towardRamp(car, input), way === home && guiding(car) ? approach : way.track, dt, wetness, fixtures);
     if (!ways) return;
     if (!aloft) {
       craft.kind = 'car';
@@ -173,6 +200,7 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
 
   function reset(car: CarState): void {
     settleHump(car.distance);
+    if (ways) approach = firstApproach(home.track, car.progress);
     inner.reset(car, way.track);
     afloat = false;
     Object.assign(craft, createCraft(), { parts: craft.parts, kit: craft.kit });
@@ -220,7 +248,8 @@ export async function createCourseDrive(road: Track, branches: boolean, garage: 
     ways, home, ride, step, reset, enter, stationOf, dispose: inner.dispose,
     get trip(): VoyageWay | null { return trip; },
     get voyage(): VoyageWay | null { return way === trip ? trip : null; },
-    plan(metres: number | null, opens = false): void { finish = metres; open = opens; },
+    guiding,
+    plan(metres: number | null, opens = false, guide = false): void { finish = metres; open = opens; guideFirst = guide; },
     travels: (car: CarState): boolean => open && ways !== null && way !== trip && voyageFits(voyage(), car.distance + Math.max(0, ways.sky.toMain(VOYAGE.dives) - stationOf(car)), finish),
     prime: (): VoyageWay | null => (ways ? voyage() : null),
     sampleRide: (index: number, x: number, z: number, yaw: number) => inner.sampleRide(index, x, z, yaw, way.track),

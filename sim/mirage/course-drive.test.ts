@@ -5,7 +5,7 @@ import { createKeyboardDriver } from '../circuit-driver.ts';
 import { wrapAngle } from '../math.ts';
 import { buildTrack, type Track } from '../track.ts';
 import { MIRAGE_COAST } from './course.ts';
-import { createCourseDrive } from './course-drive.ts';
+import { createCourseDrive, type CourseDrive } from './course-drive.ts';
 import { seaRide } from './craft.ts';
 import { SKY } from './sky-way.ts';
 
@@ -92,4 +92,60 @@ test('a car that keeps right at the fork stays on the bridge', async () => {
   const rows = await run(1240, 52, -8, 1500, () => () => ({ ...IDLE_INPUT, throttle: 1 }));
   assert.ok(rows.every(({ way, kind }) => way === 'bridge' && kind === 'car'));
   assert.ok(SKY.nose > SKY.parts);
+});
+
+function approach(course: CourseDrive, at: number, lane: number, speed: number, lap = 1) {
+  const car = createCar(track);
+  moveAlongTrack(car, track, at);
+  course.enter(car, 'bridge');
+  car.distance += lap * track.length;
+  car.x += lane * Math.cos(car.yaw);
+  car.z -= lane * Math.sin(car.yaw);
+  Object.assign(car, { lateral: lane, vx: Math.sin(car.yaw) * speed, vz: Math.cos(car.yaw) * speed, speed, forwardSpeed: speed });
+  course.reset(car);
+  return car;
+}
+
+test('the first fork leads every lane to the voyage, even with steering held toward the bridge', async () => {
+  const course = await createCourseDrive(track, true);
+  try {
+    for (const [from, lane, speed, steer] of [[1150, -10, 45, -1], [1190, 0, 52, 0], [1210, 10, 36, 1], [1240, -10, 78, -1]] as const) {
+      const car = approach(course, from, lane, speed), kinds = new Set<string>();
+      for (let time = 0; time < 40; time += STEP) {
+        const { x, z } = car;
+        course.plan(3 * track.length, car.progress >= SKY.splashes, true);
+        if (car.progress < SKY.nose) assert.ok(course.guiding(car));
+        const kind = course.ride.craft?.kind ?? 'car';
+        kinds.add(kind);
+        if (kind === 'sub') break;
+        if (kind === 'plane') assert.equal(course.guiding(car), false);
+        course.step(car, { ...IDLE_INPUT, throttle: 1, steer: kind === 'car' ? steer : 0, boost: speed > 70 }, track, STEP, 0);
+        assert.ok(Math.hypot(car.x - x, car.z - z) < 1.2, `step at ${car.progress}, lane ${lane}`);
+      }
+      assert.deepEqual([...kinds], ['car', 'plane', 'boat', 'sub']);
+    }
+  } finally {
+    course.dispose();
+  }
+});
+
+test('the guide leaves pedals under player control and restores the fork on later laps and opt-out', async () => {
+  const course = await createCourseDrive(track, true);
+  try {
+    course.plan(3 * track.length, true, true);
+    assert.equal(course.guiding(createCar(track)), true);
+    const slowing = approach(course, 1208, 0, 32);
+    for (let i = 0; i < 60; i++) course.step(slowing, { ...IDLE_INPUT, brake: 1 }, track, STEP, 0);
+    assert.ok(slowing.speed < 30);
+    for (const [lap, guided] of [[2, true], [1, false]] as const) {
+      const car = approach(course, 1240, -8, 52, lap);
+      course.plan(3 * track.length, true, guided);
+      assert.equal(course.guiding(car), false);
+      for (let time = 0; time < 4 && car.progress < SKY.climbs; time += STEP) course.step(car, { ...IDLE_INPUT, throttle: 1 }, track, STEP, 0);
+      assert.ok(car.progress >= SKY.nose);
+      assert.equal(course.way.name, 'bridge');
+    }
+  } finally {
+    course.dispose();
+  }
 });

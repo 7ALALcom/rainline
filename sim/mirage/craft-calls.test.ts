@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildTrack } from '../track.ts';
 import { MIRAGE_COAST } from './course.ts';
-import { CRAFT_CALLS, createCraftCalls, forkSide, headedFor, passed, type CallPlace } from './craft-calls.ts';
+import { CRAFT_CALLS, createCraftCalls, forkHint, headedFor, passed, type CallPlace } from './craft-calls.ts';
 import { createWays, GORE, overFork, SKY } from './sky-way.ts';
 import { VOYAGE } from './voyage.ts';
 
@@ -37,18 +37,31 @@ test('a finished barrel roll is called, a broken one is not', () => {
   assert.equal(caller.step(at(along)), null);
 });
 
-test('the fork is explained in the first lap only, with the side the car is on', () => {
+test('the fork names the side of the car whenever the driver chooses a route', () => {
   const before = SKY.parts - 160;
-  assert.equal(forkSide(at(before, { way: 'bridge', lateral: 2 }), 1), 'left');
-  assert.equal(forkSide(at(before, { way: 'bridge', lateral: -6.4 }), 1), 'right');
-  assert.equal(forkSide(at(before, { way: 'bridge' }), 2), null);
-  assert.equal(forkSide(at(SKY.parts + 20, { way: 'bridge', lateral: 8 }), 0), 'right');
-  assert.equal(forkSide(at(SKY.parts + 20), 1), 'left');
-  assert.equal(forkSide(at(SKY.nose + 20), 1), null);
+  assert.equal(forkHint(at(before, { way: 'bridge', lateral: 2 })), 'left');
+  assert.equal(forkHint(at(before, { way: 'bridge', lateral: -6.4 })), 'right');
+  assert.equal(forkHint(at(SKY.parts + 20, { way: 'bridge', lateral: 8 })), 'right');
+  assert.equal(forkHint(at(SKY.parts + 20)), 'left');
+  assert.equal(forkHint(at(SKY.nose + 20)), null);
+});
+
+test('steering assist announces the voyage in either lane and never asks for bridge speed', () => {
+  const { from, until, sign } = CRAFT_CALLS.fork;
+  for (const lateral of [-7, 0, 7]) {
+    const guided = (along: number): CallPlace => at(along, { way: 'bridge', guided: true, lateral });
+    assert.equal(forkHint(guided(from - 1)), null);
+    assert.equal(forkHint(guided(from)), 'guided');
+    assert.equal(forkHint(guided(sign[0])), null);
+    assert.equal(forkHint(guided(sign[1])), 'guided');
+    assert.equal(forkHint(guided(until)), null);
+    assert.equal(headedFor(guided(SKY.parts - 1)), 'left');
+    assert.equal(headedFor(guided(SKY.parts + 1)), 'left');
+  }
 });
 
 test('the hint steps aside while the big sign over the road says the same, and is back before the ways part', () => {
-  const shown = (along: number): boolean => forkSide(at(along, { way: 'bridge', lateral: 2 }), 1) !== null, { from, sign } = CRAFT_CALLS.fork;
+  const shown = (along: number): boolean => forkHint(at(along, { way: 'bridge', lateral: 2 })) !== null, { from, sign } = CRAFT_CALLS.fork;
   assert.ok(shown(from) && shown(sign[0] - 0.1) && !shown(sign[0]) && !shown(sign[1] - 0.1) && shown(sign[1]) && shown(SKY.parts));
   assert.ok(sign[0] - from > 100, 'long enough to read it first');
 });
@@ -80,7 +93,7 @@ test('the trip round the world calls each of its worlds once and in order', () =
     assert.deepEqual(said, CRAFT_CALLS.trip.map(({ call }) => call.text));
   }
   assert.equal(headedFor(at(VOYAGE.dives + 500, { way: 'voyage' })), 'left');
-  assert.equal(forkSide(at(VOYAGE.dives + 500, { way: 'voyage' }), 1), null);
+  assert.equal(forkHint(at(VOYAGE.dives + 500, { way: 'voyage' })), null);
 });
 
 test('the roll is offered once in orbit and counts for the ship and the submarine too', () => {

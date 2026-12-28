@@ -128,13 +128,14 @@ export function createRaceFinish(
     step(run, dt) {
       const { laps } = road, { car, race, lapMetres } = run;
       if (!laps) return;
-      end ??= createRaceEnd(laps * lapMetres);
+      const finishMetres = laps * lapMetres;
+      end ??= createRaceEnd(finishMetres);
       if (phase === 'running' && !lastLapCalled && laps > 1 && race.lap === laps) {
         lastLapCalled = true;
         hud.announce('Final lap');
         host.play('countdown-go', FINISH.lastLapVolume);
       }
-      if (end.step([{ seat: RACE.player, distance: car.distance, speed: car.speed, returns: 0 }, ...road.field], dt) && phase === 'running') finish(run, laps, end.standings());
+      if (end.step([{ seat: RACE.player, distance: car.distance, speed: car.speed, returns: 0 }, ...road.field], dt, finishMetres) && phase === 'running') finish(run, laps, end.standings());
     },
     frame(dt) {
       if (phase === 'running') return;

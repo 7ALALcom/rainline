@@ -62,6 +62,7 @@ export interface FittedCourse {
 export interface MapPlace {
   readonly way: WayName;
   readonly along: number;
+  readonly guided?: boolean;
 }
 
 export interface MapRival {
@@ -195,10 +196,10 @@ export function createCourseMap(): CourseMap {
   element.hidden = true;
   const player = createTraveller(0), pastLap: SpringState = { x: 0, v: 0 }, dots = new Map<number, RivalMark>(), occupied: MapPoint[] = [];
   let fitted: FittedCourse | null = null, split: CourseBranch | null = null, metres = 1, drawn = -1, driven = -1, sailed = -1, faded = 0, taken = false, dashes = '';
-  const setTaken = (now: boolean): void => {
-    if (now === taken) return;
-    taken = now;
-    driven = -1;
+  let highlighted = false;
+  const highlightBranch = (now: boolean): void => {
+    if (now === highlighted) return;
+    highlighted = now;
     bridge.classList.toggle('thin', now);
     branch.classList.toggle('thin', !now);
   };
@@ -304,7 +305,8 @@ export function createCourseMap(): CourseMap {
       Object.assign(player, createTraveller(0));
       pastLap.x = pastLap.v = 0;
       drawn = driven = sailed = -1;
-      setTaken(false);
+      taken = false;
+      highlightBranch(false);
     },
     update(share, dt, started = true, rivals = [], where) {
       if (!fitted) return;
@@ -315,8 +317,11 @@ export function createCourseMap(): CourseMap {
       if (away) globe.update(voyageAlong(where.along));
       travel(player, share, where?.way, where?.along, dt);
       stepSpring(pastLap, 0, UI_SPRINGS.smooth, dt);
-      if (player.aside) setTaken(true);
-      else if (split && share < split.joins - COURSE_MAP.branchEdge) setTaken(false);
+      const before = taken;
+      if (player.aside) taken = true;
+      else if (split && share < split.joins - COURSE_MAP.branchEdge) taken = false;
+      if (taken !== before) driven = -1;
+      highlightBranch(taken || where?.guided === true);
       fade();
       const now = clamp(player.main.x, 0, 1), line = started ? now : 0, along = taken ? branchShare(player) : 0;
       if (rivals.length || dots.size) follow(rivals, dt);

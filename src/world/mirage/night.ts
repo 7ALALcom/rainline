@@ -28,7 +28,7 @@ import { coneShape, planFurniture, STREET, streetMaterial } from './street.ts';
 import { buildFlags } from './street-flags.ts';
 import { streetSeats } from './street-seats.ts';
 import { buildStreetTrees } from './street-trees.ts';
-import { jumpBoardMaterial } from './jump-board.ts';
+import { jumpBoard } from './jump-board.ts';
 import { inBarrierGap, mayOpen, OPENINGS, stands } from './openings.ts';
 import { roadSign, ROAD_SIGNS, shopSigns } from './signs.ts';
 import { slotLamps, slotPool } from './slot-lamps.ts';
@@ -74,7 +74,7 @@ export const RAIL_LAMPS = {
 export interface NightView {
   readonly group: THREE.Group;
   readonly glowing: THREE.Object3D[];
-  update(station: number, visible: boolean): void;
+  update(station: number, visible: boolean, guided?: boolean): void;
 }
 
 export const duskLamps = (station: number): number => smoothstep(...NIGHT.dusk.over, nightShare(station));
@@ -178,7 +178,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
   fixtures.add(bulbsAbove);
   givesLight(bulbsAbove.mesh, { candela: lamp.candela, colour: NIGHT.streetLight, down: true });
 
-  const frames: Tile[] = [];
+  const frames: Tile[] = [], crossing = jumpBoard(UNITS);
   NIGHT.gantries.forEach((station, i) => {
     const sign = ROAD_SIGNS[i], tells = station === NIGHT.gantries.at(-1), leg = (lateral: number): Tile => ({ ...spot(station + 0.5, lateral, 4.4, [0.36, 9.2, 0.36]), motion: 'raise' });
     const [board, ...frame] = together([
@@ -188,7 +188,7 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
     ]);
     if (!board) return;
     frames.push(...frame);
-    if (tells) fixtures.add(field([board], jumpBoardMaterial(UNITS), box(), true, 'lower'));
+    if (tells) fixtures.add(field([board], crossing.material, box(), true, 'lower'));
     else if (sign) fixtures.add(field([board], finish(new THREE.MeshStandardMaterial({ map: roadSign(sign), roughness: 0.6 }), shared, 'road-sign', { family: 'signs', fragment: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.62, 0.55, 0.45);' }), box(), false, 'lower'));
   });
   fixtures.add(field(frames, steel, box(), false, 'lower'));
@@ -265,9 +265,10 @@ export function buildNight(track: Track, shared: MirageUniforms, mirror?: Planar
 
   return {
     group, glowing,
-    update(station, visible) {
+    update(station, visible, guided = false) {
       group.visible = visible;
       if (!visible) return;
+      crossing.update(guided);
       const lit = lateLamps(station), dark = duskLamps(station);
       for (const { material, full } of dusky) material.color.copy(glass).lerp(full, dark);
       for (const { mesh, material, full } of late) {

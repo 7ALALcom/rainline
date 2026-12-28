@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IDLE_INPUT } from '../sim/car.ts';
 import { createDriftScore, type DriftScore } from '../sim/drift-score.ts';
-import type { Standing } from '../sim/mirage/race-end.ts';
+import { lapDistance, type Standing } from '../sim/mirage/race-end.ts';
 import { createRace, stepRace, type Race } from '../sim/race.ts';
 import type { ResultsChoice, ResultsView } from './hud/results-panel.ts';
 import type { MenuPad } from './input.ts';
@@ -22,7 +22,7 @@ interface Bench {
   readonly race: Race;
   readonly drift: DriftScore;
   pick(choice: ResultsChoice): void;
-  run(seconds: number, speed?: number): void;
+  run(seconds: number, speed?: number, onTrip?: boolean): void;
   wait(seconds: number): void;
 }
 
@@ -55,17 +55,22 @@ function bench(laps: number | null = 2, rivalSpeeds: readonly number[] = [52, 40
     fade: () => Promise.resolve(),
     leave: (restart) => { told.push(restart ? 'again' : 'lobby'); },
   });
-  const step = (speed: number): void => {
+  const step = (speed: number, lapMetres: number): void => {
     car.distance += speed * DT;
     car.speed = speed;
     for (const rival of field) rival.distance += rival.speed * DT;
-    stepRace(race, car.distance, LAP, DT);
-    finish.step({ car, race, drift, lapMetres: LAP }, DT);
+    stepRace(race, car.distance, lapMetres, DT);
+    finish.step({ car, race, drift, lapMetres }, DT);
   };
   return {
     finish, told, pressed, pad, field, shown, orders, race, drift,
     pick: (choice) => { for (const handler of handlers) handler(choice); },
-    run(seconds, speed = SPEED) { for (let i = 0; i < Math.round(seconds / DT); i++) { finish.frame(DT); step(speed); } },
+    run(seconds, speed = SPEED, onTrip = false) {
+      for (let i = 0; i < Math.round(seconds / DT); i++) {
+        finish.frame(DT);
+        step(speed, lapDistance(LAP, laps, onTrip));
+      }
+    },
     wait(seconds) { for (let i = 0; i < Math.round(seconds / DT); i++) finish.frame(DT); },
   };
 }
@@ -84,6 +89,19 @@ test('the last lap is called once at its start, and the last line ends the race 
   assert.ok(finish.over && finish.driver);
   assert.deepEqual([shown[0]?.place, shown[0]?.standings.map(({ seat }) => seat)], [2, [0, -1, 1, 2]]);
   assert.ok(Math.abs((shown[0]?.seconds ?? 0) - 614 / SPEED) < 0.01, `${shown[0]?.seconds}`);
+});
+
+test('diving after the race starts moves the single-lap finish for everyone without resetting the clock', () => {
+  const { finish, shown, run, race } = bench(1, [80, 42], 0);
+  run(4);
+  run(3, SPEED, true);
+  assert.equal(finish.over, false);
+  assert.equal(race.lap, 1);
+  assert.equal(shown.length, 0);
+  run(5.1, SPEED, true);
+  assert.equal(finish.over, true);
+  assert.ok(Math.abs((shown[0]?.seconds ?? 0) - 2 * LAP / SPEED) < DT);
+  assert.ok(Math.abs((shown[0]?.standings[0]?.seconds ?? 0) - (2 * LAP + 7) / 80) < DT);
 });
 
 test('a win has the better sound, and a single lap has no last lap to call', () => {

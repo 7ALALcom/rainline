@@ -14,8 +14,12 @@ function sharedGenerator(renderer: THREE.WebGLRenderer): THREE.PMREMGenerator {
 
 const SKY_SIZE = 256;
 
+function captureSky(renderer: THREE.WebGLRenderer, sky: THREE.Scene, sigma: number, near: number, far: number): THREE.WebGLCubeRenderTarget {
+  return sharedGenerator(renderer).fromScene(sky, sigma, near, far, { size: SKY_SIZE });
+}
+
 export function skyEnvironment(renderer: THREE.WebGLRenderer, sky: THREE.Scene, sigma: number, near: number, far: number): THREE.Texture {
-  return sharedGenerator(renderer).fromScene(sky, sigma, near, far, { size: SKY_SIZE }).texture;
+  return captureSky(renderer, sky, sigma, near, far).texture;
 }
 
 export function cubeEnvironment(renderer: THREE.WebGLRenderer, cube: THREE.CubeTexture, into: THREE.WebGLCubeRenderTarget | null): THREE.WebGLCubeRenderTarget {
@@ -43,33 +47,76 @@ export interface SkyMix {
   dispose(): void;
 }
 
-export function skyMix(renderer: THREE.WebGLRenderer, like: THREE.Texture): SkyMix {
-  const target = new THREE.WebGLCubeRenderTarget(SKY_SIZE, { minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, depthBuffer: false });
-  target.texture.name = 'Mixed sky';
+function skyTarget(size: number, like: THREE.Texture): THREE.WebGLCubeRenderTarget {
+  const target = new THREE.WebGLCubeRenderTarget(size, { minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, depthBuffer: false });
+  target.texture.name = size === SKY_SIZE ? 'Mixed sky' : 'Compact sky';
   target.texture.isPMREMTexture = true;
-  target.texture.mipmaps = like.mipmaps;
-  const levels = like.mipmaps.length, tFrom: THREE.IUniform<THREE.Texture | null> = { value: null }, tTo: THREE.IUniform<THREE.Texture | null> = { value: null }, uShare = { value: 0 }, uLevel = { value: 0 };
+  const levels = Math.min(like.mipmaps.length, Math.floor(Math.log2(size)) + 1);
+  target.texture.mipmaps = Array.from({ length: levels }, (_, level) => ({ width: size >> level, height: size >> level, data: new Uint8Array(0) }));
+  return target;
+}
+
+function skyWriter(renderer: THREE.WebGLRenderer) {
+  const tFrom: THREE.IUniform<THREE.Texture | null> = { value: null }, tTo: THREE.IUniform<THREE.Texture | null> = { value: null }, uShare = { value: 0 }, uLevel = { value: 0 };
   const material = new THREE.ShaderMaterial({ uniforms: { tFrom, tTo, uShare, uLevel }, vertexShader: MIX_VERTEX, fragmentShader: MIX_FRAGMENT, side: THREE.BackSide, blending: THREE.NoBlending, depthTest: false, depthWrite: false });
-  const box = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 5), material), camera = new THREE.CubeCamera(1, 10, target);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 5), material);
+  let camera: THREE.CubeCamera | null = null;
   return {
-    texture: target.texture,
-    show(from, to, share) {
-      if (tFrom.value === from && tTo.value === to && uShare.value === share) return;
+    write(target: THREE.WebGLCubeRenderTarget, from: THREE.Texture, to: THREE.Texture, share: number) {
+      if (camera?.renderTarget === target && tFrom.value === from && tTo.value === to && uShare.value === share) return;
+      camera ??= new THREE.CubeCamera(1, 10, target);
+      camera.renderTarget = target;
       tFrom.value = from;
       tTo.value = to;
       uShare.value = share;
-      for (let level = 0; level < levels; level++) {
-        const size = SKY_SIZE >> level;
+      for (let level = 0; level < target.texture.mipmaps.length; level++) {
+        const size = target.width >> level;
         uLevel.value = camera.activeMipmapLevel = level;
         target.viewport.set(0, 0, size, size);
         camera.update(renderer, box);
       }
-      target.viewport.set(0, 0, SKY_SIZE, SKY_SIZE);
+      target.viewport.set(0, 0, target.width, target.height);
     },
     dispose() {
-      target.dispose();
       box.geometry.dispose();
       material.dispose();
+    },
+  };
+}
+
+export function skyMix(renderer: THREE.WebGLRenderer, like: THREE.Texture): SkyMix {
+  const target = skyTarget(SKY_SIZE, like), writer = skyWriter(renderer);
+  return {
+    texture: target.texture,
+    show: (from, to, share) => writer.write(target, from, to, share),
+    dispose() {
+      target.dispose();
+      writer.dispose();
+    },
+  };
+}
+
+export function skyCollection(renderer: THREE.WebGLRenderer, size = SKY_SIZE) {
+  const skies: THREE.WebGLCubeRenderTarget[] = [], writer = size === SKY_SIZE ? null : skyWriter(renderer);
+  return {
+    capture(sky: THREE.Scene, sigma: number, near: number, far: number): THREE.Texture {
+      const source = captureSky(renderer, sky, sigma, near, far);
+      if (!writer) {
+        skies.push(source);
+        return source.texture;
+      }
+      try {
+        const small = skyTarget(size, source.texture);
+        skies.push(small);
+        writer.write(small, source.texture, source.texture, 0);
+        return small.texture;
+      } finally {
+        source.dispose();
+      }
+    },
+    dispose() {
+      for (const sky of skies.splice(0)) sky.dispose();
+      writer?.dispose();
     },
   };
 }
