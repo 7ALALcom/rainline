@@ -14,6 +14,7 @@ import { KitFrame, type KitNode } from './kit-rig.ts';
 import { poseRockets, rocketBurn, ROCKET_NODES } from './kit-rockets.ts';
 import { ASIDE, face, freshSlab, handBack, plainly, RECORD, shapeOf, vertex, type Skin, type Slab } from './kit-slab.ts';
 import { createPacer, type Pacer } from './sea-grid.ts';
+import { tidalStretch } from './tidal.ts';
 
 export const VOYAGE_KIT_FILES = { full: 'voyage/kit/voyage-kit.glb', light: 'voyage/kit/voyage-kit-light.glb' } as const;
 
@@ -186,6 +187,9 @@ export function* buildVoyageKit(model: KitModel, host: KitHost): Generator<void,
       uniforms.uKitTime.value = (uniforms.uKitTime.value + dt) % KIT_MOTION.clock;
       heat.update(kit.heat, uniforms.uKitTime.value);
       flame.update(kit.rockets, v, dt);
+      tidalStretch(group, v, kit.rockets);
+      veils.scale.copy(group.scale);
+      veils.position.copy(group.position);
       group.visible = rockets.group.visible;
       if (!group.visible) return;
       if (bright) {
@@ -198,6 +202,7 @@ export function* buildVoyageKit(model: KitModel, host: KitHost): Generator<void,
     warm(light, home) {
       const { at, power } = KIT_MOTION.warmth, share = rocketBurn(held.rockets);
       light.position.set(lerp(home[0], at[0], share), lerp(home[1], at[1], share), lerp(home[2], at[2], share));
+      light.position.multiply(group.scale).add(group.position);
       light.intensity += power * flamePower(held.rockets);
     },
     dispose() {

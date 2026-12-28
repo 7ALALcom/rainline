@@ -57,6 +57,13 @@ test('building a voyage keeps its visible pacing and yields without chained time
   assert.deepEqual(seen, [12, 0, 0, 12]);
 });
 
+test('a voyage behind the loading screen yields to the browser without delaying each chunk for a timer', async () => {
+  const visits: string[] = [];
+  const tab = { hidden: () => false, async yield() { visits.push('browser'); } };
+  await yieldWhileLoading(0, tab, async () => { visits.push('timer'); });
+  assert.deepEqual(visits, ['browser']);
+});
+
 test('a stalled fence drains once and later uploads yield without repeating the timeout', async () => {
   const { state, rest, steps } = card(Infinity);
   await rest();

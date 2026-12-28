@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { createCar, IDLE_INPUT, moveAlongTrack } from '../sim/car.ts';
 import { createCourseDrive } from '../sim/mirage/course-drive.ts';
 import { MIRAGE_COAST } from '../sim/mirage/course.ts';
+import { MOLTEN } from '../sim/mirage/molten.ts';
 import { HORIZON } from '../sim/mirage/horizon.ts';
 import { SKY } from '../sim/mirage/sky-way.ts';
 import { buildTrack } from '../sim/track.ts';
@@ -48,12 +49,12 @@ test('held keys take over from the lap driver one control at a time', () => {
   assert.equal(withHands(driven, { ...idle, boost: true }).boost, true);
 });
 
-test('a filmed lap rides the sky and rift currents while the player can still choose either bank', async () => {
+test('a filmed lap rides the sky, molten and rift currents while the player can still choose either bank', async () => {
   const track = buildTrack(MIRAGE_COAST), course = await createCourseDrive(track, true), car = createCar(track);
   try {
     const sky = course.ways?.sky;
     assert.ok(sky);
-    for (const [way, at] of [['sky', SKY.leaps + 100], ['sky', SKY.splashes + 37], ['voyage', HORIZON.split]] as const) {
+    for (const [way, at] of [['sky', SKY.leaps + 100], ['sky', SKY.splashes + 37], ['voyage', MOLTEN.lake.split], ['voyage', MOLTEN.iron.split], ['voyage', HORIZON.split]] as const) {
       moveAlongTrack(car, track, way === 'sky' ? sky.toMain(at) : 0);
       course.enter(car, way, at);
       Object.assign(car, { lateral: -5, speed: 53 });

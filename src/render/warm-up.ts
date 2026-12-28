@@ -13,7 +13,7 @@ export type Priority = 'background' | 'grid' | { readonly at: number };
 export interface WarmTools {
   readonly parallel?: boolean;
   readonly compile: (selection: THREE.Object3D, progress?: Report) => Promise<void>;
-  readonly prime: (parts: readonly Drawn[]) => void;
+  readonly prime: (parts: readonly Drawn[], uploadOnly: boolean) => void;
   readonly rest: Rest;
   readonly settled?: () => Promise<void>;
   readonly report?: Report;
@@ -169,25 +169,23 @@ export function createWarmUp({ parallel = false, compile, prime, rest, settled =
     while (ready.length > 0) {
       await settled();
       if (awake) await allLinked();
-      if (parallel && !awake) {
-        for (const batch of ready.splice(0)) {
-          stepped(batch);
-          batch.done();
-        }
-        continue;
-      }
-      const quietFrom = ready.findIndex(({ quiet }) => quiet), batches = ready.splice(0, quietFrom < 0 ? stride : Math.max(1, Math.min(stride, quietFrom))), from = now();
+      const opening = parallel && !awake, quietFrom = ready.findIndex(({ quiet }) => quiet);
+      const limit = quietFrom < 0 ? stride : Math.max(1, Math.min(stride, quietFrom));
+      const batches = ready.splice(0, opening ? ready.length : limit), from = now();
       if (batches.length === 0) continue;
-      try {
-        prime(batches.flatMap(({ parts }) => parts));
-      } catch (error) {
-        console.error(error);
+      const parts = batches.flatMap((batch) => batch.parts), firstDraw = opening ? parts.filter((part) => !onStage(part)) : parts;
+      if (firstDraw.length > 0) {
+        try {
+          prime(firstDraw, opening);
+        } catch (error) {
+          console.error(error);
+        }
+        await rest();
+        used();
+        const took = now() - from;
+        if (took < WARM_UP.quickMs) stride = Math.min(stride * 2, WARM_UP.mostBatches);
+        else if (took > WARM_UP.slowMs) stride = Math.max(1, stride >> 1);
       }
-      await rest();
-      used();
-      const took = now() - from;
-      if (took < WARM_UP.quickMs) stride = Math.min(stride * 2, WARM_UP.mostBatches);
-      else if (took > WARM_UP.slowMs) stride = Math.max(1, stride >> 1);
       for (const batch of batches) {
         stepped(batch);
         batch.done();

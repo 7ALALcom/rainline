@@ -9,6 +9,7 @@ import { smoothstep } from '../../../sim/math.ts';
 import { frameAlong, type Track, type TrackFrame } from '../../../sim/track.ts';
 
 export const FOLD_FOOT = { seeks: 3, chord: 0.5, drains: [0.8, 0.99] } as const;
+const FOLD_EYE = { clearance: 0.62, ease: 0.2, reach: [4, 23] } as const;
 
 type Thrown = Pick<ParticleSpawn, 'x' | 'y' | 'z' | 'vx' | 'vz'> & Partial<Pick<ParticleSpawn, 'vy'>>;
 
@@ -70,8 +71,22 @@ export function createFoldRig() {
   const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), seat = new THREE.Object3D();
   const frame = { x: 0, z: 0, tx: 0, tz: 1, nx: 1, nz: 0 };
   let heading = 0, active = false, raised = false, overhead = false, at = 0, course: Track | null = null;
+  let patch: ReturnType<typeof foldPatch> = null;
+  function clearDeck(camera: THREE.Camera): void {
+    if (!patch || at > FOLD.to + FOLD_EYE.reach[1]) return;
+    const { clearance, ease, reach } = FOLD_EYE;
+    const dx = camera.position.x - seat.position.x, dz = camera.position.z - seat.position.z;
+    const back = Math.hypot(dx, dz);
+    if (back < reach[0] || back > reach[1]) return;
+    const under = patch.ahead(dx, dz) + clearance - camera.position.y;
+    if (under <= -ease) return;
+    const lift = under >= ease ? under : (under + ease) ** 2 / (4 * ease);
+    camera.position.y += lift;
+    camera.rotateX(-Math.atan2(lift, back));
+  }
   function align(object: THREE.Object3D): void {
     if (!active) return;
+    if (object instanceof THREE.Camera) clearDeck(object);
     object.position.applyMatrix4(matrix);
     object.quaternion.premultiply(turn);
   }
@@ -94,7 +109,7 @@ export function createFoldRig() {
       active = foldTransform(track, station, lateral, matrix);
       turn.setFromRotationMatrix(matrix);
       overhead = station >= FOLD.entry[1] && station <= FOLD.exit[0];
-      const patch = foldPatch(track, station, lateral);
+      patch = foldPatch(track, station, lateral);
       heading = patch?.heading ?? 0;
       return patch;
     },

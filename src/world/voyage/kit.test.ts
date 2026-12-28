@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { freshParts } from '../../../sim/mirage/craft.ts';
+import { HORIZON } from '../../../sim/mirage/horizon.ts';
 import { freshKit, VOYAGE, voyageParts } from '../../../sim/mirage/voyage.ts';
 import { bareModel } from '../../../test/bare-model.ts';
 import { BARE, createCoatUniforms } from '../car-coat.ts';
@@ -13,6 +14,7 @@ import { openPack } from '../mirage/pack.ts';
 import { FLAME, flamePower } from './kit-flame.ts';
 import { ROCKET_NODES } from './kit-rockets.ts';
 import { buildVoyageKit, kitModel, VOYAGE_KIT_FILES } from './kit.ts';
+import { tidalStretch } from './tidal.ts';
 
 const MOST = { full: 90_000, light: 45_000 } as const, WEIGHT = 2.5e6;
 
@@ -53,10 +55,15 @@ test('the kit is built one part at a time, stays out of sight until it is whole 
   };
   assert.deepEqual(shown(), []);
   group.traverse((part) => { if (part instanceof THREE.SkinnedMesh) assert.ok(part.geometry.getAttribute('skinIndex').array instanceof Float32Array, part.name); });
-  const seen = new Set<string>();
+  const seen = new Set<string>(), hull = new THREE.Group();
   for (let v = 0; v <= VOYAGE.metres; v += 10) {
     voyageParts(v, parts, kit);
     update({ kit, v, steer: 0, pitch: 0, dt: 0.016 });
+    tidalStretch(hull, v, kit.rockets);
+    for (const rig of [group, veils]) {
+      assert.ok(rig.position.equals(hull.position) && rig.scale.equals(hull.scale));
+      if (v === HORIZON.crossing) assert.ok(rig.scale.z > 3);
+    }
     const unfolds = { flame: flamePower(kit.rockets) > FLAME.least, heat: kit.heat > 0, rockets: kit.rockets > 0 }, names = Object.entries(unfolds).filter(([, out]) => out).map(([name]) => name);
     assert.deepEqual(shown(), names, `at ${v} m`);
     for (const name of names) seen.add(name);

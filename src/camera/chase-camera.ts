@@ -103,10 +103,12 @@ export const CHASE = {
   cornerLagRate: 4.5,
   speedShakeFrom: 46,
   speedShakeTopSpeed: 68,
-  speedShakeMax: 0.022,
+  speedShakeMax: 0.014,
+  rumbleMetres: 0.065,
+  rumbleRate: 16,
   shakeDecay: 2.4,
   shakeRise: 26,
-  shakeMetres: 0.3,
+  shakeMetres: 0.24,
   orbitRadius: 7.4,
   orbitHeight: 1.55,
   orbitFov: 40,
@@ -164,6 +166,8 @@ export class ChaseCamera {
   private distance: number = CHASE.distance;
   private fov: number = CHASE.fov;
   private bank = 0;
+  rumble = 0;
+  private vibration = 0;
   private trauma = 0;
   private struck = 0;
   private seconds = 0;
@@ -297,7 +301,7 @@ export class ChaseCamera {
   snapAfterRespawn(car: CarState): void {
     this.resetChase(car);
     resetFreeLook(this.look);
-    this.trauma = this.struck = 0;
+    this.rumble = this.vibration = this.trauma = this.struck = 0;
     this.blend = this.calm = 1;
   }
 
@@ -360,7 +364,8 @@ export class ChaseCamera {
     this.struck = Math.min(this.trauma, damp(this.struck, this.trauma, CHASE.shakeRise, dt));
     const speedRumble = following ? smoothstep(CHASE.speedShakeFrom, CHASE.speedShakeTopSpeed, car.speed) * CHASE.speedShakeMax : 0;
     const nitro = following ? this.punch : null;
-    const shake = (this.struck * this.struck * CHASE.shakeMetres + speedRumble + (nitro?.tremble ?? 0)) * calm;
+    this.vibration = damp(this.vibration, clamp(this.rumble, 0, 1) * CHASE.rumbleMetres, CHASE.rumbleRate, dt);
+    const shake = (this.struck * this.struck * CHASE.shakeMetres + this.vibration + speedRumble + (nitro?.tremble ?? 0)) * calm;
     const t = this.seconds, climb = dt > 0 ? clamp((altitude - this.lastAltitude) / dt, -20, 20) : 0;
     this.lastAltitude = altitude;
     this.grade = following ? damp(this.grade, air.seconds > 0 ? 0 : clamp(grade, -CHASE.maxGrade, CHASE.maxGrade), air.seconds > 0 ? MOMENTS.airGradeRate : CHASE.gradeRate, dt) : 0;

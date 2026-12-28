@@ -15,7 +15,7 @@ import { FOLD_SLABS } from './fold-slabs.ts';
 import { CLEAR_OF_MIRROR, WATER_LIES, WATER_PARS, WATER_SKY, waterShines, waterUniforms } from './fold-water.ts';
 import { glslNumber as n, glslVector as v } from './glsl.ts';
 import { GROUND } from './ground.ts';
-import type { LandmarkMaker } from './landmarks.ts';
+import type { LandmarkMaker, LandmarkSite } from './landmarks.ts';
 
 const PAVING = {
   white: [0.63, 0.63, 0.56], ochre: [0.61, 0.39, 0.105],
@@ -91,9 +91,20 @@ totalEmissiveRadiance += ${v(reflector)} * (lamp + pool * 0.12);
 roughnessFactor = max(0.38, roughnessFactor * 0.76);
 `;
 
-export const buildFoldDeck: LandmarkMaker = ({ track, shared, stage: { reflection, renderer }, rush }) => {
+export function paveBeforeGrid(stage: LandmarkSite['stage'], surface: THREE.Object3D): () => void {
+  let queued = false;
+  return () => {
+    if (queued) return;
+    queued = true;
+    void stage.settleIn(surface, 'grid');
+  };
+}
+
+export const buildFoldDeck: LandmarkMaker = ({ track, shared, stage, rush }) => {
+  const { reflection, renderer } = stage;
   const group = new THREE.Group(), panels: ((progress: number) => void)[] = [], { heads, place } = createLampHeads(track);
   const night = { ...waterUniforms(reflection, renderer.capabilities.getMaxAnisotropy()), uFoldLamps: { value: heads }, uPavingPhase: { value: pavingPhase(track.length) } };
+  const pave = paveBeforeGrid(stage, group);
   let last = Number.NaN, lastLift = Number.NaN;
   group.name = 'inverted-boulevard';
   for (const road of [true, false]) {
@@ -130,6 +141,7 @@ export const buildFoldDeck: LandmarkMaker = ({ track, shared, stage: { reflectio
     group,
     update({ station }) {
       group.visible = station > FOLD.sweep[0] && station < FOLD.sink[1];
+      pave();
       if (!group.visible) return;
       const pose = foldPose(station), lift = foldLift(station), moved = last !== pose;
       group.position.y = lift;

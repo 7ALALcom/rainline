@@ -9,19 +9,20 @@ import { softenGlints } from '../car-glint.ts';
 import { glslNumber, glslVector } from '../mirage/glsl.ts';
 import { drillingAt } from './earth-plan.ts';
 import { litVoyageCraft } from './field-light.ts';
+import { tidalStretch } from './tidal.ts';
 
 export const FORMS_FILE = 'voyage/kit/forms.glb';
 
 export const FORMS = {
   shells: ['Flight', 'Hydrofoil', 'Nautilus', 'Borer', 'Orbiter'],
   pairs: ['Cowling', 'Tunnel', 'Plane', 'Shield', 'Delta', 'Rudder', 'Elevon'],
-  hinges: ['Sail', 'Impeller', 'Auger'],
+  hinges: ['Sail', 'Impeller', 'Auger', 'Flywheel'],
   skin: { close: [0.04, 0.83], hide: [0.18, 0.95], lamps: [0.02, 0.43], wheels: [0.56, 0.95], width: 0.38, height: 0.25, length: 0.34 },
   wet: [0.015, 0.78], away: [0.005, 0.84], plunge: [0.01, 0.87], bore: [0.02, 0.86], launch: [0.03, 0.76],
   sealed: { from: 0.001, wide: [0, 0.68], high: [0, 0.71], long: [0, 0.8], x: 0.24, y: 0.26, z: 0.27, center: 0.643 },
   duct: { out: [0.19, 0.81], slide: 0.36, back: 0.43, tip: 0.14 },
   sub: { mast: [0.32, 0.99], slide: 1.03, open: [0.03, 0.78], pivot: [0.51, 0.681, 0.316], sweep: 0.86, reach: 0.62, steer: 0.115, lift: 0.078, spin: [3.8, 15.6], run: 57 },
-  drill: { cut: [0.14, 1], drive: [0.03, 0.69], stowed: 0.075, shutter: [0.31, 0.96], slide: 0.479, lift: 0.22, stroke: 0.56, spin: [4.1, 13], run: 74 },
+  drill: { cut: [0.14, 1], drive: [0.03, 0.69], stowed: 0.075, shutter: [0.31, 0.96], slide: 0.479, lift: 0.22, stroke: 0.56, spin: [4.1, 13], reduction: 0.42, run: 74 },
   ship: { delta: [0.02, 0.81], sweep: 0.44, reach: 1.82, rudder: [0.28, 0.97], hinge: [2.761, 0.409, -1.75], leading: 0.92, bank: 0.127, yaw: 0.087, flap: [1.815, 0.773, -1.42], climb: 0.116, check: 0.21 },
   finish: { angular: 16, fallback: 0.2, floor: 0.267, emission: 3, edge: [0.59, 0.8], hot: [0.147, 0.029, 0.006] },
   cool: { metres: 15, weights: [0.3, 0.24, 0.18, 0.13, 0.09, 0.06] },
@@ -123,6 +124,7 @@ export function mountForms(model: THREE.Object3D, root: THREE.Group, view: numbe
   };
   const air = hinge('Flight', group), hydro = hinge('Hydrofoil', group), sea = hinge('Nautilus', group), rock = hinge('Borer', group), space = hinge('Orbiter', group);
   const mast = hinge('Sail', sea), fan = hinge('Impeller', sea, 0, DRILL.axis), auger = hinge('Auger', rock, 0, DRILL.axis, DRILL.base);
+  const wheel = hinge('Flywheel', rock, 0, DRILL.axis);
   const pairs = SIDES.map((side) => {
     const hand = side < 0 ? 'R' : 'L';
     const delta = hinge('Delta' + hand, space), [x, y, z] = ship.hinge;
@@ -144,6 +146,7 @@ export function mountForms(model: THREE.Object3D, root: THREE.Group, view: numbe
       open(sea, form.sub);
       open(rock, form.drill);
       open(space, form.ship);
+      tidalStretch(group, v, kit.rockets);
       group.visible = air.visible || hydro.visible || sea.visible || rock.visible || space.visible;
       if (!group.visible) return;
       if (environment) for (const mat of finishes) {
@@ -154,7 +157,9 @@ export function mountForms(model: THREE.Object3D, root: THREE.Group, view: numbe
       const blades = rise(kit.head, drill.cut);
       auger.visible = kit.head > 0;
       auger.scale.set(lerp(drill.stowed, 1, drive), lerp(drill.stowed, 1, drive), lerp(drill.stowed, 1, blades));
-      auger.rotation.z = (auger.rotation.z - dt * drive * lerp(...drill.spin, clamp(speed / drill.run, 0, 1))) % (2 * Math.PI);
+      const turn = dt * drive * lerp(...drill.spin, clamp(speed / drill.run, 0, 1));
+      auger.rotation.z = (auger.rotation.z - turn) % (2 * Math.PI);
+      wheel.rotation.z = (wheel.rotation.z + turn * drill.reduction) % (2 * Math.PI);
       heat.value = form.drill > 0 ? biteAt(v) * drive : 0;
       fan.rotation.z = (fan.rotation.z + dt * form.sub * lerp(...sub.spin, clamp(speed / sub.run, 0, 1))) % (2 * Math.PI);
       mast.position.y = -sub.slide * (1 - rise(form.sub, sub.mast));

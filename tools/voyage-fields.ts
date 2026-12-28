@@ -14,7 +14,7 @@ import { linearAt, MARK, smoothAt, VOYAGE } from '../sim/mirage/voyage.ts';
 import { DAY_SKY, viewTurn } from '../src/world/mirage/day-sky.ts';
 import { DAY } from '../src/world/mirage/sky.ts';
 import { SKY_SHOT } from '../src/world/mirage/sky-shot.ts';
-import { FIELD, fieldWidth } from '../src/world/voyage/field-light.ts';
+import { FIELD, fieldHeight, fieldWidth } from '../src/world/voyage/field-light.ts';
 import { CORE, ROOMS, THROAT, layerAt, moodAt, roomWall, throatRadius, type Triple } from '../src/world/voyage/earth-plan.ts';
 import { MOODS } from '../src/world/voyage/earth-light.ts';
 import { CAVE, HUES, plantCave } from '../src/world/voyage/earth-cave.ts';
@@ -107,7 +107,7 @@ export async function voyagePlan() {
   let garden = growing.next();
   while (!garden.done) garden = growing.next();
   const plan = {
-    shape: { columns, rows, pitch, tall, stride, mark }, frames, widths: values(0, VOYAGE.metres, pitch).map(fieldWidth),
+    shape: { columns, rows, pitch, tall, stride, mark }, frames, widths: values(0, VOYAGE.metres, pitch).map(fieldWidth), heights: values(0, VOYAGE.metres, pitch).map(fieldHeight),
     locations: { centre: VOYAGE.centre, trench: TRENCH.from, bites: MARK.bites, bursts: MARK.bursts },
     step: PLAN.step, seabed, trench, seaSun: SEA_SUN, skies: SEA_SKIES,
     rocks: values(MARK.bites, MARK.bursts, PLAN.step).map(geology),

@@ -81,16 +81,17 @@ float podPressure(vec3 at, mat4 animal) {
 #endif`;
 
 const VERTEX = `
-  float spin = aHome.w + uVoyageTime * uTurns * aOwn.w, wander = uVoyageTime * 0.7 + aOwn.z * 6.2831853;
+  float spin = aHome.w + uVoyageTime * uTurns * aOwn.w, wander = uVoyageTime * (0.7 * aOwn.w) + aOwn.z * 6.2831853;
   vec3 acrossSchool = vec3(uCurrent.z, 0.0, -uCurrent.x);
   float wave = uTurns > 0.0 ? spin * 2.0 + aHome.y * 0.16 : aHome.x * 0.24 + aHome.z * 0.06 - uVoyageTime * 1.1;
-  vec3 home = uTurns > 0.0 ? uSchool + vec3(cos(spin) * aHome.x, aHome.y, sin(spin) * aHome.x) : uSchool + uCurrent * aHome.x + acrossSchool * (aHome.z * 0.64 + 1.9 * sin(wave * 0.83));
+  wave += 0.38 * sin(wander + 0.27 * aHome.z) + 0.16 * sin(2.3 * wander);
+  vec3 home = uTurns > 0.0 ? uSchool + vec3(cos(spin) * aHome.x, aHome.y, sin(spin) * aHome.x) : uSchool + uCurrent * (aHome.x + 1.2 * sin(wander)) + acrossSchool * (aHome.z * 0.64 + 1.9 * sin(wave * 0.83));
   home.y += (uTurns > 0.0 ? 0.0 : aHome.y) + uWave * sin(wave) + sin(wander) * aOwn.y;
   vec3 going = uTurns > 0.0 ? vec3(-sin(spin), 0.34 * cos(wave), cos(spin)) : uCurrent + acrossSchool * (0.35 * cos(wave * 0.83) + 0.15 * sin(wander)) + vec3(0.0, 0.32 * cos(wave), 0.0);
   vec3 off = home - uCraft;
   float ahead = dot(off, uCraftAhead);
   vec3 aside = off - uCraftAhead * ahead;
-  float away = length(aside), signal = ahead + (aOwn.z - 0.5) * 6.0;
+  float away = length(aside), signal = ahead + (aOwn.z - 0.5) * 8.0 + 2.0 * sin(wander);
   float opened = uOpens * smoothstep(${number(-flees.ahead[0])}, ${number(-flees.ahead[1])}, -signal) * smoothstep(${flees.behind.map(number).join(', ')}, ahead) * (0.88 + 0.38 * aOwn.z);
   float pushed = pow(max(away * away * away + opened * opened * opened, 0.0), 0.33333);
   vec3 out_ = away < 0.001 ? uCraftSide : aside / max(away, 0.001);

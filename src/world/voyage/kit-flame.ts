@@ -29,9 +29,10 @@ const VERTEX = `uniform float uVacuum;
 varying vec3 vLocal, vEye;
 void main(){
   mat4 mouth = modelMatrix * instanceMatrix;
+  mouth[2].xyz /= max(length(mouth[2].xyz), 0.0001);
   float wide = ${both(FLAME.wide)}, deep = ${both(FLAME.long)};
   vLocal = vec3(position.xy * wide, position.z * deep);
-  vEye = transpose(mat3(mouth)) * (cameraPosition - mouth[3].xyz);
+  vEye = inverse(mat3(mouth)) * (cameraPosition - mouth[3].xyz);
   gl_Position = projectionMatrix * viewMatrix * mouth * vec4(vLocal, 1.0);
 }`;
 

@@ -6,6 +6,7 @@ import { finish } from './finish.ts';
 import { buildFoldGardens } from './fold-gardens.ts';
 import { buildFoldHouses } from './fold-houses.ts';
 import { FOLD_VIEW, foldMatrix, foldPresence } from './fold-layout.ts';
+import { paveBeforeGrid } from './fold-paving.ts';
 import { buildFoldStreet } from './fold-street.ts';
 import { buildFoldTraffic } from './fold-traffic.ts';
 import type { LandmarkMaker } from './landmarks.ts';
@@ -28,12 +29,12 @@ export function streetlight() {
   return { frame, glass };
 }
 
-export const buildFold: LandmarkMaker = ({ track, shared }) => {
+export const buildFold: LandmarkMaker = ({ track, shared, stage }) => {
   const { town, flora } = mirageAssets();
   const uFoldPresence = { value: 0 }, group = new THREE.Group(), street = buildFoldStreet(track, shared, town.far.map, uFoldPresence);
   const lots = foldLots(), sites = lots.map((site) => foldMatrix(track, site));
   const houses = buildFoldHouses(town, shared, sites, uFoldPresence), gardens = buildFoldGardens(track, { flora, town }, shared, sites, uFoldPresence);
-  const traffic = buildFoldTraffic(track, shared);
+  const traffic = buildFoldTraffic(track, shared), pave = paveBeforeGrid(stage, street.mesh);
   const lights = foldLamps(), matrix = new THREE.Matrix4(), part = new THREE.Matrix4(), { frame, glass } = streetlight();
   const lit = { ...FOLD_VIEW, uniforms: { uFoldPresence }, slim: true };
   const iron = finish(new THREE.MeshStandardMaterial({ color: LAMP.paint, roughness: LAMP.roughness, metalness: LAMP.metalness }), shared, 'fold-lamp', lit);
@@ -58,6 +59,7 @@ export const buildFold: LandmarkMaker = ({ track, shared }) => {
       seconds += dt;
       uFoldPresence.value = foldPresence(station);
       group.visible = uFoldPresence.value > 0;
+      pave();
       traffic.update(station, night, seconds);
       if (!group.visible) return;
       group.position.y = foldLift(station);

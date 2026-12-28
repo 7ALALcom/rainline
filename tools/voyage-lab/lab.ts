@@ -88,6 +88,7 @@ async function open(): Promise<void> {
     eye.course = drive.circuit;
     eye.route = routeOf(drive, car, car.x, car.z);
     eye.groundBank = pose.bank;
+    eye.rumble = world.shake;
     eye.update(camera, car, car.x, car.z, car.yaw, dt, visual.root.position.y, pose.grade);
   };
   const draw = (dt: number, shot: Shot): void => {

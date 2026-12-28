@@ -45,14 +45,18 @@ test('the slabs are hidden while the road is flat, rumble while they rise, are h
   assert.ok(slabs && voice);
   settleHump(-14);
   made.update(view);
-  assert.deepEqual([slabs.visible, voice.takes, made.jolt], [false, 0, 0]);
-  let shaken = 0;
+  assert.deepEqual([slabs.visible, voice.takes, made.rumble], [false, 0, 0]);
+  let shaken = 0, crest = 0;
   for (let time = 0; time < HUMP_DONE + 1; time += FRAME) {
     followHump(-14, time < HUMP_WAVE.go ? 'counts' : 'races', FRAME);
     made.update(view);
-    shaken = Math.max(shaken, made.jolt ?? 0);
+    if ((made.rumble ?? 0) > shaken) {
+      crest = humpRise(HUMP.crown, time + FRAME);
+      shaken = made.rumble ?? 0;
+    }
   }
-  assert.ok(slabs.visible && shaken > 0 && made.jolt === 0);
+  assert.ok(slabs.visible && shaken > 0 && made.rumble === 0);
+  assert.ok(crest > HUMP.height * 0.6 && shaken <= 0.45);
   assert.equal(voice.takes, 1);
   followHump(HUMP.until, 'races', FRAME);
   made.update(view);

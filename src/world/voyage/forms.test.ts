@@ -5,10 +5,12 @@ import sharp from 'sharp';
 import * as THREE from 'three';
 import { DRILL } from '../../../sim/mirage/auger.ts';
 import { craftParts, freshParts } from '../../../sim/mirage/craft.ts';
+import { HORIZON } from '../../../sim/mirage/horizon.ts';
 import { SKY } from '../../../sim/mirage/sky-way.ts';
 import { freshKit, MARK, VOYAGE, voyageParts } from '../../../sim/mirage/voyage.ts';
 import { bareModel } from '../../../test/bare-model.ts';
 import { openModel } from '../../../tools/parcels.ts';
+import { smallestCleanFeatureMetres } from '../../render/pixel-footprint.ts';
 import { FORMS, FORMS_FILE, biteAt, freeForm, mountForms, poseOf, withdraw } from './forms.ts';
 
 const path = 'public/' + FORMS_FILE;
@@ -134,6 +136,59 @@ test('a single axial auger reaches the cut profile while its hub stays on the dr
   assert.ok(Math.abs(previous - DRILL.tip) < 0.0001);
   assert.ok(mesh.localToWorld(axis.clone()).distanceTo(axis) < 0.0001);
   assert.ok(!step(2810).includes('Auger'));
+});
+
+test('the aft flywheel turns opposite the cutter and clears the body and both shields through deployment', async () => {
+  const { root, step } = await pose();
+  const wheel = root.getObjectByName('Flywheel'), cutter = root.getObjectByName('Auger'), hull = root.getObjectByName('Borer');
+  assert.ok(wheel instanceof THREE.Mesh && cutter instanceof THREE.Mesh && hull instanceof THREE.Mesh);
+  const ring = new THREE.Box3().setFromBufferAttribute(wheel.geometry.getAttribute('position'));
+  const body: THREE.BufferAttribute = hull.geometry.getAttribute('position');
+  const axis = new THREE.Vector3(0, DRILL.axis, 0), axleRadius = 0.365;
+  let shoulder = Infinity;
+  for (let i = 0; i < body.count; i++) {
+    const radial = Math.hypot(body.getX(i), body.getY(i) - DRILL.axis);
+    if (radial > axleRadius) shoulder = Math.min(shoulder, body.getZ(i));
+  }
+  assert.ok(shoulder - ring.max.z > 0.025);
+  assert.ok(ring.max.x > 0.8 && ring.max.x < DRILL.radius);
+  const shields = ['ShieldL', 'ShieldR'].map((name) => {
+    const part = root.getObjectByName(name);
+    assert.ok(part instanceof THREE.Mesh);
+    return { part, back: new THREE.Box3().setFromBufferAttribute(part.geometry.getAttribute('position')).min.z };
+  });
+  for (let v = 540; v < 660; v++) {
+    if (!step(v).includes('Flywheel')) continue;
+    const front = wheel.localToWorld(new THREE.Vector3(0, DRILL.axis, ring.max.z));
+    for (const { part, back } of shields) {
+      const gap = part.localToWorld(new THREE.Vector3(0, 0, back)).z - front.z;
+      assert.ok(gap > smallestCleanFeatureMetres(), `shield gap ${gap} at ${v}`);
+    }
+  }
+  const before = (mesh: THREE.Mesh): number => mesh.localToWorld(new THREE.Vector3(0.7, DRILL.axis, 0)).y;
+  const rim = before(wheel), bit = before(cutter);
+  step(680);
+  assert.notEqual(before(wheel), rim);
+  assert.notEqual(before(cutter), bit);
+  assert.ok(wheel.localToWorld(axis.clone()).distanceTo(axis) < 0.0001);
+  assert.ok(wheel.parent && cutter.parent && wheel.parent.rotation.z > 0 && cutter.parent.rotation.z < 0);
+  assert.ok(!step(MARK.space).includes('Flywheel'));
+});
+
+test('the black hole pulls the actual nose forward and pinches the wingtips, then lets go', async () => {
+  const { root, step } = await pose();
+  const shell = root.getObjectByName('Orbiter'), wing = root.getObjectByName('DeltaL');
+  assert.ok(shell instanceof THREE.Mesh && wing instanceof THREE.Mesh);
+  const extent = (v: number): THREE.Box3 => {
+    step(v);
+    return new THREE.Box3().setFromObject(shell, true).expandByObject(wing, true);
+  };
+  const initial = extent(HORIZON.station), stretched = extent(HORIZON.crossing);
+  assert.ok(stretched.max.z > initial.max.z * 3);
+  assert.ok(stretched.max.x < initial.max.x / 2);
+  assert.ok(extent(HORIZON.wide).equals(initial));
+  extent(HORIZON.crossing);
+  assert.ok(extent(MARK.space).equals(initial));
 });
 
 test('the turning impeller clears the inner duct with the dive planes deflected', async () => {

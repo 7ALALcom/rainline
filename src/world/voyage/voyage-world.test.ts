@@ -14,7 +14,7 @@ import { createVoyageWorld, NO_STEP, type VoyageStage } from './voyage-world.ts'
 const main = buildTrack(MIRAGE_COAST), trip = createVoyageWay(main, createWays(main).sky);
 
 function fakeStage(forget: VoyageStage['forget'] = () => undefined): VoyageStage {
-  return { renderer: {} as THREE.WebGLRenderer, camera: new THREE.PerspectiveCamera(), settleIn: () => Promise.resolve(), forget, hideFromAo: () => undefined, resetShutter: () => undefined };
+  return { awake: false, renderer: {} as THREE.WebGLRenderer, camera: new THREE.PerspectiveCamera(), settleIn: () => Promise.resolve(), forget, hideFromAo: () => undefined, resetShutter: () => undefined };
 }
 
 test('a world that fails to load is taken apart and asked for only a few times', async () => {
@@ -48,18 +48,23 @@ test('a world that fails to load is taken apart and asked for only a few times',
   assert.equal(forgotten.length, groups.length + 1);
 });
 
-test('a course that is left while the trip is still being prepared keeps nothing of it', async () => {
+test('a course that is left while the trip is still being prepared keeps nothing of it', async (t) => {
+  const request = t.mock.method(globalThis, 'fetch', async () => new Response(readFileSync(`public/${FIELD.file}`)));
   const hidden: THREE.Object3D[] = [], ends: (() => void)[] = [];
   const stage: VoyageStage = { ...fakeStage(), settleIn: () => new Promise<void>((end) => { ends.push(end); }), hideFromAo: (object) => { hidden.push(object); } };
+  const sent = t.mock.fn();
+  stage.renderer.initTexture = sent;
   const makes: RealmMaker = async function* () {
     yield;
     return { group: new THREE.Group(), light: freshLight(EARTH_LOOK), update: () => undefined, dispose: () => undefined };
   };
   const make = (): Promise<RealmMaker> => Promise.resolve(makes), world = createVoyageWorld(stage, { sea: make, earth: make, space: make, home: make }), loading = world.load(trip);
   while (ends.length < 5) await new Promise((resume) => { setTimeout(resume, 5); });
+  assert.equal(request.mock.callCount(), 1);
   world.dispose();
   for (const end of ends) end();
   await loading;
+  assert.equal(sent.mock.callCount(), 0);
   assert.deepEqual([hidden, world.ready], [[], false]);
 });
 
@@ -80,15 +85,21 @@ test('one probe volume lights a trip and releases all state on the normal road',
     };
   };
   const make = () => Promise.resolve(makes);
-  const world = createVoyageWorld(fakeStage(), { sea: make, earth: make, space: make, home: make });
+  const stage = fakeStage(), uploaded: THREE.Texture[] = [];
+  stage.renderer.initTexture = (texture) => { uploaded.push(texture); };
+  const world = createVoyageWorld(stage, { sea: make, earth: make, space: make, home: make });
   const hull = litVoyageCraft(new THREE.MeshStandardMaterial()), uniforms: Record<string, THREE.IUniform<unknown>> = {};
   Reflect.apply(hull.onBeforeCompile, hull, [{ ...THREE.ShaderLib.standard, uniforms }, null]);
   await Promise.all([world.load(trip), world.load(trip)]);
   assert.equal(fetches, 1);
   assert.equal(world.ready, true);
+  assert.equal(uploaded.length, 1);
+  const atRest = uniforms.tVoyageField?.value;
+  assert.equal(atRest, null);
   const step = { ...NO_STEP, dt: 1 / 60, speed: 55, craft: new THREE.Matrix4() };
   world.update({ ...step, v: 1200 });
   const texture = uniforms.tVoyageField?.value;
+  assert.equal(texture, uploaded[0]);
   assert.ok(texture instanceof THREE.Data3DTexture);
   assert.equal(world.uniforms.uGlowColour.value[0]?.x, 2);
   world.update({ ...step, v: 3400 });

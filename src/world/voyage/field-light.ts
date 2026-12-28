@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../sim/math.ts';
+import { forkAt, MOLTEN, opening } from '../../../sim/mirage/molten.ts';
+import { HORIZON, streamWidth } from '../../../sim/mirage/horizon.ts';
 import { DRILL } from '../../../sim/mirage/auger.ts';
 import { freshFrame, halfOf, type VoyagePath } from '../../../sim/mirage/voyage-path.ts';
 import { MARK, VOYAGE, voyageRoom, type VoyageKit } from '../../../sim/mirage/voyage.ts';
@@ -40,7 +42,13 @@ export function readField(buffer: ArrayBuffer): THREE.Data3DTexture {
   return texture;
 }
 
+export function fieldHeight(v: number): number {
+  const fork = forkAt(v);
+  return tall + (fork ? MOLTEN.rise * opening(v, fork) : HORIZON.rise * streamWidth(v));
+}
+
 const field = {
+  uFieldHeight: { value: tall as number },
   tVoyageField: { value: null as THREE.Data3DTexture | null },
   uFieldBasis: { value: new THREE.Matrix3() },
   uFieldOrigin: { value: new THREE.Vector3() },
@@ -75,6 +83,7 @@ export function createVoyageField(path: VoyagePath, uniforms: VoyageUniforms, te
     field.tVoyageField.value = null;
   };
   return {
+    prime(renderer: Pick<THREE.WebGLRenderer, 'initTexture'>): void { renderer.initTexture(texture); },
     update(v: number, kit: VoyageKit): void {
       const { point, left, up, forward } = path.frame(v, halfOf(v), frame);
       field.tVoyageField.value = texture;
@@ -85,6 +94,7 @@ export function createVoyageField(path: VoyagePath, uniforms: VoyageUniforms, te
         axes[i + 3] = up[i] ?? 0;
         axes[i + 6] = forward[i] ?? 0;
       }
+      field.uFieldHeight.value = fieldHeight(v);
       field.uFieldPath.value.set(v, fieldWidth(v), smoothstep(...FIELD.enter, v) * (1 - smoothstep(...FIELD.leave, v)));
       field.uFieldCraft.value.copy(uniforms.uCraft.value);
       wash.crossVectors(uniforms.uCraftAhead.value, uniforms.uCraftSide.value);
@@ -102,12 +112,13 @@ export function createVoyageField(path: VoyagePath, uniforms: VoyageUniforms, te
 
 const FIELD_PARS = `uniform highp sampler3D tVoyageField;
 uniform mat3 uFieldBasis;
+uniform float uFieldHeight;
 uniform vec3 uFieldOrigin, uFieldPath, uFieldBounce, uFieldCraft, uFieldTail, uFieldWash;
 vec3 voyageCell(vec3 place) {
   vec3 offset = (place - uFieldOrigin) * uFieldBasis;
   float along = clamp((uFieldPath.x + offset.z) / ${n(pitch)}, 0.0, ${n(VOYAGE.metres / pitch)});
   float page = floor(along / ${n(stride)});
-  vec2 at = clamp(offset.xy / vec2(max(uFieldPath.y, 1.0), ${n(tall)}) * 0.5 + 0.5, 0.0, 1.0);
+  vec2 at = clamp(offset.xy / vec2(max(uFieldPath.y, 1.0), max(uFieldHeight, 1.0)) * 0.5 + 0.5, 0.0, 1.0);
   vec2 row = at * ${colour([columns - 1, rows - 1])} + vec2(page * ${n(columns)}, 0.0);
   return (vec3(row, along - page * ${n(stride)}) + 0.5) / ${colour(fieldSize)};
 }`;

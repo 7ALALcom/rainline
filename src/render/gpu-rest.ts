@@ -24,7 +24,7 @@ const ownTab: Tab = {
 };
 
 export function yieldWhileLoading(ms: number, tab: Tab = ownTab, wait: (ms: number) => Promise<void> = pause): Promise<void> {
-  return tab.hidden() ? tab.yield() : wait(ms);
+  return ms === 0 || tab.hidden() ? tab.yield() : wait(ms);
 }
 
 export function createRest(gl: Fences, wait: (ms: number) => Promise<void> = pause, now: () => number = () => performance.now(), tab: Tab = ownTab): Rest {

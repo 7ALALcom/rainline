@@ -4,17 +4,29 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { createWays } from '../../../sim/mirage/sky-way.ts';
+import { MOLTEN, opening, moltenLift } from '../../../sim/mirage/molten.ts';
 import { freshFrame, halfOf } from '../../../sim/mirage/voyage-path.ts';
 import { freshKit, VOYAGE } from '../../../sim/mirage/voyage.ts';
 import { createVoyageWay } from '../../../sim/mirage/voyage-way.ts';
 import { buildTrack } from '../../../sim/track.ts';
-import { createVoyageField, FIELD, fieldSize, litVoyageCraft, readField, reflectedLamps } from './field-light.ts';
+import { createVoyageField, FIELD, fieldHeight, fieldWidth, fieldSize, litVoyageCraft, readField, reflectedLamps } from './field-light.ts';
 import { createVoyageUniforms, litByVoyage } from './voyage-light.ts';
 
 const source = new Uint8Array(readFileSync(`public/${FIELD.file}`)).buffer;
 const track = buildTrack(MIRAGE_COAST), { path } = createVoyageWay(track, createWays(track).sky);
 const [width, height, depth] = fieldSize;
 const { stride, pitch, rows, columns } = FIELD;
+
+test('the bake covers both molten streams and contracts to shaft height at the exits', () => {
+  for (const fork of [MOLTEN.lake, MOLTEN.iron]) {
+    for (let v = fork.split; v <= fork.join; v++) {
+      const x = opening(v, fork);
+      assert.ok(fieldWidth(v) > x + 1.5);
+      assert.ok(fieldHeight(v) > Math.abs(moltenLift(v, x, fork)) + 1.5);
+    }
+    assert.equal(fieldHeight(fork.join), FIELD.tall);
+  }
+});
 
 test('phone and desktop share a single filterable volume with no mip bleed', () => {
   const texture = readField(source);

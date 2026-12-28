@@ -11,7 +11,7 @@ export const PLATE_RUMBLE = {
   heard: STATION.plateFrom + 14,
   rate: [0.72, 1.15],
   leap: 30,
-  shake: { holds: 2.4, grows: 0.28 },
+  shake: { starts: 0.14, ends: 0.42 },
 } as const;
 
 interface Breaking extends FarVoice {
@@ -26,8 +26,8 @@ export function buildPlateRumble({ track }: Pick<LandmarkSite, 'track'>): Landma
   return {
     group: new THREE.Group(),
     voices: [voice],
-    get jolt() { return shaken; },
-    update({ station, speed, dt }: LandmarkView) {
+    get rumble() { return shaken; },
+    update({ station, speed }: LandmarkView) {
       const gone = platesGone(station), moves = gone > 0 && gone < 1;
       if (moves && !moving && Math.abs(station - last) < leap) {
         voice.takes += 1;
@@ -35,7 +35,7 @@ export function buildPlateRumble({ track }: Pick<LandmarkSite, 'track'>): Landma
       }
       moving = moves;
       last = station;
-      shaken = moves ? (shake.holds + shake.grows) * dt : 0;
+      shaken = moves ? (shake.starts + (shake.ends - shake.starts) * gone) * Math.sin(Math.PI * gone) : 0;
     },
   };
 }

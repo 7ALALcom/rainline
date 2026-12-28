@@ -145,6 +145,33 @@ test('parallel opening releases linked materials for the full scene draw once th
   assert.deepEqual(sizes, [1]);
 });
 
+test('parallel opening uploads the hidden voyage and fold once before releasing their layers', async () => {
+  const trip = new THREE.Group(), deck = part('fold'), hull = part('hull'), reef = part('reef'), road = part('road');
+  trip.visible = deck.visible = false;
+  trip.add(hull, reef);
+  const draws: string[][] = [];
+  let resume = (): void => undefined;
+  const fence = new Promise<void>((resolve) => { resume = resolve; });
+  const warm = createWarmUp({
+    parallel: true,
+    compile: () => Promise.resolve(),
+    prime(parts, uploadOnly) { if (uploadOnly) draws.push(parts.map(({ name }) => name)); },
+    rest: () => fence,
+  });
+  const ready = Promise.all([warm.prepare(road), warm.settleIn(trip, { at: 1150 }), warm.settleIn(deck, 'grid')]);
+  await turn();
+  warm.open();
+  await turn();
+  assert.deepEqual(draws, [['hull', 'reef', 'fold']]);
+  assert.deepEqual([hull, reef, deck].map((mesh) => mesh.layers.mask), [0, 0, 0]);
+  resume();
+  await ready;
+  assert.deepEqual([road, hull, reef, deck].map((mesh) => mesh.layers.mask), [1, 1, 1, 1]);
+  assert.equal(trip.visible || deck.visible, false);
+  await warm.settleIn(trip);
+  assert.deepEqual(draws, [['hull', 'reef', 'fold']]);
+});
+
 test('steps grow while the graphics card is quick', async () => {
   const root = new THREE.Group(), { warmUp, primed } = watch(1);
   root.add(...Array.from({ length: WARM_UP.materials * 7 }, (_, i) => part(`wall ${i}`)));

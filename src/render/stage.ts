@@ -347,15 +347,15 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
     waterReflection.update(renderer, scene, camera);
     rearView.update(renderer, scene);
   };
-  const prime = (parts: readonly Drawn[]): void => {
+  const prime = (parts: readonly Drawn[], uploadOnly: boolean): void => {
     const previous = renderer.getRenderTarget();
     links.read();
     freshLights();
     try {
       drawAlone(scene, parts, () => {
         primer.render(renderer);
-        alsoPrimed?.();
-      });
+        if (!uploadOnly) alsoPrimed?.();
+      }, uploadOnly);
     } finally {
       renderer.setRenderTarget(previous);
     }

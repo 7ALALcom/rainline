@@ -68,6 +68,7 @@ export interface Venue {
   readonly terrain: Terrain;
   readonly voices?: readonly FarVoice[];
   readonly jolt?: number;
+  readonly rumble?: number;
   readonly voyage?: VoyageWorld;
   update(view: VenueView): number;
   dispose?(): void;

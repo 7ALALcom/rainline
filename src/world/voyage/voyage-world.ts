@@ -24,7 +24,7 @@ export interface VoyageStep {
   readonly kit: VoyageKit;
 }
 
-export type VoyageStage = Pick<Stage, 'renderer' | 'camera' | 'settleIn' | 'forget' | 'hideFromAo' | 'resetShutter'>;
+export type VoyageStage = Pick<Stage, 'renderer' | 'camera' | 'settleIn' | 'forget' | 'hideFromAo' | 'resetShutter' | 'awake'>;
 
 const LOADING = { tries: 3, breathMs: 12 } as const;
 const ORDER: readonly RealmName[] = ['sea', 'earth', 'space', 'home'];
@@ -51,7 +51,7 @@ export function createVoyageWorld(stage: VoyageStage, makers: RealmMakers) {
       const steps = (await makers[name]())(making);
       let step = await steps.next();
       while (!step.done) {
-        await yieldWhileLoading(LOADING.breathMs);
+        await yieldWhileLoading(stage.awake ? LOADING.breathMs : 0);
         step = await steps.next();
       }
       const realm = step.value;
@@ -67,11 +67,10 @@ export function createVoyageWorld(stage: VoyageStage, makers: RealmMakers) {
       realms.set(name, realm);
       settling.push(stage.settleIn(realm.group, ROAD_ORDER.trip));
     }
-    await Promise.all(settling);
-    if (disposed) return;
-    const lighting = await loadVoyageField(trip.path, uniforms);
+    const [lighting] = await Promise.all([loadVoyageField(trip.path, uniforms), ...settling]);
     if (disposed) return lighting.dispose();
     field = lighting;
+    field.prime(stage.renderer);
     stage.hideFromAo(veil.mesh);
     ready = true;
   }

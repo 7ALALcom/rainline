@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MOLTEN } from '../../../sim/mirage/molten.ts';
 import { clamp, lerp, smoothstep } from '../../../sim/math.ts';
 import { voyageRoom, VOYAGE } from '../../../sim/mirage/voyage.ts';
 import type { Half } from '../../../sim/mirage/voyage-path.ts';
@@ -9,6 +10,7 @@ import { COMMON_GLSL, THROUGH_AIR, type EarthUniforms } from './earth-glsl.ts';
 import { MOODS, type Surround } from './earth-light.ts';
 import { CORE, sowing, THROAT, throatRadius } from './earth-plan.ts';
 import { cooledAt, nearerAt, sunGlsl, SUN_VERTEX } from './earth-sun.ts';
+import { buildStreams } from './earth-streams.ts';
 import { basisAt, freshBasis, type Basis, type RealmTools } from './realm.ts';
 import { litByVoyage } from './voyage-light.ts';
 
@@ -191,8 +193,9 @@ export function* buildCores(tools: RealmTools, uniforms: EarthUniforms, lava: TH
     }
     spikes.computeBoundingSphere();
     slides.add(spikes);
-    group.add(cells, slides, shine);
-    const overlays: THREE.Object3D[] = [cells, spikes];
+    const streams = buildStreams(uniforms, MOLTEN.iron);
+    group.add(cells, slides, shine, streams);
+    const overlays: THREE.Object3D[] = [cells, spikes, streams];
     if (home) {
       const disc = new THREE.CircleGeometry(mouthRadius + plug.over, 64);
       disc.translate(0, 0, Math.sqrt(CORE.wide ** 2 - mouthRadius ** 2) - plug.inside);

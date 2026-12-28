@@ -52,6 +52,7 @@ export interface Landmark {
   readonly overlays?: readonly THREE.Object3D[];
   readonly voices?: readonly FarVoice[];
   readonly jolt?: number;
+  readonly rumble?: number;
   update(view: LandmarkView): void;
 }
 
@@ -69,6 +70,7 @@ export interface Landmarks {
   readonly overlays: readonly THREE.Object3D[];
   readonly voices: readonly FarVoice[];
   readonly jolt: number;
+  readonly rumble: number;
   update(view: LandmarkView): void;
 }
 
@@ -109,6 +111,7 @@ export function buildLandmarks(site: LandmarkSite, makers: readonly LandmarkMake
     group,
     overlays: built.flatMap(({ overlays = [] }) => overlays),
     voices: built.flatMap(({ voices = [] }) => voices),
+    get rumble() { return built.reduce((most, { rumble = 0 }) => Math.max(most, rumble), 0); },
     get jolt() { return built.reduce((most, { jolt = 0 }) => Math.max(most, jolt), 0); },
     update(view) {
       for (const landmark of built) landmark.update(view);

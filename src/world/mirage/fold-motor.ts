@@ -13,13 +13,15 @@ type Foot = { readonly position?: THREE.Vector3; readonly quaternion: THREE.Quat
 
 const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), pipe = new THREE.Vector3(), forward = new THREE.Vector3();
 
+export const clearanceUnderFold = (progress: number): number => foldCross(FOLD.from, progress).y - MOTOR.headroom;
+
 export const foldMotor = {
   visible(station: number, progress: number): boolean {
     if (onFold(station)) return progress >= FOLD.rise[1] && progress < FOLD.sink[0];
     const exit = station >= FOLD.to, along = lowerStation(station);
     if (along < FOLD.lower - FOLD.radius || along > FOLD.from + CROSSING.length) return true;
     if (progress < FOLD.close[1]) return !exit && (along >= FOLD.lower || progress <= FOLD.close[0]);
-    if (progress > FOLD.open[0]) return exit && (along <= FOLD.from || progress >= FOLD.open[1] || foldCross(FOLD.from, progress).y > MOTOR.headroom);
+    if (progress > FOLD.open[0]) return exit && (along <= FOLD.from || progress >= FOLD.open[1] || clearanceUnderFold(progress) > 0);
     if (along < FOLD.lower || along > FOLD.from) return false;
     const behind = foldLength(progress) + FOLD.from - along;
     return exit ? behind > MOTOR.halfLap : behind <= MOTOR.halfLap;

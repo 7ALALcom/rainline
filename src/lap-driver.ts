@@ -2,6 +2,7 @@ import type { CarInput, CarState } from '../sim/car.ts';
 import { clamp, mod } from '../sim/math.ts';
 import { STATION } from '../sim/mirage/course.ts';
 import { onCrossing, streetCurvature } from '../sim/mirage/fold-ride.ts';
+import { forkAt } from '../sim/mirage/molten.ts';
 import { HORIZON } from '../sim/mirage/horizon.ts';
 import { SKY, SKY_LINE, type ForkWay } from '../sim/mirage/sky-way.ts';
 import { VOYAGE } from '../sim/mirage/voyage.ts';
@@ -185,7 +186,7 @@ export function createLapDriver(circuit: () => Track, pace: number, hands: () =>
     drift += push * dt;
     line += drift * dt;
     const voyage = station - VOYAGE.dives, rift = voyage >= HORIZON.approach && voyage <= HORIZON.release;
-    const follows = isCarried(track, station) && (rift || (clear && station < VOYAGE.dives));
+    const follows = isCarried(track, station) && (rift || forkAt(voyage) !== null || (clear && station < VOYAGE.dives));
     const steer = follows ? 0 : steerOnto(track, car, { line, drift, push }), speed = Math.max(car.speed, LAP.slowest);
     const plan = speeds[mod(car.trackIndex + Math.round(speed * LAP.planSeconds / track.spacing), speeds.length)] ?? LAP.top;
     const wanted = threat && threat.seconds < WEAVE.slowFor && threat.speed < car.speed ? Math.min(plan, Math.max(threat.speed, 0)) : plan, over = car.speed - wanted;

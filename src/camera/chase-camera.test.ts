@@ -407,6 +407,20 @@ test('only the cockpit view boards the car, the hood view stays outside', () => 
   assert.equal(rig.boarding, true);
 });
 
+test('continuous re-entry vibration stays bounded at every frame rate and settles when the heat clears', () => {
+  for (const hz of [24, 60, 120]) {
+    const car = createCar(track), pair = [settledCamera(car), settledCamera(car)] as const, [heated, quiet] = pair;
+    let peak = 0;
+    for (let frame = 0; frame < hz * 4; frame++) {
+      heated.rig.rumble = frame < hz * 3 ? 0.4 : 0;
+      for (const { rig, camera } of pair) rig.update(camera, car, car.x, car.z, car.yaw, 1 / hz);
+      peak = Math.max(peak, heated.camera.position.distanceTo(quiet.camera.position));
+    }
+    assert.ok(peak > 0.015 && peak < 0.048, String(peak));
+    assert.ok(heated.camera.position.distanceTo(quiet.camera.position) < 0.0001);
+  }
+});
+
 test('a blow builds up over a few frames instead of moving the camera at once', () => {
   const car = createCar(track), pair = [settledCamera(car), settledCamera(car)] as const, [shaken, still] = pair;
   shaken.rig.shake(1);

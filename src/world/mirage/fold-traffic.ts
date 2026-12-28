@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mod, smoothstep } from '../../../sim/math.ts';
 import { FOLD } from '../../../sim/mirage/fold.ts';
 import { BLOCKS } from '../../../sim/mirage/fold-blocks.ts';
-import { CROSSING, foldAt, foldLength, foldStreetFrame } from '../../../sim/mirage/fold-ride.ts';
+import { CROSSING, foldAt, foldLength, foldStreetFrame, lowerStation } from '../../../sim/mirage/fold-ride.ts';
 import { frameAlong, type Track } from '../../../sim/track.ts';
 import { blankFrame } from '../../../sim/mirage/road-place.ts';
 import { loadModel } from '../../render/models.ts';
@@ -12,6 +12,7 @@ import { meltAt, spun, turnWith } from '../street-fleet.ts';
 import { PARKED_CAR, TRAFFIC_LAMPS } from '../traffic-lamps.ts';
 import { finish, type MirageUniforms } from './finish.ts';
 import { foldPresence, foldSideFrame } from './fold-layout.ts';
+import { clearanceUnderFold } from './fold-motor.ts';
 import { glslNumber as n, glslVector as v } from './glsl.ts';
 
 type Trip = readonly [side: 1 | -1, facing: 1 | -1, speed: number, phase: number, paint: number];
@@ -20,7 +21,7 @@ type ReadCar = (file: string) => Promise<{ readonly scene: THREE.Object3D }>;
 export const FOLD_TRAFFIC = {
   lane: 1.45, sea: 124, fade: 18, arrive: 0.7, lift: 0.014,
   lower: {
-    lane: 1.3, fade: 32, clearance: 36, reveal: 18,
+    lane: 1.3, fade: 32, clearance: 36, reveal: 18, rise: 18,
     runs: [
       [1, 19.4, 0.08, 0x90422f], [1, 19.4, 0.29, 0xcac9c1], [1, 19.4, 0.46, 0x416581], [1, 19.4, 0.64, 0x587279], [1, 19.4, 0.87, 0xb4914d],
       [-1, 16.8, 0.05, 0xa6aaab], [-1, 16.8, 0.19, 0xd4cdbb], [-1, 16.8, 0.47, 0x324d4e], [-1, 16.8, 0.66, 0x98513a], [-1, 16.8, 0.79, 0x61758e],
@@ -84,7 +85,7 @@ function roadPose(track: Track) {
     const surface = (metres: number) => {
       if (route === 'side') return foldSideFrame(track, foldAt(metres), across, station);
       if (metres < 0) return foldStreetFrame(track, foldAt(CROSSING.length + metres), across, station);
-      if (metres > CROSSING.roof) return foldStreetFrame(track, foldAt(metres - CROSSING.roof), across, station);
+      if (metres > CROSSING.roof && station < FOLD.open[0]) return foldStreetFrame(track, foldAt(metres - CROSSING.roof), across, station);
       const { x, z, nx, nz } = frameAlong(track, FOLD.lower + metres, frame);
       return { point: { x: x + nx * across, y: 0, z: z + nz * across }, right: { x: nx, y: 0, z: nz } };
     };
@@ -165,14 +166,16 @@ export function buildFoldTraffic(track: Track, shared: MirageUniforms, read?: Re
         const shown = ready * smoothstep(0, fade, Math.min(run, length - run));
         place('side', i, at, across, facing, speed, shown);
       });
-      const below = ready * smoothstep(0, lower.reveal, Math.min(station - FOLD.close[1], FOLD.open[0] - station));
-      const player = foldLength(station);
+      const below = ready * smoothstep(0, lower.reveal, station - FOLD.close[1]);
+      const player = station < FOLD.to ? foldLength(station) : CROSSING.length + lowerStation(station) - FOLD.lower;
+      const passage = station < FOLD.open[0] ? smoothstep(0, lower.reveal, FOLD.open[0] - station) : smoothstep(0, lower.rise, clearanceUnderFold(station));
       cars.count = pools.count = below > 0 ? count : trips.length;
       if (below > 0) lower.runs.forEach(([facing, speed, phase], j) => {
         const i = j + trips.length, run = mod(seconds * speed + span * phase, span);
         const at = (facing > 0 ? run : span - run) - climb;
         const gap = Math.min(player + CROSSING.roof - at, CROSSING.length - player + at);
-        const shown = below * smoothstep(0, lower.fade, Math.min(run, span - run, gap - lower.clearance));
+        const approach = smoothstep(0, lower.fade, CROSSING.roof - pool.ahead - at);
+        const shown = below * (approach + (1 - approach) * passage) * smoothstep(0, lower.fade, Math.min(run, span - run, gap - lower.clearance));
         place('lower', i, at, -facing * lower.lane, facing, speed, shown);
       });
       cars.instanceMatrix.needsUpdate = pools.instanceMatrix.needsUpdate = changes.needsUpdate = states.needsUpdate = true;

@@ -655,6 +655,7 @@ async function boot(): Promise<void> {
       brakeLevel: active.carVisual.brakeLevel ?? 0, craft: active.carVisual.root.matrixWorld,
       ...venueDetail(tierAt(governor.level)),
     });
+    camera.rumble = active.venue.rumble ?? 0;
     if (active.venue.jolt) camera.shake(active.venue.jolt);
     const exposedRain = clamp(liveRain, 0, 1) * (1 - shelter);
     const roadMoisture = clamp(liveRain, 0, 1);

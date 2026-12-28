@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { MIRAGE_COAST, STATION } from '../../../sim/mirage/course.ts';
 import { PLATE_WAVE } from '../../../sim/mirage/world.ts';
 import { frameAlong, buildTrack } from '../../../sim/track.ts';
-import { CHASE } from '../../camera/chase-camera.ts';
 import type { LandmarkView } from './landmarks.ts';
 import { PLATE_DUST, platesGone } from './plate-dust.ts';
 import { buildPlateRumble, PLATE_RUMBLE } from './plate-rumble.ts';
@@ -15,7 +14,7 @@ const drive = (from: number, to: number, speed: number, rumble = buildPlateRumbl
   const shaken: number[] = [];
   for (let station = from; station < to; station += speed * dt) {
     rumble.update(view(station, speed));
-    if ((rumble.jolt ?? 0) > 0) shaken.push(station);
+    if ((rumble.rumble ?? 0) > 0) shaken.push(station);
   }
   return { rumble, shaken };
 };
@@ -36,9 +35,13 @@ test('a start in the middle of the wave or behind it stays quiet', () => {
 
 test('the ground trembles while slabs are in the air, a little more towards the end, and never as hard as a crash', () => {
   const { shaken, rumble } = drive(STATION.tunnelFrom, STATION.shoreFrom, PLATE_DUST.pace);
-  assert.ok(shaken.length > 60 && shaken.every((station) => platesGone(station) > 0 && platesGone(station) < 1) && rumble.jolt === 0);
-  const { holds, grows } = PLATE_RUMBLE.shake;
-  assert.ok(holds >= CHASE.shakeDecay && grows > 0 && (holds + grows - CHASE.shakeDecay) * shaken.length * dt < 0.6);
+  assert.ok(shaken.length > 60 && shaken.every((station) => platesGone(station) > 0 && platesGone(station) < 1) && rumble.rumble === 0);
+  const levels = shaken.map((station) => {
+    rumble.update(view(station, PLATE_DUST.pace));
+    return rumble.rumble ?? 0;
+  });
+  const peak = Math.max(...levels);
+  assert.ok(peak < 0.45 && peak > 0.2 && platesGone(shaken[levels.indexOf(peak)] ?? 0) > 0.5);
 });
 
 test('it comes from the slabs in front of the tunnel, which move last', () => {

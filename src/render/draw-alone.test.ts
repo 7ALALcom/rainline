@@ -67,6 +67,20 @@ test('priming touches one triangle of each shared mesh and restores the live dra
   assert.equal(shop.geometry.drawRange.count, 0);
 });
 
+test('uploading hidden meshes and particles binds the buffers without rasterizing, then restores each range', () => {
+  const { root, night, tower } = scene(), spray = new THREE.Points();
+  night.add(spray);
+  tower.geometry.setDrawRange(12, 60);
+  drawAlone(root, [tower, spray], () => {
+    assert.deepEqual(drawn(root), ['DirectionalLight', 'tower']);
+    assert.deepEqual(tower.geometry.drawRange, { start: 12, count: 0 });
+    assert.equal(spray.geometry.drawRange.count, 0);
+  }, true);
+  assert.deepEqual(tower.geometry.drawRange, { start: 12, count: 60 });
+  assert.equal(spray.geometry.drawRange.count, Infinity);
+  assert.equal(night.visible, false);
+});
+
 test('a shared geometry keeps every group when any selected mesh draws multiple materials', () => {
   const { root, road, tower } = scene();
   tower.geometry = road.geometry;

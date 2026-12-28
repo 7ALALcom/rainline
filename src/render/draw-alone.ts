@@ -8,7 +8,7 @@ export type Drawn = THREE.Mesh | THREE.Points | THREE.Line | THREE.Sprite;
 export const isDrawn = (object: THREE.Object3D): object is Drawn =>
   object instanceof THREE.Mesh || object instanceof THREE.Points || object instanceof THREE.Line || object instanceof THREE.Sprite;
 
-export function drawAlone(scene: THREE.Object3D, parts: readonly Drawn[], draw: () => void): void {
+export function drawAlone(scene: THREE.Object3D, parts: readonly Drawn[], draw: () => void, uploadOnly = false): void {
   const samples = new Map<THREE.BufferGeometry, number>(), grouped = new Set<THREE.BufferGeometry>();
   const wanted = new Set<THREE.Object3D>(parts), lit = new Set<THREE.Object3D>(), masks: (readonly [THREE.Object3D, number])[] = [], culled: THREE.Object3D[] = [], unseen: THREE.Object3D[] = [];
   const show = (object: THREE.Object3D, mask: number): void => {
@@ -22,7 +22,7 @@ export function drawAlone(scene: THREE.Object3D, parts: readonly Drawn[], draw: 
     else if (isDrawn(object) || (object instanceof THREE.Light && !lit.has(object))) show(object, 0);
   });
   for (const part of parts) {
-    if (part instanceof THREE.Mesh && !Array.isArray(part.material) && !(part instanceof THREE.BatchedMesh)) {
+    if (uploadOnly || (part instanceof THREE.Mesh && !Array.isArray(part.material) && !(part instanceof THREE.BatchedMesh))) {
       samples.set(part.geometry, part.geometry.drawRange.count);
     } else grouped.add(part.geometry);
     if (part.frustumCulled) culled.push(part);
@@ -34,7 +34,7 @@ export function drawAlone(scene: THREE.Object3D, parts: readonly Drawn[], draw: 
     }
   }
   for (const [geometry, count] of samples) {
-    if (!grouped.has(geometry)) geometry.drawRange.count = Math.min(count, TRIANGLE);
+    if (!grouped.has(geometry)) geometry.drawRange.count = uploadOnly ? 0 : Math.min(count, TRIANGLE);
   }
   try {
     draw();

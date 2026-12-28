@@ -204,7 +204,7 @@ def orbit(frames: np.ndarray) -> None:
 def receivers(frames: np.ndarray) -> bpy.types.Object:
     lines = frames[::PITCH // STEP]
     across = np.array(PLAN['widths'])[:, None, None] * np.linspace(-1, 1, COLUMNS)[None, None, :]
-    heights = np.linspace(-SHAPE['tall'], SHAPE['tall'], ROWS)[None, :, None]
+    heights = np.array(PLAN['heights'])[:, None, None] * np.linspace(-1, 1, ROWS)[None, :, None]
     places = lines[:, None, None, 0] + across[..., None] * lines[:, None, None, 1] + heights[..., None] * lines[:, None, None, 2]
     axes = np.repeat(lines[:, 1:], 2, axis=1) * np.tile([1., -1.], 3)[None, :, None]
     normals = np.repeat(axes, COLUMNS * ROWS, axis=0).reshape(-1, 3)

@@ -127,6 +127,24 @@ test('nothing stands in the room the craft can steer through', () => {
   }
 });
 
+test('the calf catches up, rolls and dives on its own beat', () => {
+  const pod = meshes(realm.group).find(({ name }) => name === 'Humpback whale and her calf');
+  assert.ok(pod instanceof THREE.InstancedMesh);
+  const pace = pod.geometry.getAttribute('aPhase');
+  assert.ok(pace && pace.getY(1) > pace.getY(0) * 1.3);
+  const offsets = [], turns = [];
+  for (const v of [336, 366, 391, 425]) {
+    look(realm, v, 0);
+    const adult = new THREE.Matrix4(), calf = new THREE.Matrix4();
+    pod.getMatrixAt(0, adult);
+    pod.getMatrixAt(1, calf);
+    offsets.push(new THREE.Vector3().setFromMatrixPosition(adult).distanceTo(new THREE.Vector3().setFromMatrixPosition(calf)));
+    turns.push(new THREE.Vector3().setFromMatrixColumn(adult, 2).angleTo(new THREE.Vector3().setFromMatrixColumn(calf, 2)));
+  }
+  assert.ok(Math.max(...offsets) - Math.min(...offsets) > 1);
+  assert.ok(Math.max(...turns) - Math.min(...turns) > 0.06);
+});
+
 test('the whale and her calf cross close to the craft and never touch it', () => {
   const whale = meshes(realm.group).find(({ name }) => name === 'Humpback whale and her calf'), off = new THREE.Vector3();
   assert.ok(whale);

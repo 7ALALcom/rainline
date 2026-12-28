@@ -5,6 +5,7 @@ import { buildTrack } from '../track.ts';
 import { MIRAGE_COAST } from './course.ts';
 import { createCourseDrive } from './course-drive.ts';
 import { HORIZON } from './horizon.ts';
+import { MOLTEN } from './molten.ts';
 import { SEA_LEVEL } from './sky-way.ts';
 import { MARK, VOYAGE, voyageSeconds } from './voyage.ts';
 
@@ -97,6 +98,29 @@ test('the trip is promised at the fork only while it is open and still fits into
     assert.equal(drive.travels(car), open, `lap ${lap + 1}`);
   }
   drive.dispose();
+});
+
+test('steering chooses a rising or diving molten stream and both paths rejoin before solid rock', async () => {
+  const forks = [MOLTEN.lake, MOLTEN.iron];
+  const cross = (steer: number) => travel(null, ({ progress }) => {
+    const v = progress - VOYAGE.dives;
+    const choosing = forks.some(({ split }) => v > split - MOLTEN.approach && v < split + 26);
+    return { ...IDLE_INPUT, throttle: 1, steer: choosing ? steer : 0 };
+  }, voyageSeconds());
+  const paths = await Promise.all([cross(1), cross(-1), cross(0)]);
+  for (const { split, join, side } of forks) {
+    const at = (index: number, phase: number): Row => {
+      const frame = paths[index]?.find(row => row.way === 'voyage' && row.along >= VOYAGE.dives + split + phase * (join - split));
+      assert.ok(frame);
+      return frame;
+    };
+    for (const phase of [0.37, 0.68]) {
+      const left = at(0, phase), right = at(1, phase), guided = at(2, phase);
+      assert.ok(left.lateral > 4 && right.lateral < -4 && side * guided.lateral > 4, [split, phase, left.lateral, right.lateral, guided.lateral].join(', '));
+      assert.ok((left.y - right.y) * Math.sign(0.5 - phase) > 2, [split, phase, left.y, right.y].join(', '));
+    }
+    for (const i of paths.keys()) assert.ok(Math.abs(at(i, 1.14).lateral) < 1, String(at(i, 1.14).lateral));
+  }
 });
 
 test('both steering choices and hands-free flight return to the same orbit', async () => {

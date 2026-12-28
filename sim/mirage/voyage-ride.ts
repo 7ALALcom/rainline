@@ -2,6 +2,7 @@ import type { CarInput } from '../car.ts';
 import { clamp, damp, lerp, smoothstep } from '../math.ts';
 import { FLY, heldDrift, SPECK, type Craft, type CraftPlace } from './craft.ts';
 import { HORIZON, orbitRate, streamDrift, streamLift } from './horizon.ts';
+import { forkAt, forkWeight, moltenDrift, moltenLift, MOLTEN } from './molten.ts';
 import { freshFrame, halfOf, type VoyagePath } from './voyage-path.ts';
 import { MARK, voyageKind, voyagePace, voyageParts, voyageRoom, type VoyageKind } from './voyage.ts';
 
@@ -57,13 +58,17 @@ export function stepVoyage(craft: Craft, place: CraftPlace, v: number, path: Voy
     if (Math.abs(craft.spin) >= 1) craft.spin = 0;
   }
   const room = Math.max(0, voyageRoom(v)), free = input.steer * VOYAGE_RIDE.drift[kind];
-  const wanted = heldDrift(streamDrift(v, place.lateral, input.steer, place.speed, free), place.lateral, room, VOYAGE_RIDE.turnBack);
+  const fork = forkAt(v), strength = fork ? forkWeight(v, fork) : 0;
+  const drift = fork ? moltenDrift(v, place.lateral, input.steer, place.speed, free, fork) : streamDrift(v, place.lateral, input.steer, place.speed, free);
+  const wanted = heldDrift(drift, place.lateral, room, lerp(VOYAGE_RIDE.turnBack, MOLTEN.ease, strength));
   place.drift = damp(place.drift, wanted, VOYAGE_RIDE.driftRate, dt);
-  const speed = place.speed * orbitRate(v), lift = streamLift(v, place.lateral);
-  const base = path.floor(v) + lift, rise = (path.floor(v + 1) + streamLift(v + 1, place.lateral + place.drift / Math.max(1, speed)) - base) * speed, height = base + bob[kind] * (Math.sin(v / place.speed * bobs[0] * Math.PI) + Math.sin(v / place.speed * bobs[1] * Math.PI)) * 0.5;
+  const speed = place.speed * orbitRate(v), ahead = place.lateral + place.drift / Math.max(1, speed);
+  const base = path.floor(v) + (fork ? moltenLift(v, place.lateral, fork) : streamLift(v, place.lateral));
+  const next = path.floor(v + 1) + (fork ? moltenLift(v + 1, ahead, fork) : streamLift(v + 1, ahead));
+  const rise = (next - base) * speed, height = base + bob[kind] * (Math.sin(v / place.speed * bobs[0] * Math.PI) + Math.sin(v / place.speed * bobs[1] * Math.PI)) * 0.5;
   craft.climb += ((height - craft.y) * VOYAGE_RIDE.spring + (rise - craft.climb) * VOYAGE_RIDE.damper) * dt;
   craft.y += craft.climb * dt;
-  const pull = HORIZON.turn * place.drift * smoothstep(HORIZON.approach, HORIZON.centered, v) * (1 - smoothstep(HORIZON.join, HORIZON.release, v));
+  const pull = HORIZON.turn * place.drift * (fork ? strength : smoothstep(HORIZON.approach, HORIZON.centered, v) * (1 - smoothstep(HORIZON.join, HORIZON.release, v)));
   craft.roll = damp(craft.roll, -clamp(lead.turn * bank.turn + pull + input.steer * bank.steer, -bank.most, bank.most), bank.rate, dt);
   craft.pitch = damp(craft.pitch, -lead.rise * pitch.share - Math.atan2(craft.climb, Math.max(speed, 1)) * pitch.climb, pitch.rate, dt);
   craft.thrust = damp(craft.thrust, boosting ? 1 : thrust.idle + input.throttle * thrust.throttle, thrust.rate, dt);

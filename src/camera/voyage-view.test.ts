@@ -34,15 +34,16 @@ test('the camera stays inside the bore', () => {
   assert.equal(tightSide(-5, 2), -VOYAGE_ROOM.beside);
 });
 
-test('the chase keeps the screw in profile on the way through the Earth', () => {
-  for (let v = MARK.bites; v < MARK.bursts; v++) {
-    const shot = shotAt(v);
-    assert.ok(shot.side > 2.8 && shot.height > 0.8, `v ${v}`);
-    for (const aspect of [WIDE, TALL]) {
-      const mobile = craftShot(VOYAGE.dives + v, aspect, blank(), true, false, true);
-      assert.ok(mobile.side > 3.3 && mobile.aim < 0, `v ${v}, aspect ${aspect}`);
+test('the drill turns into view, then the chase centres on the choices ahead', () => {
+  for (const aspect of [WIDE, TALL]) for (const mobile of [false, true]) {
+    const shot = (v: number) => craftShot(VOYAGE.dives + v, aspect, blank(), mobile, false, true);
+    assert.ok(shot(630).side > 3.3);
+    for (const v of [800, 1100, 1300, 1510, 1800, 2020, 2330]) {
+      const view = shot(v);
+      assert.ok(view.side < 2.4 && view.height > 0.8 && view.aim < 0, String(v));
+      if (v === 1510 || v === 2020) assert.ok(view.side < 0.5 && view.ahead > 3);
+      assert.equal(craftShot(VOYAGE.dives + v, aspect, blank(), mobile, true, true).side, 0);
     }
-    assert.equal(craftShot(VOYAGE.dives + v, WIDE, blank(), false, true, true).side, 0);
   }
 });
 

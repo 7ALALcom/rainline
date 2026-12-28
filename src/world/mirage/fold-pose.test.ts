@@ -10,7 +10,7 @@ import { buildTrack, frameAlong } from '../../../sim/track.ts';
 import { ChaseCamera } from '../../camera/chase-camera.ts';
 import { createLapDriver } from '../../lap-driver.ts';
 import { routeOf } from '../../road-route.ts';
-import { foldDeckGeometry } from './fold-deck.ts';
+import { buildFoldSurface, foldDeckGeometry } from './fold-deck.ts';
 import type { ParticleSpawn } from '../../fx/particles.ts';
 import { createPuffSheets } from '../../fx/puff-sheets.ts';
 import { createTyreSmoke, TYRE_SMOKE } from '../../fx/tyre-smoke.ts';
@@ -108,6 +108,46 @@ test('the player drives up and back down while the chase camera has an unobstruc
     deck.geometry.dispose();
     deck.material.dispose();
   }
+});
+
+test('lowering far chase on a portrait screen keeps the lens inside both arcs and the car in view', () => {
+  const rig = createFoldRig(), car = createCar(track), body = new THREE.Object3D(), chase = new ChaseCamera();
+  const camera = new THREE.PerspectiveCamera(60, 390 / 844, 0.3, 1600);
+  const surface = buildFoldSurface(track, true), road = new THREE.Mesh(surface.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const ray = new THREE.Raycaster(), toward = new THREE.Vector3(), target = new THREE.Vector3();
+  chase.film('?view=far', true);
+  chase.course = track;
+  for (let at: number = FOLD.guide; at <= FOLD.to + 10; at += 2) {
+    moveAlongTrack(car, track, at);
+    const station = car.progress;
+    car.vx = Math.sin(car.yaw) * 56;
+    car.vz = Math.cos(car.yaw) * 56;
+    car.speed = car.forwardSpeed = 56;
+    body.position.set(car.x, 0, car.z);
+    body.rotation.set(0, car.yaw, 0);
+    rig.prepare(track, station, body);
+    rig.place(body);
+    chase.route = { way: 'bridge', along: station, station, index: car.trackIndex, lateral: 0, height: 0, craft: null, ahead: 0, split: 0 };
+    chase.setMode('chase', car);
+    chase.turn(0, -32);
+    chase.update(camera, car, car.x, car.z, car.yaw, 1 / 30);
+    rig.align(camera);
+    camera.updateMatrixWorld();
+    surface.update(station);
+    const { normal } = foldContact(track, station, 0);
+    ray.set(camera.position, toward.copy(normal).negate());
+    ray.far = 4;
+    const [below] = ray.intersectObject(road);
+    if (below) assert.ok(below.distance > camera.near * 2, `${station} cleared the road by ${below.distance}`);
+    target.copy(body.position).addScaledVector(normal, 0.7);
+    ray.set(camera.position, toward.subVectors(target, camera.position).normalize());
+    ray.far = target.distanceTo(camera.position);
+    assert.equal(ray.intersectObject(road).length, 0, String(station));
+    target.project(camera);
+    assert.ok(Math.max(Math.abs(target.x), Math.abs(target.y)) < 1, String(station));
+  }
+  road.geometry.dispose();
+  road.material.dispose();
 });
 
 test('what the player throws starts at the drawn wheels and flies the way the drawn car goes, all the way round the fold', () => {

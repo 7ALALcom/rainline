@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../../../sim/math.ts';
 import { STATION } from '../../../sim/mirage/course.ts';
-import { HUMP_DONE, HUMP_WAVE, humpFull, humpPhase, humpRise, humpSeconds, humpShare, humpSurge, humpSwing } from '../../../sim/mirage/hump.ts';
+import { HUMP, HUMP_DONE, HUMP_WAVE, humpFull, humpPhase, humpRise, humpSeconds, humpShare, humpSurge, humpSwing } from '../../../sim/mirage/hump.ts';
 import { sampleAt } from '../../../sim/track.ts';
 import type { FarVoice } from '../../audio/far-voices.ts';
 import { UNREFLECTED_LAYER, WATER_LAYER } from '../../render/reflection.ts';
@@ -16,7 +16,7 @@ import { rackSkin } from './swell-skin.ts';
 export const HUMP_SHOW = {
   voice: { sound: 'far-rise', loud: 1, rate: 1.1, near: 55, reach: 420 },
   heard: 66,
-  shake: { holds: 2.4, grows: 0.85, over: 0.9 },
+  shake: { crest: 0.44, middle: 0.33, foot: 0.19, near: 48 },
   tilt: { probe: 1.4, follows: 0.76 },
   lean: { most: 0.055, turns: 2.4 },
   waits: { sunk: 0.05, until: 0.16 },
@@ -55,15 +55,19 @@ export function buildHump({ track, shared }: Pick<LandmarkSite, 'track' | 'share
   group.add(slabs, dust.group);
   return {
     group, overlays: [...(paint ? [paint] : []), dust.group], voices: [voice],
-    get jolt() { return shaken; },
-    update({ dt, night }: LandmarkView) {
+    get rumble() { return shaken; },
+    update({ night }: LandmarkView) {
       const seconds = humpSeconds(), stands = seconds > HUMP_WAVE.wakes, moves = stands && seconds < HUMP_DONE;
       slabs.visible = stands;
       if (stands) for (const { lifting } of parts) lifting.update((block, into) => humpPose(blocks[block]?.middle ?? 0, seconds, into));
       dust.update(stands && seconds < HUMP_DONE + HUMP_SHOW.settles ? seconds - HUMP_WAVE.wakes : null, night);
       if (moves && !moving) voice.takes += 1;
       moving = moves;
-      shaken = moves ? (shake.holds + shake.grows * (1 - smoothstep(0, shake.over, seconds - HUMP_WAVE.wakes))) * dt : 0;
+      shaken = moves ? Math.max(
+        shake.crest * humpSwing(humpPhase(HUMP.crown, seconds)),
+        shake.middle * humpSwing(humpPhase(HUMP_SHOW.heard, seconds)),
+        shake.foot * humpSwing(humpPhase(shake.near, seconds)),
+      ) : 0;
     },
   };
 }
