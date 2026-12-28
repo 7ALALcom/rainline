@@ -57,6 +57,12 @@
   .primary, .secondary, .pause-list .secondary { height: 44px; }
 }
 
+@media (pointer: coarse) and (orientation: portrait), (pointer: coarse) and (min-width: 601px) and (min-height: 360px) {
+  .hud .bottom-left { transition: top var(--fade), translate var(--quick); }
+  .hud .bottom-left:has(.course-map.away) { translate: calc(4 * var(--large-size)) 0; }
+  .course-map .trip-globe { top: 0; bottom: auto; }
+}
+
 @media (pointer: coarse) and (orientation: portrait) {
   :root { --dial: clamp(66px, min(23vw, 13dvh), 112px); --map: clamp(60px, 19vw, 84px); }
   .hud { --pedal: clamp(48px, min(20vw, 11dvh), 82px); --aux: clamp(44px, min(16.5vw, 10dvh), 58px); }
