@@ -68,6 +68,7 @@ export const RENDER = {
   vignetteSpeedBoost: 0.10,
   nitroVignette: 0.03,
   nitroShutter: 1.25,
+  voyage: { shutter: 0.52, edge: 0.32 },
   rushAberration: 0.0004,
   nitroAberration: 0.0006,
 } as const;
@@ -477,10 +478,11 @@ export function createStage(canvas: HTMLCanvasElement, { checksShaders = true, r
       setLensUniform('uBarrel', barrelStrength(camera.fov));
       shutter.shine(coastalSun?.direction, coastalSun?.strength ?? 0);
       const shutterScale = shutter.update(camera, vehicle, seconds, speed, tierShutter(tier), treads, parts, kit), rush = hurry * streaks, forwardSpeed = speed * streaks, surge = heat.boost(boosting, seconds) * streaks;
-      setLensUniform('uShutter', shutterScale * (1 + (RENDER.nitroShutter - 1) * surge));
+      const trip = kit ? Math.max(kit.head, kit.screws, kit.rockets, kit.heat) : 0;
+      setLensUniform('uShutter', shutterScale * (1 + (RENDER.nitroShutter - 1) * surge) * (1 - trip * (1 - RENDER.voyage.shutter)));
       setLensUniform('uSwing', shutter.swinging);
       setLensUniform(LENS_NEAR_FOCUS, inside.focus);
-      setLensUniform(LENS_BLUR, edgeBlur(rush, forwardSpeed, surge));
+      setLensUniform(LENS_BLUR, edgeBlur(rush, forwardSpeed, surge) * (1 - trip * (1 - RENDER.voyage.edge)));
       setLensUniform(LENS_ABERRATION, rush * RENDER.rushAberration + RENDER.nitroAberration * surge);
       setLensUniform(LENS_VIGNETTE, RENDER.vignetteBase + rush * RENDER.vignetteSpeedBoost + RENDER.nitroVignette * surge);
     },

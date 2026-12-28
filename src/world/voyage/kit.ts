@@ -1,48 +1,34 @@
 import * as THREE from 'three';
-import type { CraftParts } from '../../../sim/mirage/craft.ts';
-import { clamp, lerp, smoothstep } from '../../../sim/math.ts';
-import { MARK, type VoyageKit } from '../../../sim/mirage/voyage.ts';
+import { lerp } from '../../../sim/math.ts';
+import type { VoyageKit } from '../../../sim/mirage/voyage.ts';
 import { castClose } from '../../render/close-shadow.ts';
 import { loadModel } from '../../render/models.ts';
 import type { CoatUniforms } from '../car-coat.ts';
 import { CRAFT_KIND } from '../craft-coat.ts';
 import type { CraftKit } from '../craft-kit.ts';
-import { ownShare } from '../craft-pose.ts';
-import { drillingAt } from './earth-plan.ts';
+import { litVoyageCraft } from './field-light.ts';
 import { createKitUniforms, machineCoat, type KitUniforms } from './kit-coat.ts';
-import { headFlap, headLid, headSpin, HEAD_NODES, poseHead } from './kit-head.ts';
-import { cutLid, layLid, lidHinge, poseLid, roomFor, skinsOf, type LidCuts, type LidHinge, type Panel, type Skins } from './kit-lids.ts';
 import { createRocketFlame, flamePower } from './kit-flame.ts';
 import { createHeatSkin } from './kit-heat.ts';
-import { KIT_LIDS, type LidPlan } from './kit-plan.ts';
 import { KitFrame, type KitNode } from './kit-rig.ts';
 import { poseRockets, rocketBurn, ROCKET_NODES } from './kit-rockets.ts';
-import { poseScrews, screwLid, screwSpin, SCREW_NODES } from './kit-screws.ts';
 import { ASIDE, face, freshSlab, handBack, plainly, RECORD, shapeOf, vertex, type Skin, type Slab } from './kit-slab.ts';
 import { createPacer, type Pacer } from './sea-grid.ts';
 
 export const VOYAGE_KIT_FILES = { full: 'voyage/kit/voyage-kit.glb', light: 'voyage/kit/voyage-kit-light.glb' } as const;
 
 export const KIT_MOTION = {
-  screw: { idle: 3, runs: 13, full: 60 },
   clock: 600,
-  ring: 0.8,
-  cone: 4.6,
-  cools: { metres: 15, shares: [0.3, 0.24, 0.18, 0.13, 0.09, 0.06] },
-  flood: { on: [MARK.edge, MARK.shaft - 30], off: [MARK.bursts - 20, MARK.bursts + 20] },
-  folds: 0.4,
   warmth: { at: [0, 1.3, -3], power: 7 },
   around: { middle: [0, 0.6, 0.6], radius: 6 },
   scatter: { by: [3.7, 1.9, 5.3], every: [7, 5, 3] },
-  livery: { x: 1, y: 0.5, z: { DuctPetal: -0.45, Duct: -1.45, Rocket: -0.45, RocketArm: -1.45 }, along: 0.6 },
+  livery: { x: 1, y: 0.5, z: { Rocket: -0.45, RocketArm: -1.45 }, along: 0.6 },
   panel: { at: [0.3, 0, 0.21], along: 0.4 },
 } as const;
 
 export interface KitRide {
   readonly kit: VoyageKit;
-  readonly parts: CraftParts;
   readonly v: number;
-  readonly speed: number;
   readonly steer: number;
   readonly pitch: number;
   readonly dt: number;
@@ -103,16 +89,9 @@ function layPart({ place, way, shade, kind, index }: Plain, slot: number, mirror
 
 const borders: Readonly<Record<string, number>> = KIT_MOTION.livery.z;
 
-interface Lid {
-  readonly plan: LidPlan;
-  readonly hand: 1 | -1;
-}
-
 interface Family {
   readonly group: THREE.Group;
   readonly frame: KitFrame;
-  readonly hinges: readonly LidHinge[];
-  readonly firstLid: number;
 }
 
 export interface KitHost {
@@ -122,16 +101,10 @@ export interface KitHost {
   readonly view: number;
 }
 
-const panelsOf = ({ group }: CraftKit): readonly Panel[] => group.children.flatMap((mesh) => {
-  const finish = mesh.name.endsWith('Paint') ? 'paint' : mesh.name.endsWith('Accent') ? 'accent' : null;
-  return finish && mesh instanceof THREE.SkinnedMesh ? [{ finish, shape: mesh.geometry }] : [];
-});
-
 interface Bench {
   readonly model: KitModel;
   readonly host: KitHost;
   readonly machine: THREE.Material;
-  readonly skins: Skins;
   readonly read: Map<THREE.BufferGeometry, Plain>;
   readonly pacer: Pacer;
 }
@@ -142,29 +115,19 @@ function readOnce(shape: THREE.BufferGeometry, read: Map<THREE.BufferGeometry, P
   return known;
 }
 
-function slabFor(skin: Skin, nodes: readonly KitNode[], cuts: readonly LidCuts[], model: KitModel): Slab {
+function slabFor(skin: Skin, nodes: readonly KitNode[], model: KitModel): Slab {
   let vertices = 0, corners = 0;
-  for (const { part } of skin === 'accent' ? [] : nodes) {
-    const shape = model.get(part)?.[skin === 'paint' ? 'paint' : 'machine'];
+  for (const { part } of nodes) {
+    const shape = model.get(part)?.[skin];
     vertices += shape?.getAttribute('position').count ?? 0;
     corners += shape?.getIndex()?.count ?? 0;
-  }
-  if (skin !== 'machine') for (const cut of cuts) {
-    const room = roomFor(cut, skin);
-    vertices += room.vertices;
-    corners += room.corners;
   }
   return freshSlab(vertices, corners);
 }
 
-function* raise(name: string, nodes: readonly KitNode[], lids: readonly Lid[], { model, host: { craft, root, view }, machine, skins, read, pacer }: Bench): Generator<void, Family> {
-  const known = new Map<LidPlan, LidCuts>(), cuts: LidCuts[] = [], group = new THREE.Group(), frame = new KitFrame(nodes.length + lids.length * 2), { middle, radius } = KIT_MOTION.around;
-  for (const { plan } of lids) {
-    const cut = known.get(plan) ?? (yield* cutLid(skins, plan, pacer));
-    known.set(plan, cut);
-    cuts.push(cut);
-  }
-  const slabs: Record<Skin, Slab> = { machine: slabFor('machine', nodes, cuts, model), paint: slabFor('paint', nodes, cuts, model), accent: slabFor('accent', nodes, cuts, model) };
+function* raise(nodes: readonly KitNode[], { model, host: { craft, root, view }, machine, read, pacer }: Bench): Generator<void, Family> {
+  const group = new THREE.Group(), frame = new KitFrame(nodes.length), { middle, radius } = KIT_MOTION.around;
+  const slabs: Record<Skin, Slab> = { machine: slabFor('machine', nodes, model), paint: slabFor('paint', nodes, model) };
   for (const [slot, { part, mirrored }] of nodes.entries()) {
     const shapes = model.get(part);
     if (!shapes) throw new Error(`The voyage kit has no ${part}`);
@@ -172,15 +135,11 @@ function* raise(name: string, nodes: readonly KitNode[], lids: readonly Lid[], {
     if (shapes.paint) layPart(readOnce(shapes.paint, read), slot, mirrored, borders[part] ?? 0, slabs.paint);
     yield* handBack(pacer);
   }
-  for (const [i, { plan, hand }] of lids.entries()) {
-    yield* layLid(cuts[i] ?? [], plan, nodes.length + i * 2, hand, slabs, pacer);
-    yield* handBack(pacer);
-  }
-  const materials: readonly [Skin, THREE.Material | undefined][] = [['machine', machine], ['paint', craft.made.get('Paint')], ['accent', craft.made.get('Accent')]];
+  const materials: readonly [Skin, THREE.Material | undefined][] = [['machine', machine], ['paint', craft.made.get('Paint')]];
   for (const [skin, material] of materials) {
     if (!material || slabs[skin].used === 0) continue;
     const around = new THREE.Sphere(new THREE.Vector3(...middle), radius), mesh = new THREE.SkinnedMesh(shapeOf(slabs[skin], around), material);
-    mesh.name = `Voyage ${name} ${skin}`;
+    mesh.name = `Voyage rockets ${skin}`;
     mesh.bindMode = THREE.DetachedBindMode;
     mesh.bind(frame, new THREE.Matrix4());
     mesh.boundingSphere = around;
@@ -190,13 +149,10 @@ function* raise(name: string, nodes: readonly KitNode[], lids: readonly Lid[], {
     group.add(mesh);
     yield* handBack(pacer);
   }
-  group.name = `Voyage ${name}`;
+  group.name = 'Voyage rockets';
   group.visible = false;
-  return { group, frame, hinges: lids.map(({ plan, hand }) => lidHinge(plan, hand)), firstLid: nodes.length };
+  return { group, frame };
 }
-
-const both = (plan: LidPlan): readonly Lid[] => [{ plan, hand: 1 }, { plan, hand: -1 }];
-const SCREW_LIDS = [...both(KIT_LIDS.screwIn), ...both(KIT_LIDS.screwOut)], HEAD_LIDS: readonly Lid[] = [...both(KIT_LIDS.headLeaf), { plan: KIT_LIDS.headFlap, hand: 1 }];
 
 export interface FittedKit {
   readonly group: THREE.Group;
@@ -207,47 +163,22 @@ export interface FittedKit {
   dispose(): void;
 }
 
-export function biteAt(v: number): number {
-  const { metres, shares } = KIT_MOTION.cools;
-  let heat = 0;
-  for (let i = 0; i < shares.length; i++) heat += drillingAt(v - i * metres) * (shares[i] ?? 0);
-  return heat;
-}
-
-export const floodAt = (v: number): number => smoothstep(...KIT_MOTION.flood.on, v) * (1 - smoothstep(...KIT_MOTION.flood.off, v));
-
 export function* buildVoyageKit(model: KitModel, host: KitHost): Generator<void, FittedKit> {
-  const group = new THREE.Group(), veils = new THREE.Group(), uniforms = createKitUniforms(), machine = machineCoat(host.coats, uniforms), bright = host.craft.made.get('Titanium'), pacer = createPacer();
-  const bench: Bench = { model, host, machine, skins: yield* skinsOf(panelsOf(host.craft), Object.values(KIT_LIDS), pacer), read: new Map(), pacer };
-  const screws = yield* raise('screws', SCREW_NODES, SCREW_LIDS, bench), head = yield* raise('head', HEAD_NODES, HEAD_LIDS, bench), rockets = yield* raise('rockets', ROCKET_NODES, [], bench);
-  const flame = createRocketFlame(), heat = createHeatSkin(host.craft), spin = { ring: 0, cone: 0 }, held = { screws: 0, head: 0, rockets: 0, turned: 0, steer: 0, climb: 0 };
+  const group = new THREE.Group(), veils = new THREE.Group(), uniforms = createKitUniforms(), machine = litVoyageCraft(machineCoat(host.coats, uniforms)), bright = host.craft.made.get('Titanium'), pacer = createPacer();
+  const bench: Bench = { model, host, machine, read: new Map(), pacer };
+  const rockets = yield* raise(ROCKET_NODES, bench);
+  const flame = createRocketFlame(), heat = createHeatSkin(host.craft), held = { rockets: 0, steer: 0, climb: 0 };
   group.visible = false;
   group.name = 'Voyage kit';
-  group.add(screws.group, head.group, rockets.group);
+  group.add(rockets.group);
   veils.name = 'Voyage veils';
   veils.add(flame.mesh, heat.group);
   const holdRockets = (into: Float32Array): void => poseRockets(held.rockets, held, into, flame.mouths);
-  const holdScrews = (into: Float32Array): void => {
-    poseScrews(held.screws, held.turned, into);
-    screws.hinges.forEach((hinge, i) => poseLid(hinge, screwLid(ownShare(held.screws, i % 2 === 0 ? 1 : -1)), into, screws.firstLid + i * 2));
-  };
-  const holdHead = (into: Float32Array): void => {
-    poseHead(held.head, spin, into);
-    head.hinges.forEach((hinge, i) => poseLid(hinge, i < 2 ? headLid(held.head) : headFlap(held.head), into, head.firstLid + i * 2));
-  };
   return {
     group,
     veils,
     uniforms,
-    update({ kit, parts, v, speed, steer, pitch, dt }) {
-      const { screw, ring, cone } = KIT_MOTION;
-      held.screws = kit.screws;
-      held.head = kit.head * clamp((parts.hull - KIT_MOTION.folds) / (1 - KIT_MOTION.folds), 0, 1);
-      held.turned = (held.turned + dt * screwSpin(kit.screws) * (screw.idle + (screw.runs - screw.idle) * Math.min(speed / screw.full, 1))) % (Math.PI * 2);
-      spin.ring = (spin.ring + dt * headSpin(held.head) * ring) % (Math.PI * 2);
-      spin.cone = (spin.cone - dt * headSpin(held.head) * cone) % (Math.PI * 2);
-      screws.group.visible = kit.screws > 0;
-      head.group.visible = held.head > 0;
+    update({ kit, v, steer, pitch, dt }) {
       held.rockets = kit.rockets;
       held.steer = steer;
       held.climb = pitch;
@@ -255,18 +186,14 @@ export function* buildVoyageKit(model: KitModel, host: KitHost): Generator<void,
       uniforms.uKitTime.value = (uniforms.uKitTime.value + dt) % KIT_MOTION.clock;
       heat.update(kit.heat, uniforms.uKitTime.value);
       flame.update(kit.rockets, v, dt);
-      group.visible = screws.group.visible || head.group.visible || rockets.group.visible;
+      group.visible = rockets.group.visible;
       if (!group.visible) return;
       if (bright) {
         machine.envMap = bright.envMap;
         machine.envMapIntensity = bright.envMapIntensity;
       }
-      uniforms.uKitHot.value = biteAt(v) * headSpin(held.head);
-      uniforms.uKitFlood.value = floodAt(v);
       uniforms.uKitBurn.value = rocketBurn(kit.rockets);
-      if (screws.group.visible) screws.frame.hold(holdScrews);
-      if (head.group.visible) head.frame.hold(holdHead);
-      if (rockets.group.visible) rockets.frame.hold(holdRockets);
+      rockets.frame.hold(holdRockets);
     },
     warm(light, home) {
       const { at, power } = KIT_MOTION.warmth, share = rocketBurn(held.rockets);
@@ -277,10 +204,8 @@ export function* buildVoyageKit(model: KitModel, host: KitHost): Generator<void,
       machine.dispose();
       flame.dispose();
       heat.dispose();
-      for (const { group: held_, frame } of [screws, head, rockets]) {
-        frame.dispose();
-        held_.traverse((mesh) => { if (mesh instanceof THREE.SkinnedMesh) mesh.geometry.dispose(); });
-      }
+      rockets.frame.dispose();
+      rockets.group.traverse((mesh) => { if (mesh instanceof THREE.SkinnedMesh) mesh.geometry.dispose(); });
     },
   };
 }

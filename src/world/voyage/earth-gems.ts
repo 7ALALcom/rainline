@@ -12,8 +12,8 @@ export interface GemShape {
   readonly tall: number;
 }
 
-export const PLANES = 12;
-export const HABIT = { sides: 6, tips: 5, lean: 51.8, uneven: 0.24, twist: 8, tipUneven: 0.8 } as const;
+export const HABIT = { sides: 6, tips: 6, lean: 69, uneven: 0.16, twist: 5, tipUneven: 0.42 } as const;
+export const PLANES = HABIT.sides + HABIT.tips + 1;
 const EDGE = 1e-6, SAME = 1e-4, RADIANS = Math.PI / 180;
 
 const unit = ([x, y, z]: Triple): Triple => {

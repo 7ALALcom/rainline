@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { createCourseDrive } from '../../../sim/mirage/course-drive.ts';
 import { MIRAGE_COAST } from '../../../sim/mirage/course.ts';
 import { freshParts } from '../../../sim/mirage/craft.ts';
-import { freshKit, smoothAt, voyageRoom } from '../../../sim/mirage/voyage.ts';
+import { freshKit, smoothAt, voyageParts, voyageRoom } from '../../../sim/mirage/voyage.ts';
 import { buildTrack } from '../../../sim/track.ts';
 import { basisAt, freshBasis, type Realm } from './realm.ts';
 import { buildSea } from './sea.ts';
@@ -14,7 +14,7 @@ import { SEA_LIGHT } from './sea-light.ts';
 import { createVoyageUniforms } from './voyage-light.ts';
 
 const BUDGET = { draws: 120, triangles: 500_000 } as const, CAMERA = { back: 7.2, high: 2.05, look: 1.1, fov: 68 } as const, CRAFT = { half: 2.7, low: -1.5, high: 2.7 } as const, LINE = { from: 60, to: 650, near: 1.5, coarse: 12 } as const, TRACE = 0.95;
-const MOVES = new Set(['Humpback whale and her calf', 'Sea turtle', 'Silver bait ball', 'Yellow-striped school', 'Falling bubbles', 'Marine snow', 'Kelp']);
+const MOVES = new Set(['Humpback whale and her calf', 'Sea turtle', 'Silver bait ball', 'Yellow-striped school', 'Lyretail anthias', 'Falling bubbles', 'Marine snow', 'Kelp']);
 
 globalThis.fetch = async (path) => new Response(readFileSync(`public/${String(path)}`));
 Object.assign(globalThis, { self: globalThis });
@@ -42,7 +42,9 @@ function look(at: Realm, v: number, yaw: number): void {
   camera.lookAt(aim.copy(point).addScaledVector(up, CAMERA.look));
   camera.updateMatrixWorld();
   camera.getWorldDirection(ahead);
-  at.update({ v, half: 'down', dt: 1 / 60, seconds: v / 55, speed: 55, eye: camera.position, ahead, craft: craft.makeBasis(left, up, forward).setPosition(point), parts: freshParts(), kit: freshKit() });
+  const parts = freshParts(), kit = freshKit();
+  voyageParts(v, parts, kit);
+  at.update({ v, half: 'down', dt: 1 / 60, seconds: v / 55, speed: 55, eye: camera.position, ahead, craft: craft.makeBasis(left, up, forward).setPosition(point), parts, kit });
 }
 
 const meshes = (root: THREE.Object3D): THREE.Mesh[] => {
@@ -69,7 +71,7 @@ test('the sea keeps to its budget of draws and triangles, whichever way the came
   for (const [at, share] of [[realm, 1], [await build(true), 0.6]] as const) {
     const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), all = meshes(at.group);
     at.group.updateMatrixWorld(true);
-    for (let v = 44; v <= 660; v += 11) for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    for (let v = 44; v <= 660; v++) for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
       look(at, v, yaw);
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const drawn = all.filter((mesh) => shownBy(mesh) && (!mesh.frustumCulled || frustum.intersectsObject(mesh))), triangles = drawn.reduce((sum, mesh) => sum + trianglesOf(mesh), 0);

@@ -11,7 +11,7 @@ export const SEAM_LOOK = {
   cells: 12,
   open: 4096,
   silt: { dark: [0.012, 0.0098, 0.0075], light: [0.15, 0.122, 0.088], spark: [5.2, 1.9, 0.5], glow: 1.7, soft: 0.75, thin: 22 },
-  glare: { heart: [9, 8.3, 7.1], rim: [7.4, 3.6, 0.95], from: 0.5, to: 2, rays: 9, long: 0.5, ragged: 0.9 },
+  glare: { depth: 24, heart: [1.9, 1.08, 0.36], rim: [0.44, 0.035, 0.004], from: 0.1, to: 1.8, rays: 9, long: 0.5, ragged: 0.9 },
   ash: { dark: [0.03, 0.024, 0.023], lit: [0.34, 0.12, 0.04], hot: [6.2, 1.7, 0.32], thin: 9 },
   cloud: { shade: [0.62, 0.68, 0.77], light: [1.12, 1.05, 0.98] },
   wash: { deep: [0.006, 0.062, 0.1], shallow: [0.05, 0.31, 0.36], foam: [0.5, 0.68, 0.7], fizz: [0.62, 0.86, 0.86], skin: [0.6, 0.74, 0.76], wave: 0.16, band: 0.026, shade: 0.55, curl: 0.5, curls: 1.6 },
@@ -113,7 +113,8 @@ void main(){
   } else if (uKind == 2) {
     float ray = layers(vec2(stream.x * ${SEAM_LOOK.glare.rays.toFixed(1)}, stream.y * ${SEAM_LOOK.glare.long}), ${cells(SEAM_LOOK.glare.rays)});
     colour = mix(${vec(SEAM_LOOK.glare.heart)}, ${vec(SEAM_LOOK.glare.rim)}, smoothstep(${SEAM_LOOK.glare.from.toFixed(1)}, ${SEAM_LOOK.glare.to.toFixed(1)}, far + (ray - 0.5) * ${SEAM_LOOK.glare.ragged}));
-    cover = smoothstep(0.0, 1.0, uShare * uShare * (1.5 - 0.5 * min(far, 1.0)));
+    colour *= mix(0.35, 1.34, smoothstep(0.2, 0.79, body)) * (0.68 + 0.64 * ray);
+    cover = uShare * uShare * (0.12 + 0.6 * smoothstep(0.28, 0.88, body));
   } else if (uKind == 3) {
     float hot = smoothstep(0.68, 0.86, layers(vec2(stream.x * ${SEAM_LOOK.ash.thin.toFixed(1)}, stream.y * 3.0) + 31.0, ${cells(SEAM_LOOK.ash.thin)})), deep = smoothstep(0.3, 0.75, broad);
     colour = mix(${vec(SEAM_LOOK.ash.dark)}, ${vec(SEAM_LOOK.ash.lit)}, deep * smoothstep(0.25, 0.8, fine)) + ${vec(SEAM_LOOK.ash.hot)} * hot * (0.25 + 0.75 * smoothstep(0.1, 0.9, far));
@@ -142,7 +143,7 @@ export function createSeamVeil() {
       uniforms.uKind.value = KINDS.indexOf(cover.kind);
       uniforms.uWide.value = wide;
       line.value = cover.line;
-      distance.value = cover.kind === 'wash' && !inside ? WASH.near : SEAM_LOOK.distance;
+      distance.value = cover.kind === 'glare' ? SEAM_LOOK.glare.depth : cover.kind === 'wash' && !inside ? WASH.near : SEAM_LOOK.distance;
       uniforms.uFlow.value += dt * speed / 24;
     },
     hide(): void {

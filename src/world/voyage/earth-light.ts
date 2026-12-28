@@ -160,4 +160,5 @@ export function lightAt(v: number, seconds: number, { left, up, forward }: Basis
   state.floodReach = pick((mood) => mood.floods[1]);
   state.lamps = pick((mood) => mood.lamps);
   uniforms.uRockLamps.value = clamp(state.lamps, 0, 1);
+  light.lampDay = 1 - uniforms.uRockLamps.value;
 }

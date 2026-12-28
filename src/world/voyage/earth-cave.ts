@@ -11,9 +11,9 @@ export interface Hue {
 }
 
 export const HUES: Readonly<Record<HueName, Hue>> = {
-  ice: { dark: [0.2, 0.07, 0.055], shine: [0.86, 0.95, 1] },
-  pale: { dark: [0.06, 0.07, 0.1], shine: [0.98, 0.97, 0.93] },
-  honey: { dark: [0.035, 0.24, 0.8], shine: [1, 0.71, 0.38] },
+  ice: { dark: [0.85, 0.21, 0.055], shine: [0.27, 0.82, 1] },
+  pale: { dark: [0.38, 0.14, 0.32], shine: [0.38, 1, 0.82] },
+  honey: { dark: [0.06, 0.52, 1.05], shine: [1, 0.61, 0.24] },
 };
 
 export const HABITS: readonly GemHabit[] = [
@@ -60,13 +60,13 @@ export const CAVE = {
   clear: 12.4,
   seat: 1120,
   sunk: 0.09,
-  second: { count: 6, tall: [7, 16], thick: [0.045, 0.062], lean: [0.45, 0.85], out: [0.6, 2.6] },
-  blades: { count: 13, tall: [2.2, 7.5], thick: [0.05, 0.08], lean: [0.25, 1], out: [0.8, 4.6] },
-  small: { count: 34, tall: [0.4, 2.3], thick: [0.08, 0.13], lean: [0.4, 1.3], out: [0.8, 6.4] },
+  second: { count: 4, tall: [6, 13], thick: [0.077, 0.11], lean: [0.35, 0.74], out: [0.6, 2.6] },
+  blades: { count: 8, tall: [2.4, 6.2], thick: [0.09, 0.13], lean: [0.22, 0.6], out: [0.8, 3.4] },
+  small: { count: 12, tall: [0.5, 2], thick: [0.11, 0.18], lean: [0.25, 0.96], out: [0.8, 4.4] },
   gap: { least: 0.35, tall: 0.93, thick: 0.97 },
 } as const;
 
-export const DRUSES = { count: 34, from: 8, until: 30, turn: 2.39996, second: 0.34, blades: 0.8, small: 0.9, hues: ['ice', 'pale', 'ice', 'pale', 'honey'] } as const;
+export const DRUSES = { count: 16, from: 8, until: 30, turn: 2.39996, second: 0.34, blades: 0.8, small: 0.9, hues: ['ice', 'pale', 'ice', 'pale', 'honey'] } as const;
 
 export const CRACK = {
   points: [[1204, -0.72], [1210, -0.36], [1215, 0], [1219, 0.36], [1221, 0.74], [1219, 1.1], [1213, 1.42], [1205, 1.66]],

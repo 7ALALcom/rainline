@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, lerp } from '../../sim/math.ts';
+import { DRILL } from '../../sim/mirage/auger.ts';
 import { foredeckShare, type CraftParts } from '../../sim/mirage/craft.ts';
 import { SEA_LEVEL } from '../../sim/mirage/sky-way.ts';
 import type { VoyageKit } from '../../sim/mirage/voyage.ts';
@@ -15,7 +16,10 @@ export const CRAFT_BOXES = {
   stem: { low: [-0.1, 0.2, 1.4], high: [0.62, 0.56, 3.05] },
   bow: { from: 0.48, to: 0.71, short: 2.05 },
   nozzle: { low: [-0.1, 0.12, -2.6], high: [0.6, 0.8, -2.3] },
-  drill: { low: [-0.1, -1.95, 2.2], high: [2.6, 3.15, 4.7] },
+  drill: { low: [-0.1, DRILL.axis - DRILL.radius - 0.1, -2.58], high: [DRILL.radius + 0.1, DRILL.axis + DRILL.radius + 0.1, DRILL.tip + 0.12] },
+  cutter: { point: 0.14, shoulder: DRILL.radius + 0.1 },
+  sub: { low: [-0.1, -0.23, -3.1], high: [1.8, 2.38, 2.72] },
+  orbiter: { low: [-0.1, 0, -2.76], high: [3.4, 1.85, 1.2] },
   rockets: { low: [0.05, 0.6, -3.35], high: [1.2, 1.72, -1.4] },
   sunk: 1.6,
   loose: 0.22,
@@ -28,20 +32,46 @@ export const CRAFT_BOXES = {
 
 type Box = { readonly low: Corner; readonly high: Corner };
 
-const BOXES = 8, AT = { wings: 0, canards: 1, hull: 2, nozzle: 3, nose: 4, tail: 5, drill: 6, rockets: 7 } as const;
+const BOXES = 9, AT = { wings: 0, canards: 1, hull: 2, nozzle: 3, nose: 4, tail: 5, drill: 6, rockets: 7, shell: 8 } as const;
 
 export const CRAFT_GLSL = `uniform vec4 uCraft; uniform vec4 uCraftSea; uniform vec3 uCraftLow[${BOXES}], uCraftHigh[${BOXES}];
+float screwRadius(float z){
+  return mix(${CRAFT_BOXES.cutter.shoulder}, ${CRAFT_BOXES.cutter.point}, (z - ${DRILL.base}) / (${DRILL.tip} - ${DRILL.base}));
+}
 bool withinCraft(vec3 place){
   vec3 at = vec3(abs(place.x), place.yz);
-  for(int i = 0; i < ${BOXES}; i++) if(all(greaterThan(at, uCraftLow[i])) && all(lessThan(at, uCraftHigh[i]))) return true;
+  for(int i = 0; i < ${BOXES}; i++) {
+    if(any(lessThanEqual(at, uCraftLow[i])) || any(greaterThanEqual(at, uCraftHigh[i]))) continue;
+    if(i == ${AT.drill} && at.z > ${DRILL.base}){
+      float radius = max(${CRAFT_BOXES.cutter.point}, screwRadius(at.z));
+      vec2 radial = at.xy - vec2(0.0, ${DRILL.axis});
+      if(dot(radial, radial) < radius * radius) return true;
+      continue;
+    }
+    return true;
+  }
   return false;
 }`;
 
-export const CRAFT_RAY_GLSL = `bool craftOnRay(vec3 from, vec3 ray){
+export const CRAFT_RAY_GLSL = `bool crossesScrew(vec3 a, vec3 b){
+  if(min(a.z, b.z) < ${DRILL.base}) return true;
+  vec2 p = a.xy - vec2(0.0, ${DRILL.axis}), d = b.xy - a.xy;
+  float r = screwRadius(a.z), dr = screwRadius(b.z) - r;
+  float dd = dot(d, d), pd = dot(p, d), slope = dd - dr * dr;
+  float t = slope > 0.0 ? clamp((r * dr - pd) / slope, 0.0, 1.0) : 0.0;
+  vec2 closest = p + t * d;
+  float radius = r + t * dr;
+  if(dot(closest, closest) < radius * radius || dot(p + d, p + d) < (r + dr) * (r + dr)) return true;
+  vec2 cap = p + d * (dd > 0.0 ? clamp(-pd / dd, 0.0, 1.0) : 0.0);
+  return dot(cap, cap) < ${CRAFT_BOXES.cutter.point} * ${CRAFT_BOXES.cutter.point};
+}
+bool craftOnRay(vec3 from, vec3 ray){
   for(int i = 0; i < ${BOXES}; i++){
     vec3 first = (vec3(-uCraftHigh[i].x, uCraftLow[i].yz) - from) / ray, second = (uCraftHigh[i] - from) / ray;
     vec3 enter = min(first, second), leave = max(first, second);
-    if(uCraftLow[i].x < uCraftHigh[i].x && min(min(leave.x, leave.y), leave.z) > max(max(max(enter.x, enter.y), enter.z), 0.0)) return true;
+    float low = max(max(max(enter.x, enter.y), enter.z), 0.0), high = min(min(leave.x, leave.y), leave.z);
+    if(uCraftLow[i].x >= uCraftHigh[i].x || high <= low) continue;
+    if(i != ${AT.drill} || crossesScrew(from + ray * low, from + ray * high)) return true;
   }
   return false;
 }`;
@@ -87,6 +117,10 @@ export class CraftBoxes {
     this.state.x = 1;
     if (SEA_LEVEL - elements[13] > sunk) this.sea.set(0, 1, 0, none);
     else this.sea.set(elements[1], elements[5], elements[9], elements[13] - SEA_LEVEL - spray);
+    if (kit && (kit.screws > 0 || kit.rockets > 0)) {
+      const shell = kit.screws > 0 ? CRAFT_BOXES.sub : CRAFT_BOXES.orbiter;
+      this.put(AT.shell, shell, 0, shell.high[2]);
+    }
     if (kit && kit.head > 0) this.put(AT.drill, drill, 0, drill.high[2]);
     if (kit && kit.rockets > 0) this.put(AT.rockets, rockets, 0, rockets.high[2]);
     if (parts.wings > 0) {

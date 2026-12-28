@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DRILL } from '../../../sim/mirage/auger.ts';
 import { smoothstep } from '../../../sim/math.ts';
 import { buildBores, buildMantle, createFaces, faceMaterial } from './earth-bore.ts';
 import { createBurst } from './earth-burst.ts';
@@ -28,7 +29,7 @@ export const SHOWN = {
 const within = (v: number, [from, to]: readonly [number, number]): boolean => v > from && v < to;
 
 export async function* buildEarth(tools: RealmTools): AsyncGenerator<void, Realm> {
-  const group = new THREE.Group(), down = new THREE.Group(), home = new THREE.Group(), light = freshLight(EARTH_LOOK), here = freshBasis(), offset = new THREE.Vector3(), state = freshMood();
+  const group = new THREE.Group(), down = new THREE.Group(), home = new THREE.Group(), light = freshLight(EARTH_LOOK), here = freshBasis(), faceFrame = freshBasis(), offset = new THREE.Vector3(), state = freshMood();
   const [rocks, grain, plate] = await Promise.all([loadRocks(tools), tools.picture('voyage/earth/grain.webp', { anisotropy: 2 }), tools.picture('voyage/earth/lava.webp', { anisotropy: 8 })]);
   const uniforms = createEarthUniforms(tools.uniforms, grain), moods = yield* paintMoods(tools), glows = createGlows(tools.path, uniforms), lava = lavaMaterials(uniforms, plate);
   down.name = 'Earth, falling';
@@ -47,12 +48,17 @@ export async function* buildEarth(tools: RealmTools): AsyncGenerator<void, Realm
     update({ v, half, seconds, craft }) {
       const falling = half === 'down';
       basisAt(tools.path, v, half, here);
-      offset.setFromMatrixPosition(craft).sub(here.point);
+      offset.set(0, DRILL.axis, DRILL.tip).applyMatrix4(craft).sub(here.point);
       uniforms.uHere.value.copy(here.point);
       uniforms.uLeft.value.copy(here.left);
       uniforms.uUp.value.copy(here.up);
       uniforms.uForward.value.copy(here.forward);
-      uniforms.uDrill.value.set(offset.dot(here.left), offset.dot(here.up), 0, 0);
+      uniforms.uDrill.value.set(offset.dot(here.left), offset.dot(here.up), offset.dot(here.forward));
+      if (falling) {
+        basisAt(tools.path, v + DRILL.tip, half, faceFrame);
+        offset.add(here.point).sub(faceFrame.point);
+        uniforms.uStrike.value.set(offset.dot(faceFrame.left), offset.dot(faceFrame.up), offset.dot(faceFrame.forward));
+      }
       uniforms.uCut.value = cutAt(v);
       lightAt(v, seconds, here, moods, light, uniforms, state);
       glows.update(v, half, seconds, here, state);
@@ -75,9 +81,7 @@ export async function* buildEarth(tools: RealmTools): AsyncGenerator<void, Realm
       }
     },
     dispose() {
-      disposeGroup(group);
-      for (const { value } of Object.values(rocks)) value.dispose();
-      for (const texture of [grain, plate, ...Object.values(moods)]) texture.dispose();
+      disposeGroup(group, [grain, plate, ...Object.values(rocks).map(({ value }) => value)]);
     },
   };
 }

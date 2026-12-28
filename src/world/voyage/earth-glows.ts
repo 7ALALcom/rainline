@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { smoothstep } from '../../../sim/math.ts';
 import type { Half, VoyagePath } from '../../../sim/mirage/voyage-path.ts';
 import { crackLight } from './earth-cave.ts';
-import { BORE, LAKE, type Triple } from './earth-plan.ts';
+import { LAKE, type Triple } from './earth-plan.ts';
 import type { EarthUniforms } from './earth-glsl.ts';
 import { flicker, type MoodState } from './earth-light.ts';
 import { basisAt, besidePath, freshBasis, type Basis } from './realm.ts';
@@ -21,8 +21,8 @@ export interface Station {
 }
 
 export const WORK_LIGHT = {
-  drill: { colour: [5.2, 1.9, 0.5], reach: 13, back: 1.3 },
-  flood: { colour: [4.6, 4.2, 3.6], across: 2.2, high: 1.5, along: 3.1 },
+  drill: { colour: [1.9, 0.6, 0.16], reach: 8, back: 0.52 },
+  flood: { colour: [3.6, 3.26, 2.95], across: 2.2, high: 1.5, along: 3.1 },
 } as const;
 
 export const STATIONS: readonly Station[] = [
@@ -50,7 +50,7 @@ export function createGlows(path: VoyagePath, { uGlowAt, uGlowColour, uDrill }: 
   return {
     update(v, half, seconds, here, state) {
       const pulse = flicker(seconds), at = uDrill.value;
-      put(0, besidePath(here, at.x, at.y, BORE.reach - drill.back, spot), drill.reach, drill.colour, state.drilling * pulse);
+      put(0, besidePath(here, at.x, at.y, at.z - drill.back, spot), drill.reach, drill.colour, state.drilling * pulse);
       for (let side = 0; side < 2; side++) put(1 + side, besidePath(here, at.x + flood.across * (side * 2 - 1), at.y + flood.high, flood.along, spot), state.floodReach, flood.colour, state.floods);
       for (let slot = 3; slot < 6; slot++) uGlowColour.value[slot]?.set(0, 0, 0);
       for (let i = 0; i < STATIONS.length; i++) {

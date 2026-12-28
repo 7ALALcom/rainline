@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { DRILL } from '../../sim/mirage/auger.ts';
+import { FORMS_FILE } from '../world/voyage/forms.ts';
 import { craftParts, freshParts, type CraftParts } from '../../sim/mirage/craft.ts';
 import { SEA_LEVEL, SKY } from '../../sim/mirage/sky-way.ts';
 import { freshKit } from '../../sim/mirage/voyage.ts';
@@ -16,7 +18,7 @@ import { openPack } from '../world/mirage/pack.ts';
 import { FLEET } from '../world/rival-fleet.ts';
 import type { RivalNote } from '../world/rival-pack.ts';
 import { SHUTTER } from './camera-shutter.ts';
-import { CRAFT_BOXES, CRAFT_GLSL, CraftBoxes, freshReach, reachOf, unfolded } from './craft-boxes.ts';
+import { CRAFT_BOXES, CRAFT_GLSL, CRAFT_RAY_GLSL, CraftBoxes, freshReach, reachOf, unfolded } from './craft-boxes.ts';
 
 const [WIDE, TALL, LONG] = SHUTTER.carHalfExtents, UNDER = SHUTTER.carCentreY - TALL, OVER = SHUTTER.carCentreY + TALL;
 const PLANE: CraftParts = { wheels: 1, tail: 1, wings: 1, jet: 1, hull: 0, deck: 0 }, BOAT: CraftParts = { wheels: 1, tail: 0, wings: 0, jet: 0, hull: 1, deck: 1 }, HIGH = new THREE.Matrix4().makeTranslation(0, 40, 0);
@@ -106,16 +108,35 @@ test('the sea and the deck of the ramp are never taken for the boat or for its f
   assert.deepEqual(taken.slice(0, 12), []);
 });
 
+test('the focus mask follows the screw without holding a rectangle of rock sharp around its tip', async () => {
+  const auger = (await bareModel('public/' + FORMS_FILE)).getObjectByName('Auger');
+  assert.ok(auger instanceof THREE.Mesh);
+  const vertices: THREE.BufferAttribute = auger.geometry.getAttribute('position'), { point, shoulder } = CRAFT_BOXES.cutter;
+  const radius = (z: number) => shoulder + (point - shoulder) * (z - DRILL.base) / (DRILL.tip - DRILL.base);
+  for (let i = 0; i < vertices.count; i++) {
+    assert.ok(Math.hypot(vertices.getX(i), vertices.getY(i) - DRILL.axis) < radius(vertices.getZ(i)));
+  }
+  assert.ok(radius(DRILL.tip - 0.25) < 0.25);
+  assert.ok(CRAFT_GLSL.includes('dot(radial, radial) < radius * radius'));
+  assert.ok(CRAFT_GLSL.includes('screwRadius(at.z)'));
+  assert.ok(CRAFT_RAY_GLSL.includes('crossesScrew(from + ray * low, from + ray * high)'));
+  assert.ok(CRAFT_RAY_GLSL.includes('screwRadius(a.z)') && CRAFT_RAY_GLSL.includes('screwRadius(b.z)'));
+  assert.ok(radius(CRAFT_BOXES.drill.high[2]) > 0);
+});
+
 test('deep under the sea the whole craft counts, and the drill and the rockets only while they are out', () => {
   const craft = boxes(), deep = new THREE.Matrix4().makeTranslation(0, SEA_LEVEL - 30, 0), kit = freshKit(), { drill } = CRAFT_BOXES;
   craft.follow(deep, BOAT, kit);
   assert.ok(aboveSea(craft, 1.6, -0.3, -2));
   assert.ok(!inCraft(craft, 2, 0.6, 4));
   craft.follow(deep, BOAT, { ...kit, head: 0.2 });
-  assert.ok(inCraft(craft, 2, 0.6, 4));
+  assert.ok(inCraft(craft, 0, 0.73, 5.35) && !inCraft(craft, 2, 0.6, 4));
   assert.ok(craft.most[2] >= drill.high[2] && craft.least[1] <= drill.low[1]);
   assert.ok(!inCraft(craft, 0.6, 1.5, -3.3));
+  craft.follow(deep, BOAT, { ...kit, screws: 1 });
+  assert.ok(inCraft(craft, 0, 2.25, -0.4) && inCraft(craft, 0, 0.73, -2.97));
   craft.follow(HIGH, PLANE, { ...kit, rockets: 0.1 });
+  assert.ok(inCraft(craft, 3.28, 1.32, -2.65));
   assert.ok(inCraft(craft, 0.6, 1.5, -3.3) && !inCraft(craft, 2, 0.6, 4));
   craft.follow(new THREE.Matrix4().makeTranslation(0, SEA_LEVEL, 0), BOAT, kit);
   assert.ok(!aboveSea(craft, 1.6, -0.3, -2));

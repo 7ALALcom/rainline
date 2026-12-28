@@ -35,7 +35,7 @@ export const MOTE_LOOKS: Readonly<Record<Mood, MoteLook>> = {
   clay: NONE,
   bore: NONE,
   gallery: { colour: [0.7, 0.8, 0.85], bright: 0.4, wide: 0.005, amount: 0.4, twinkle: 0.5, drift: 0 },
-  crystals: { colour: [1, 0.88, 0.68], bright: 1.3, wide: 0.0065, amount: 1, twinkle: 1, drift: 0.1 },
+  crystals: { colour: [0.67, 0.94, 1], bright: 0.9, wide: 0.005, amount: 0.36, twinkle: 0.6, drift: 0.1 },
   hot: NONE,
   magma: { colour: [1, 0.3, 0.04], bright: 3.2, wide: 0.02, amount: 1, twinkle: 0.45, drift: 0.55 },
   mantle: NONE,

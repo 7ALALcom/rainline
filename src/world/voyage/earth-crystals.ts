@@ -13,20 +13,21 @@ import { litByVoyage } from './voyage-light.ts';
 export const GEM_LOOK = {
   bend: 1.52,
   bounces: [2, 1],
-  body: { clear: 0.1, frosted: 0.25, share: 0.55, rough: [0.16, 0.5], rock: [0.1, 0.075, 0.055] },
-  milk: { haze: 0.36, uneven: [0.25, 1.9], front: 0.14, holds: 0.15, air: 0.9, least: 0.006, shown: [0.5, 0.95], deep: 0.6 },
+  body: { clear: 0.064, frosted: 0.15, share: 0.28, rough: [0.12, 0.32], rock: [0.1, 0.075, 0.055] },
+  milk: { haze: 0.24, uneven: [0.38, 1.15], front: 0.085, holds: 0.15, air: 0.9, least: 0.006, shown: [0.5, 0.95], deep: 0.6 },
   back: { aside: 0.12, through: 0.9, tight: 5, blocks: 1.5, catches: 2.6 },
   veil: { satin: [0.21, 0.011], cloud: [0.034, 0.13], share: 0.4, edge: [0.28, 0.76] },
-  crack: { every: 4.3, thin: 0.03, gain: 2.2 },
+  crack: { every: 4.3, thin: 0.018, gain: 0.86 },
   ridge: { sharp: 18, gain: 0.45 },
-  rim: { wide: 0.055, pixels: 1.3, bend: 0.5, front: 0.07, back: 0.85, least: 0.012, broken: [0.45, 1.25], grain: [0.23, 0.09] },
+  rim: { wide: 0.039, pixels: 1.02, bend: 0.5, front: 0.07, back: 0.52, least: 0.042, broken: [0.45, 1.25], grain: [0.23, 0.09] },
   around: { air: 1.2, heart: 0.05, tight: 12 },
   fresnel: { least: 0.04, power: 4.2, gain: 1.3 },
-  flash: { gain: 0.15, tight: 46, flood: 4 },
-  foot: 0.35,
+  flash: { gain: 0.1, tight: 64, flood: 4 },
+  foot: 1.6,
+  prism: { stripe: 0.245, hue: [0.18, 0.57, 0.68], floor: 0.46, core: 0.72, side: 0.24, shine: 0.24 },
 } as const;
 
-const { body, milk, back, veil, crack, ridge, rim, fresnel, around, flash } = GEM_LOOK;
+const { body, milk, back, veil, prism, crack, ridge, rim, fresnel, around, flash } = GEM_LOOK;
 
 const VERTEX_PARS = `attribute vec3 aGem, aDark, aShine;
 varying vec3 vGem, vGemRay, vGemX, vGemY, vGemZ, vGemKind, vDark, vShine;`;
@@ -118,7 +119,16 @@ for (int bounce = 0; bounce < ${bounces}; bounce++) {
 float gemMirror = ${n(fresnel.least)} + ${n(1 - fresnel.least)} * pow(max(1.0 - max(dot(-gemSee, gemFace), 0.0), 0.0), ${n(fresnel.power)}), gemBroken = mix(${n(rim.broken[0])}, ${n(rim.broken[1])}, smoothstep(0.3, 0.72, textureLod(tGrain, vec2(vGem.z * ${n(rim.grain[0])} + vGemKind.x * 5.0, gemWhich * ${n(rim.grain[1])} + vGemKind.x), 1.0).r));
 totalEmissiveRadiance += gemLight * (1.0 - gemMirror) + gemAround(reflect(gemWorld, gemOutside)) * gemMirror * ${n(fresnel.gain)} + gemFlash * ${n(flash.gain)} * (0.4 + gemMirror);
 totalEmissiveRadiance += gemRim * gemBroken * vShine * (gemFront * ${n(rim.front)} + gemBack * ${n(rim.back)} + ${n(rim.least)});
-totalEmissiveRadiance *= 1.0 - gemFoot * 0.6;`;
+float gemDepth = smoothstep(0.0, 1.0, dot(-gemSee, gemFace));
+vec3 gemReflected = reflect(gemWorld, gemOutside);
+float gemBand = abs(dot(gemReflected, normalize(vec3(-0.74, 0.33, 0.72))));
+float gemStripe = smoothstep(1.0 - ${n(prism.stripe)}, 1.0, gemBand);
+float gemCut = ${n(prism.floor)} + ${n(prism.core)} * gemStripe + ${n(prism.side)} * gemFace.z;
+diffuseColor.rgb *= gemCut;
+totalEmissiveRadiance *= mix(vShine, vec3(1.0), 0.24 + gemMirror * 0.6) * gemCut;
+totalEmissiveRadiance += gemStripe * ${n(prism.shine)} * mix(vShine, ${v(prism.hue)}, 0.24);
+totalEmissiveRadiance += vShine * vShine * (0.012 + 0.065 * (1.0 - gemDepth)) * (1.0 - gemFrost * 0.55);
+totalEmissiveRadiance *= 1.0 - gemFoot * 0.78;`;
 
 function gemMaterial(uniforms: EarthUniforms, { planes }: GemShape, light: boolean): THREE.MeshStandardMaterial {
   const bounces = GEM_LOOK.bounces[light ? 1 : 0];

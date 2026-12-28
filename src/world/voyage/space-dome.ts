@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../../../sim/math.ts';
 import { linearAt, smoothAt, type Keys } from '../../../sim/mirage/voyage.ts';
+import { curtainSteps } from '../../render/quality/aurora-steps.ts';
 import { glslNumber as number, glslVector as vector } from '../mirage/glsl.ts';
+import { SKY_SHOT } from '../mirage/sky-shot.ts';
 import { mirrored, type RealmTools } from './realm.ts';
 import { AIR, AIR_GLSL, airTable } from './space-air.ts';
+import { AURORA, AURORA_GLSL } from './space-aurora.ts';
 import { DECK_GLSL, DECK_LOOK, decksShown } from './space-decks.ts';
 import { EARTH, EARTH_GLSL, STORMS } from './space-earth.ts';
 import { PLANET, type SpaceState } from './space-plan.ts';
@@ -11,15 +14,15 @@ import { PLANET, type SpaceState } from './space-plan.ts';
 export const DOME = {
   folder: 'voyage/space',
   power: [[2560, 5], [2760, 4.6], [2960, 3.2], [3400, 2.9], [3560, 2.15], [3640, 1.9], [3760, 1.42], [4040, 1.4], [4120, 0.78], [4330, 0.78], [4430, 2]],
-  dusk: [[2735, 1], [2741, 0]],
-  duskBright: 0.56,
+  dusk: [[2735, 1], [2885, 0], [4290, 0], [4430, 0.82]],
+  duskBright: 0.68,
   milky: [[2790, 0], [3010, 1], [3390, 1], [3520, 0.22], [3900, 0.12], [4040, 0]],
-  milkyBright: 0.2,
+  milkyBright: 0.45,
   milkyFrame: [0.52, -1.1, 0.4],
   sun: { size: 0.52, soft: 0.06, bright: 42 },
-  moon: { size: 6, bright: 1.15, at: [-0.4905, 0.2782, -0.8258], shows: [[3180, 0], [3300, 1], [3960, 1], [4040, 0]] },
+  moon: { size: 5.35, bright: 0.97, at: [-0.51, 0.55, -0.665], shows: [[3180, 0], [3300, 1], [3960, 1], [4040, 0]] },
   storm: { every: 212, apart: 0.61, rise: 11, lasts: 62, again: 20 },
-  airglow: { at: 88, wide: 13, colour: [0.2, 0.34, 0.16], bright: 0.02 },
+  airglow: { at: 88, wide: 17, colour: [0.2, 0.54, 0.38], bright: 0.038 },
   azure: 0.42,
   cream: { lifts: 0.5, until: [0.2, 0.62] },
   salmon: { from: [0.06, 0.34], keeps: 0.68 },
@@ -40,13 +43,14 @@ const FRAGMENT = `varying vec3 vWay;
 ${AIR_GLSL}
 ${EARTH_GLSL}
 ${DECK_GLSL}
+${AURORA_GLSL}
 uniform sampler2D tDusk, tMilky, tMoon;
 uniform float uDusk, uMilky, uMoonShown, uDawn;
 uniform vec3 uMoon, uMoonSide, uDuskSun;
 const mat3 GALAXY = mat3(${turned.elements.map(number).join(', ')});
 vec3 beyond(vec3 way, float facing){
   vec3 g = GALAXY * way, dust = textureLod(tMilky, vec2(atan(g.z, g.x) / (2.0 * PI) + 0.5, asin(clamp(g.y, -1.0, 1.0)) / PI + 0.5), 0.0).rgb;
-  vec3 colour = max(dust - 0.012, 0.0) * uMilky * ${number(DOME.milkyBright)};
+  vec3 colour = max(dust - 0.004, 0.0) * uMilky * ${number(DOME.milkyBright)};
   float wide = ${number(Math.sin(moon.size * Math.PI / 180))};
   vec2 on = vec2(dot(way, uMoonSide), dot(way, cross(uMoonSide, uMoon))) / wide;
   float inside = dot(way, uMoon) > 0.0 ? 1.0 - smoothstep(0.985, 1.0, length(on)) : 0.0;
@@ -72,6 +76,7 @@ void main(){
     vec3 through, glow = airGlow(way, from, to, facing, through);
     colour = colour * through + glow;
   }
+  colour += polarLights(way, b, r0, sqrt(max(r0 * r0 - b * b, 0.0)) - R);
   if (!hits && b < 0.0) {
     float lowest = sqrt(max(r0 * r0 - b * b, 0.0)) - R, ring = (lowest - ${number(airglow.at)}) / ${number(airglow.wide)}, night = (1.0 - smoothstep(-0.12, 0.1, dot(n, uSun)));
     colour += ${vector(airglow.colour)} * (exp(-ring * ring) + 0.22 * exp(-max(lowest, 0.0) / 60.0) * step(0.0, lowest)) * ${number(airglow.bright)} * night;
@@ -83,8 +88,9 @@ void main(){
   }
   if (uDusk > 0.0 && way.y > 0.0) {
     vec2 flatWay = vec2(dot(way, uDuskSun), dot(way, cross(uDuskSun, vec3(0.0, 1.0, 0.0))));
-    vec2 uv = flatWay / max(length(flatWay), 1e-4) * acos(clamp(way.y, 0.0, 1.0)) / PI + 0.5;
-    vec3 dusk = textureLod(tDusk, uv, 0.0).rgb;
+    float u = atan(flatWay.y, flatWay.x) / (2.0 * PI) + ${number(SKY_SHOT.day.sunAt)};
+    vec2 uv = vec2(u, asin(clamp(way.y, 0.0, 1.0)) / PI + 0.5);
+    vec3 dusk = (exp2(textureLod(tDusk, uv, 0.0).rgb * ${number(SKY_SHOT.encodeStops)}) - 1.0) / ${number(SKY_SHOT.encodeGain)};
     colour = mix(colour, dusk * ${number(DOME.duskBright)}, uDusk * smoothstep(0.12, 0.5, way.y));
   }
   if (uDecks.x + uDecks.y + uDecks.z > 0.0) {
@@ -107,18 +113,20 @@ export function stormFlash(v: number, storm: number): number {
 export async function* buildDome(tools: RealmTools): AsyncGenerator<void, { readonly mesh: THREE.Mesh; readonly billow: THREE.Texture; readonly deck: THREE.Texture; update(state: SpaceState): void }> {
   const { folder } = DOME, sharp = { tiles: false, anisotropy: 8 } as const, read = (name: string, colour: boolean, tiles = false): Promise<THREE.Texture> => tools.picture(`${folder}/${name}.webp`, { ...sharp, colour, tiles });
   const [globe, near, coast, lights, farLights, swirl, heaps, billow, dusk, milky, moonFace, deck, cirrus] = await Promise.all([
-    read('globe-day', true), read('near-day', true), read('coast-day', true), read('lights', false), read('globe-lights', false), read('swirl', false), read('cumulus', false, true), read('billow', false, true), read('dusk', true), read('milky', true), read('moon', false), read('deck', false, true), read('cirrus', false, true),
+    read('globe-day', true), read('near-day', true), read('coast-day', true), read('lights', false), read('globe-lights', false), read('swirl', false), read('cumulus', false, true), read('billow', false, true), tools.picture(SKY_SHOT.day.file, { anisotropy: 16, tiles: false }), read('milky', true), read('moon', false), read('deck', false, true), read('cirrus', false, true),
   ]);
+  dusk.wrapS = THREE.RepeatWrapping;
   yield;
   const table = yield* airTable(), toMoon = new THREE.Vector3().fromArray(moon.at).normalize(), storms = new Float32Array(STORMS);
   const uniforms = {
+    uCurtainSteps: curtainSteps, uCurtainTime: tools.uniforms.uVoyageTime,
     tAir: { value: table }, tGlobe: { value: globe }, tNear: { value: near }, tCoast: { value: coast }, tLights: { value: lights }, tFarLights: { value: farLights }, tSwirl: { value: swirl }, tHeaps: { value: heaps }, tBillow: { value: billow }, tDusk: { value: dusk }, tMilky: { value: milky }, tMoon: { value: moonFace }, tDeck: { value: deck }, tCirrus: { value: cirrus },
     uUp: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3() }, uGlobe: { value: new THREE.Matrix3() }, uHigh: { value: 1 }, uPower: { value: 5 }, uHere: { value: new THREE.Vector2() }, uStorm: { value: storms }, uDusk: { value: 0 }, uMilky: { value: 0 },
     uMoon: { value: toMoon }, uMoonSide: { value: new THREE.Vector3(1, 0, 0) }, uMoonShown: { value: 0 }, uDawn: { value: 0 }, uDuskSun: { value: new THREE.Vector3(1, 0, 0) }, uDecks: { value: new THREE.Vector3() },
   };
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-  const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, depthWrite: false, defines: { STEPS: tools.light ? AIR.steps.phone : AIR.steps.desktop, HEAP_STEPS: tools.light ? EARTH.heaps.phoneSteps : EARTH.heaps.steps, DECK_LAYERS: tools.light ? DECK_LOOK.layers.phone : DECK_LOOK.layers.desktop } });
+  const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, depthWrite: false, defines: { CURTAIN_STEPS: tools.light ? AURORA.steps.light : AURORA.steps.full, STEPS: tools.light ? AIR.steps.phone : AIR.steps.desktop, HEAP_STEPS: tools.light ? EARTH.heaps.phoneSteps : EARTH.heaps.steps, DECK_LAYERS: tools.light ? DECK_LOOK.layers.phone : DECK_LOOK.layers.desktop } });
   const mesh = mirrored(new THREE.Mesh(geometry, material)), { eye, squeeze } = EARTH.clouds, side = uniforms.uMoonSide.value;
   mesh.frustumCulled = false;
   mesh.renderOrder = 8;

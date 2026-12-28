@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mock, test } from 'node:test';
 import * as THREE from 'three';
 import { buildTrack } from '../../../sim/track.ts';
@@ -7,7 +8,8 @@ import { createWays } from '../../../sim/mirage/sky-way.ts';
 import { createVoyageWay } from '../../../sim/mirage/voyage-way.ts';
 import { freshLight, type RealmMaker } from './realm.ts';
 import { EARTH_LOOK } from './voyage-looks.ts';
-import { createVoyageWorld, type VoyageStage } from './voyage-world.ts';
+import { FIELD, litVoyageCraft } from './field-light.ts';
+import { createVoyageWorld, NO_STEP, type VoyageStage } from './voyage-world.ts';
 
 const main = buildTrack(MIRAGE_COAST), trip = createVoyageWay(main, createWays(main).sky);
 
@@ -59,4 +61,41 @@ test('a course that is left while the trip is still being prepared keeps nothing
   for (const end of ends) end();
   await loading;
   assert.deepEqual([hidden, world.ready], [[], false]);
+});
+
+test('one probe volume lights a trip and releases all state on the normal road', async (t) => {
+  let fetches = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    assert.equal(url, FIELD.file);
+    fetches++;
+    return new Response(readFileSync(`public/${FIELD.file}`));
+  });
+  const makes: RealmMaker = async function* (tools) {
+    return {
+      group: new THREE.Group(), light: freshLight(EARTH_LOOK),
+      update: ({ v }) => {
+        if (v < 2000) tools.uniforms.uGlowColour.value[0]?.set(2, 1, 0);
+      },
+      dispose: () => undefined,
+    };
+  };
+  const make = () => Promise.resolve(makes);
+  const world = createVoyageWorld(fakeStage(), { sea: make, earth: make, space: make, home: make });
+  const hull = litVoyageCraft(new THREE.MeshStandardMaterial()), uniforms: Record<string, THREE.IUniform<unknown>> = {};
+  Reflect.apply(hull.onBeforeCompile, hull, [{ ...THREE.ShaderLib.standard, uniforms }, null]);
+  await Promise.all([world.load(trip), world.load(trip)]);
+  assert.equal(fetches, 1);
+  assert.equal(world.ready, true);
+  const step = { ...NO_STEP, dt: 1 / 60, speed: 55, craft: new THREE.Matrix4() };
+  world.update({ ...step, v: 1200 });
+  const texture = uniforms.tVoyageField?.value;
+  assert.ok(texture instanceof THREE.Data3DTexture);
+  assert.equal(world.uniforms.uGlowColour.value[0]?.x, 2);
+  world.update({ ...step, v: 3400 });
+  assert.equal(world.uniforms.uGlowColour.value[0]?.x, 0);
+  assert.equal(uniforms.tVoyageField?.value, texture);
+  world.update(null);
+  assert.equal(uniforms.tVoyageField?.value, null);
+  world.dispose();
+  hull.dispose();
 });

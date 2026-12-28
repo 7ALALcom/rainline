@@ -31,7 +31,19 @@ test('the camera glides through all the scenes of the trip', () => {
 test('the camera stays inside the bore', () => {
   for (let v = MARK.bites + 40; v < 990; v += 5) assert.ok(Math.abs(shotAt(v).side) <= VOYAGE_ROOM.beside, `v ${v}`);
   assert.equal(tightSide(-3, 9), -3);
-  assert.equal(tightSide(-3, 2), -VOYAGE_ROOM.beside);
+  assert.equal(tightSide(-5, 2), -VOYAGE_ROOM.beside);
+});
+
+test('the chase keeps the screw in profile on the way through the Earth', () => {
+  for (let v = MARK.bites; v < MARK.bursts; v++) {
+    const shot = shotAt(v);
+    assert.ok(shot.side > 2.8 && shot.height > 0.8, `v ${v}`);
+    for (const aspect of [WIDE, TALL]) {
+      const mobile = craftShot(VOYAGE.dives + v, aspect, blank(), true, false, true);
+      assert.ok(mobile.side > 3.3 && mobile.aim < 0, `v ${v}, aspect ${aspect}`);
+    }
+    assert.equal(craftShot(VOYAGE.dives + v, WIDE, blank(), false, true, true).side, 0);
+  }
 });
 
 test('time slows down for the changes of the craft and nowhere below half speed', () => {

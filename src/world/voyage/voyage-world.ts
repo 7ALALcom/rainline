@@ -10,6 +10,7 @@ import { ROAD_ORDER } from '../road-order.ts';
 import { createTools, type OwnTools, type Realm, type RealmLight, type RealmMaker, type RealmView } from './realm.ts';
 import { createSeamVeil, WASH } from './seams.ts';
 import { createVoyageUniforms } from './voyage-light.ts';
+import { loadVoyageField } from './field-light.ts';
 
 export type RealmMakers = Readonly<Record<RealmName, () => Promise<RealmMaker>>>;
 
@@ -37,6 +38,7 @@ export function realmShown(v: number, eyeHeight: number): RealmName | null {
 
 export function createVoyageWorld(stage: VoyageStage, makers: RealmMakers) {
   const group = new THREE.Group(), realms = new Map<RealmName, Realm>(), uniforms = createVoyageUniforms(), veil = createSeamVeil(), ahead = new THREE.Vector3(), eye = new THREE.Vector3();
+  let field: Awaited<ReturnType<typeof loadVoyageField>> | null = null;
   let loading: Promise<void> | null = null, tools: OwnTools | null = null, tries = 0, ready = false, shown: RealmName | null = null, half: Half = 'down', disposed = false;
   group.name = 'Voyage';
   group.add(veil.mesh);
@@ -67,11 +69,16 @@ export function createVoyageWorld(stage: VoyageStage, makers: RealmMakers) {
     }
     await Promise.all(settling);
     if (disposed) return;
+    const lighting = await loadVoyageField(trip.path, uniforms);
+    if (disposed) return lighting.dispose();
+    field = lighting;
     stage.hideFromAo(veil.mesh);
     ready = true;
   }
 
   function clear(): void {
+    field?.dispose();
+    field = null;
     for (const realm of realms.values()) {
       group.remove(realm.group);
       stage.forget(realm.group);
@@ -85,6 +92,8 @@ export function createVoyageWorld(stage: VoyageStage, makers: RealmMakers) {
   const show = (name: RealmName | null): void => {
     if (name === shown) return;
     shown = name;
+    for (const glow of uniforms.uGlowColour.value) glow.set(0, 0, 0);
+    if (!shown) field?.hide();
     for (const [each, realm] of realms) realm.group.visible = each === name;
     stage.resetShutter();
   };
@@ -128,6 +137,7 @@ export function createVoyageWorld(stage: VoyageStage, makers: RealmMakers) {
       const view: RealmView = { v, half, dt, seconds: uniforms.uVoyageTime.value, speed, eye, ahead, craft, parts, kit };
       realm.update(view);
       uniforms.uLamps.value = 1 - realm.light.lampDay;
+      field?.update(v, kit);
       return shown === 'home' ? null : realm.light;
     },
     dispose(): void {

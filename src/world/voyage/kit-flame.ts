@@ -7,12 +7,13 @@ import { rocketBurn, vacuumAt } from './kit-rockets.ts';
 
 export const FLAME = {
   steps: 16,
-  long: [4.6, 6.4],
-  wide: [0.62, 1.5],
+  long: [4.6, 5.25],
+  wide: [0.62, 1.08],
   mouth: 0.33,
-  heart: { radius: [0.21, 0.27], fades: [0.3, 0.42], colour: [1, 0.8, 0.46], gain: [2.9, 0.85] },
+  heart: { radius: [0.21, 0.22], fades: [0.3, 0.42], colour: [1, 0.8, 0.46], gain: [2.9, 0.85] },
+  orbit: { core: [0.63, 0.91, 1.38], fringe: [0.095, 0.26, 0.95] },
   cells: { metres: 0.78, first: 0.5, deep: 0.085, wide: 0.13, fades: 0.42, colour: [1, 0.9, 0.68], gain: 11 },
-  sheath: { swells: [0.13, 0.62], fades: [0.5, 0.36], colour: [1, 0.36, 0.075], gain: [2.2, 0.36], torn: 0.75 },
+  sheath: { swells: [0.13, 0.38], fades: [0.5, 0.36], colour: [1, 0.36, 0.075], gain: [2.2, 0.29], torn: 0.75 },
   breath: { metres: 0.17, colour: [0.13, 0.5, 0.86], gain: 1 },
   noise: { across: 5.2, along: 1.7, runs: 15 },
   burst: { peak: 0.6, gain: 0.9 },
@@ -59,7 +60,9 @@ vec3 fireAt(vec3 at, float deep, float wide){
   float knot = step(-0.5, place) * exp(-pow(max(abs(cell) / ${n(cells.deep)}, 0.0), 2.0) - pow(max(from / spot, 0.0), 2.0) - share / ${n(cells.fades)}) * ${n(cells.gain)} * (1.0 - uVacuum);
   float outer = exp(-pow(max(r / swell, 0.0), 3.0) - share / ${both(sheath.fades)}) * ${both(sheath.gain)} * (0.55 + 0.9 * torn) * smoothstep(0.0, 0.12, share);
   float blue = exp(-down / ${n(breath.metres)} - pow(max(from / ${n(FLAME.mouth)}, 0.0), 4.0)) * ${n(breath.gain)};
-  vec3 light = ${glslVector(heart.colour)} * inner + ${glslVector(cells.colour)} * knot + ${glslVector(sheath.colour)} * outer + ${glslVector(breath.colour)} * blue;
+  vec3 centre = mix(${glslVector(heart.colour)}, ${glslVector(FLAME.orbit.core)}, uVacuum);
+  vec3 fringe = mix(${glslVector(sheath.colour)}, ${glslVector(FLAME.orbit.fringe)}, uVacuum);
+  vec3 light = centre * inner + ${glslVector(cells.colour)} * knot + fringe * outer + ${glslVector(breath.colour)} * blue;
   return light * (1.0 - smoothstep(wide * 0.62, wide * 0.98, from)) * (1.0 - smoothstep(0.7, 1.0, share));
 }
 void main(){

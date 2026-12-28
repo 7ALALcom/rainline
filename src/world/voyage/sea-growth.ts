@@ -15,8 +15,8 @@ export const GROWTH = {
   seed: 3301,
   tints: {
     brain: [[0.42, 0.29, 0.085], [0.27, 0.29, 0.12], [0.5, 0.25, 0.08], [0.34, 0.27, 0.15], [0.29, 0.33, 0.11]],
-    branch: [[0.5, 0.31, 0.09], [0.36, 0.38, 0.1], [0.55, 0.4, 0.2], [0.6, 0.25, 0.07], [0.3, 0.26, 0.1]],
-    plate: [[0.4, 0.28, 0.11], [0.27, 0.3, 0.1], [0.5, 0.35, 0.15], [0.46, 0.2, 0.08]],
+    branch: [[0.56, 0.32, 0.13], [0.29, 0.46, 0.26], [0.51, 0.25, 0.4], [0.68, 0.22, 0.13], [0.34, 0.3, 0.12]],
+    plate: [[0.5, 0.25, 0.11], [0.22, 0.39, 0.23], [0.53, 0.38, 0.13], [0.54, 0.19, 0.16]],
     tubes: [[0.78, 0.42, 0.035], [0.72, 0.2, 0.025], [0.62, 0.5, 0.09], [0.5, 0.05, 0.028]],
     barrel: [[0.42, 0.14, 0.055], [0.5, 0.29, 0.09], [0.36, 0.1, 0.05]],
     fan: [[0.62, 0.055, 0.028], [0.86, 0.32, 0.035], [0.82, 0.58, 0.09], [0.5, 0.04, 0.03], [0.72, 0.16, 0.04]],
@@ -26,7 +26,7 @@ export const GROWTH = {
   lump: 2,
   branches: { arms: 11, long: [0.52, 0.92], twigs: 0.55, sides: 3, thick: [0.075, 0.066, 0.05, 0.016] },
   tubes: { count: 5, tall: [0.55, 1.25], wide: 0.13, sides: 6, swells: [0.66, 0.98, 1.16, 1.1] },
-  plate: { rings: 3, around: 15 },
+  plate: { rings: 3, around: 18 },
   barrel: { sides: 14, swells: [0.27, 0.42, 0.5, 0.49, 0.43, 0.35] },
   cards: { fan: { planes: 1, steps: 3, bow: 0.16, cells: [0, 4] }, feather: { planes: 2, steps: 2, bow: 0.1, cells: [6, 2] }, grass: { planes: 3, steps: 1, bow: 0.12, cells: [4, 2] } },
   cut: [0.36, 0.16],
@@ -80,13 +80,17 @@ function barrelShape(): THREE.BufferGeometry {
 function plateShape(): THREE.BufferGeometry {
   const { rings, around } = GROWTH.plate, pen = freshPen(), noise = gradientNoise(GROWTH.seed + 4);
   drawTube(pen, { points: [new THREE.Vector3(0, -0.12, 0), new THREE.Vector3(0.02, 0.16, 0), new THREE.Vector3(0, 0.34, 0)], radii: [0.2, 0.13, 0.26], sides: 7, capped: false, tips: [0, 0.1] });
-  const first = pen.places.length / 3;
-  for (let ring = 0; ring <= rings; ring++) for (let i = 0; i < around; i++) {
+  const centre = pen.places.length / 3, first = centre + 1;
+  pen.places.push(0, 0.3, 0);
+  pen.tips.push(0);
+  for (let ring = 1; ring <= rings; ring++) for (let i = 0; i < around; i++) {
     const turn = i / around * Math.PI * 2, share = ring / rings, edge = 1 + 0.24 * noise(Math.cos(turn) * 1.3 + 4, Math.sin(turn) * 1.3) + 0.08 * Math.sin(turn * 7), reach = share * edge;
-    pen.places.push(Math.cos(turn) * reach, 0.3 + 0.13 * share * share + 0.05 * noise(Math.cos(turn) * reach * 3, Math.sin(turn) * reach * 3 + 7), Math.sin(turn) * reach);
+    const curl = 0.14 + 0.09 * Math.sin(3 * turn + share) + 0.045 * Math.cos(5 * turn);
+    pen.places.push(Math.cos(turn) * reach, 0.3 + curl * share * share + 0.05 * noise(Math.cos(turn) * reach * 3, Math.sin(turn) * reach * 3 + 7), Math.sin(turn) * reach);
     pen.tips.push(share);
+    if (ring === 1) pen.index.push(centre, first + (i + 1) % around, first + i);
     if (ring === rings) continue;
-    const a = first + ring * around + i, b = first + ring * around + (i + 1) % around;
+    const a = first + (ring - 1) * around + i, b = first + (ring - 1) * around + (i + 1) % around;
     pen.index.push(a, b, a + around, b, b + around, a + around);
   }
   return penGeometry(pen);
@@ -123,7 +127,13 @@ uniform sampler2D tCups, tBrain;
 ${THREE_WAY_GLSL}
 vec3 lifeFacing, lifeBump = vec3(0.0);
 float lifeRough = 0.85;`;
-const FACE = 'lifeFacing = facingWorld(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0));\n  vec3 share = threeShares(lifeFacing, 4.0), spots = mottled(vVoyage / 1.9), wide = mottled(vVoyage.zyx / 7.3);\n  diffuseColor.rgb *= mix(0.72, 1.24, wide.g);';
+const FACE = `
+  lifeFacing = facingWorld(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0));
+  vec3 share = threeShares(lifeFacing, 4.0), spots = mottled(vVoyage / 1.9), wide = mottled(vVoyage.zyx / 7.3);
+  float skyward = smoothstep(-0.29, 0.75, lifeFacing.y);
+  vec3 dye = mix(vec3(0.71, 0.53, 0.68), vec3(1.31, 1.27, 1.05), smoothstep(0.29, 0.71, spots.r));
+  diffuseColor.rgb *= dye * mix(0.72, 1.24, wide.g) * mix(0.78, 1.18, skyward);
+  lifeRough = mix(0.51, 0.89, 0.64 * spots.b + 0.36 * wide.r);`;
 
 const SOLID: Record<Exclude<Species, Card>, string> = {
   brain: `vec4 maze = threeWay(tBrain, vVoyage / 0.92, share);
@@ -131,10 +141,14 @@ const SOLID: Record<Exclude<Species, Card>, string> = {
   diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.36, 0.42, 0.36), diffuseColor.rgb * 1.3, smoothstep(0.15, 0.75, maze.b)) * (0.55 + 0.45 * smoothstep(-0.7, 0.4, vTip));`,
   branch: `float polyps = threeWay(tCups, vVoyage / 0.5, share).b;
   lifeBump = threeBump(tCups, vVoyage / 0.5, share, 0.7);
-  diffuseColor.rgb = mix(diffuseColor.rgb * (0.45 + 0.75 * polyps) * (0.35 + 0.65 * smoothstep(0.0, 0.45, vTip)), diffuseColor.rgb * 0.35 + vec3(0.52, 0.47, 0.36), smoothstep(0.72, 1.0, vTip) * 0.85);`,
+  float tip = smoothstep(0.48, 0.97, vTip + 0.216 * (spots.b - 0.52) + 0.168 * (polyps - 0.5));
+  diffuseColor.rgb = mix(diffuseColor.rgb * (0.45 + 0.75 * polyps) * (0.35 + 0.65 * smoothstep(0.0, 0.45, vTip)), diffuseColor.rgb * 0.35 + vec3(0.52, 0.47, 0.36), tip * 0.85);
+  lifeRough -= 0.13 * tip;`,
   plate: `float polyps = threeWay(tCups, vVoyage / 0.62, share).b, rings = 0.86 + 0.14 * sin(vTip * 34.0 + spots.g * 7.0);
   lifeBump = threeBump(tCups, vVoyage / 0.62, share, 0.8);
-  diffuseColor.rgb = mix(diffuseColor.rgb * (0.5 + 0.7 * polyps) * rings, vec3(0.6, 0.53, 0.4), smoothstep(0.86, 1.0, vTip) * 0.7) * (lifeFacing.y < 0.0 ? 0.55 : 1.0);`,
+  float rim = smoothstep(0.83, 1.0, vTip + 0.083 * (spots.b - 0.5));
+  diffuseColor.rgb = mix(diffuseColor.rgb * (0.54 + 0.85 * polyps) * rings, vec3(0.65, 0.56, 0.42), rim * 0.7) * mix(0.53, 1.0, skyward);
+  lifeRough -= 0.08 * rim;`,
   tubes: `float pores = threeWay(tCups, vVoyage / 0.33, share).b;
   lifeBump = threeBump(tCups, vVoyage / 0.33, share, 0.55);
   diffuseColor.rgb *= (0.6 + 0.5 * pores) * mix(0.7, 1.1, smoothstep(0.0, 0.6, vTip)) * (gl_FrontFacing ? 1.0 : 0.16);`,

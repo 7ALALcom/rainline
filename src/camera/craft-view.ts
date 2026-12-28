@@ -3,7 +3,7 @@ import type { Craft } from '../../sim/mirage/craft.ts';
 import { SKY } from '../../sim/mirage/sky-way.ts';
 import type { Route } from '../road-route.ts';
 import { voyageAlong } from '../../sim/mirage/voyage-path.ts';
-import { voyageRoom } from '../../sim/mirage/voyage.ts';
+import { MARK, voyageRoom } from '../../sim/mirage/voyage.ts';
 import { stepSpring, type SpringState } from '../ui-spring.ts';
 import { tightSide, voyageAir, voyagePaceAt, VOYAGE_SHOTS } from './voyage-view.ts';
 
@@ -53,6 +53,7 @@ export const CRAFT_VIEW = {
     beam: { from: [SKY.splashes - 56, SKY.splashes + 8], until: [SKY.wheels + 16, SKY.wheels + 80], distance: 4.6 },
     voyage: { tight: 1.2, distance: 4.4, room: [3, 7] },
   },
+  cutting: { from: [510, 630], until: [MARK.bursts - 20, MARK.bursts + 120], side: 0.88, distance: 1.32, aim: -0.37 },
   thumbs: { side: 0.42, aim: -0.85, look: -1.8, reveal: 1.8 },
   drift: { waves: [[0.83, 0, 0.6], [1.61, 1.9, 0.4]], side: 0.3, lift: 0.2, liftRate: 1.37 },
   spray: { full: 9, up: 17, down: 1.5 },
@@ -85,7 +86,8 @@ export const craftPace = (along: number, speed: number, away = false): number =>
 
 export function craftShot(sky: number, aspect: number, into: CraftShot, byThumbs = false, reduced = false, away = false): CraftShot {
   const along = away ? Number.NEGATIVE_INFINITY : sky, place = away ? voyageAlong(sky) : sky;
-  const { upright, thumbs } = CRAFT_VIEW, narrow = clamp((upright.aspect[0] - aspect) / (upright.aspect[0] - upright.aspect[1]), 0, 1), tall = narrow * sceneShare(along, upright.span), beside = reduced ? 0 : lerp(byThumbs ? thumbs.side : 1, upright.side, narrow);
+  const { upright, thumbs, cutting } = CRAFT_VIEW, narrow = clamp((upright.aspect[0] - aspect) / (upright.aspect[0] - upright.aspect[1]), 0, 1), tall = narrow * sceneShare(along, upright.span), aside = lerp(byThumbs ? thumbs.side : 1, upright.side, narrow);
+  const profile = away ? sceneShare(place, cutting) : 0, beside = reduced ? 0 : lerp(aside, Math.max(aside, cutting.side), profile);
   const reveal = sceneShare(along, CRAFT_SCENES.unfold) + sceneShare(along, CRAFT_SCENES.fold);
   into.distance = upright.distance * tall + upright.beam.distance * narrow * sceneShare(along, upright.beam) + lerp(byThumbs ? thumbs.reveal : 0, upright.reveal, narrow) * reveal;
   into.height = upright.height * tall;
@@ -97,7 +99,7 @@ export function craftShot(sky: number, aspect: number, into: CraftShot, byThumbs
     into.distance += scene.distance * share;
     into.height += scene.height * share;
     into.side += scene.side * share * beside;
-    into.aim += scene.side * lerp(scene.aim, thumbs.aim, byThumbs ? 1 : narrow) * share * beside;
+    into.aim += scene.side * lerp(scene.aim, lerp(thumbs.aim, cutting.aim, profile), byThumbs ? 1 : narrow) * share * beside;
     into.turn += scene.turn * share;
     into.ahead += scene.ahead * share;
     into.look += scene.look * share;
@@ -105,7 +107,7 @@ export function craftShot(sky: number, aspect: number, into: CraftShot, byThumbs
   }
   if (away) {
     const spare = narrow * lerp(upright.voyage.tight, upright.voyage.distance, smoothstep(...upright.voyage.room, voyageRoom(place)));
-    into.distance += spare;
+    into.distance += lerp(spare, cutting.distance * narrow, profile);
     into.fov += upright.fov * narrow;
     into.side = tightSide(into.side, voyageRoom(place));
   }

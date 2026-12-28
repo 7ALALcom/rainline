@@ -3,10 +3,19 @@ import { test } from 'node:test';
 import { SEA_LEVEL } from '../../../sim/mirage/sky-way.ts';
 import { VOYAGE } from '../../../sim/mirage/voyage.ts';
 import { SEAMS } from './seam-plan.ts';
-import { coverAt, WASH, type Cover } from './seams.ts';
+import { coverAt, createSeamVeil, SEAM_LOOK, WASH, type Cover } from './seams.ts';
 import { realmShown } from './voyage-world.ts';
 
 const fresh = (): Cover => ({ kind: 'wash', share: 0, line: 0 }), DIVING = 40, ASHORE = 60;
+
+test('the light at the centre stays behind the drill in both chase views', () => {
+  const veil = createSeamVeil();
+  veil.update(VOYAGE.centre, ASHORE, 84, 1 / 60, 16 / 9, false);
+  assert.equal(veil.share, 1);
+  assert.equal(veil.mesh.material.uniforms['uDistance']?.value, SEAM_LOOK.glare.depth);
+  assert.ok(veil.mesh.material.depthTest && SEAM_LOOK.glare.depth > 20 && SEAM_LOOK.glare.heart[0] < 2);
+  veil.dispose();
+});
 
 test('the picture is covered whenever the voyage changes its world', () => {
   const cover = fresh();

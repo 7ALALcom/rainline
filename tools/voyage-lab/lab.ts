@@ -78,7 +78,7 @@ async function open(): Promise<void> {
     visual.update(car, { ...IDLE_INPUT, steer }, Number.POSITIVE_INFINITY, dt, pose.sample(drive.circuit, car.trackIndex, visual.root, visual.wheels, drive.ride, null));
   };
   const board = (view: ChaseView): void => {
-    eye.film(`?view=${view}`);
+    eye.film(`?view=${view}`, window.matchMedia('(pointer: coarse)').matches);
     eye.chooseView(view);
     eye.setMode('chase', car);
     eye.snapAfterRespawn(car);
@@ -123,7 +123,7 @@ async function open(): Promise<void> {
     }
     const { position } = visual.root;
     sun.follow(position.x, position.z, position.y);
-    stage.setLens(0, false, car.speed, visual.root.matrixWorld, dt, visual.treads, 1, craft?.parts);
+    stage.setLens(0, false, car.speed, visual.root.matrixWorld, dt, visual.treads, 1, craft?.parts, craft?.kit);
     stage.render(dt);
   };
   window.lab = {

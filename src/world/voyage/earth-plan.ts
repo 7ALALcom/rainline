@@ -1,4 +1,5 @@
 import { clamp, lerp, smoothstep } from '../../../sim/math.ts';
+import { DRILL } from '../../../sim/mirage/auger.ts';
 import { MARK, VOYAGE } from '../../../sim/mirage/voyage.ts';
 
 export type Triple = readonly [number, number, number];
@@ -6,7 +7,7 @@ export type RoomName = 'well' | 'gallery' | 'crystals' | 'magma' | 'core';
 export type RockName = 'basalt' | 'limestone' | 'cracked' | 'iron' | 'sandstone';
 export type Mood = 'clay' | 'bore' | 'gallery' | 'crystals' | 'hot' | 'magma' | 'mantle' | 'melt' | 'core' | 'cooling' | 'throat' | 'crater';
 
-export const BORE = { wide: 6, reach: 5.6, starts: 636, uneven: 0.42, ledge: { share: 0.3, deep: [0.35, 1.25], wide: 3.4, long: 5.2 } } as const;
+export const BORE = { wide: 7.8, reach: DRILL.tip, starts: 636, uneven: 0.42, ledge: { share: 0.3, deep: [0.35, 1.25], wide: 3.4, long: 5.2 } } as const;
 
 export interface Room {
   readonly name: RoomName;

@@ -11,9 +11,12 @@ import { BLAZE_SKY, type MirageUniforms } from './finish.ts';
 import type { GridLight } from './grid-programs.ts';
 import { LOOKS, lookAt } from './looks.ts';
 import { NIGHT_HILLS_GLSL, townCloud, townSky } from './night-hills.ts';
+import { SKY_SHOT } from './sky-shot.ts';
 import { sunsetSkyGlsl } from './sunset-sky.ts';
 import { nightAt, TURN_GLSL } from './turning.ts';
 import type { RealmLight } from '../voyage/realm.ts';
+
+export { SKY_SHOT };
 
 interface ActLight {
   readonly sun: readonly [number, number, number];
@@ -60,16 +63,6 @@ export const MIRAGE_SKY = {
   bloomCeiling: { day: 1.35, night: 2.2 },
   probeCeiling: 1.5,
   glintCeiling: 0.34,
-} as const;
-
-export const SKY_SHOT = {
-  day: { file: 'mirage/sky/evening.webp', sunAt: 0.6065, gain: 0.62, tint: [1.04, 0.97, 1.02] },
-  dusk: { file: 'mirage/sky/sunset.webp', sunAt: 0.6093, gain: 0.7, tint: [1.22, 0.94, 0.78] },
-  shoulder: { from: 0.5, reach: 0.74, soft: 2.2, disc: [0.9991, 0.99985], discBright: 5 },
-  encodeGain: 4,
-  encodeStops: 6.7,
-  dayHaze: { near: [0.84, 0.72, 0.64], far: [0.58, 0.61, 0.66], fall: 14, share: 0.4 },
-  duskHaze: { near: [1.2, 0.74, 0.48], far: [0.6, 0.43, 0.38], fall: 8, share: 0.7 },
 } as const;
 
 export const NIGHT_SKY = {

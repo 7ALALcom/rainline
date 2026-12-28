@@ -21,7 +21,8 @@ export interface EarthUniforms extends VoyageUniforms {
   readonly uAir: THREE.IUniform<THREE.Vector2>;
   readonly uHaze: THREE.IUniform<number>;
   readonly uCut: THREE.IUniform<number>;
-  readonly uDrill: THREE.IUniform<THREE.Vector4>;
+  readonly uDrill: THREE.IUniform<THREE.Vector3>;
+  readonly uStrike: THREE.IUniform<THREE.Vector3>;
   readonly uHere: THREE.IUniform<THREE.Vector3>;
   readonly uLeft: THREE.IUniform<THREE.Vector3>;
   readonly uUp: THREE.IUniform<THREE.Vector3>;
@@ -38,7 +39,8 @@ export const createEarthUniforms = (shared: VoyageUniforms, grain: THREE.Texture
   uAir: { value: new THREE.Vector2(0, 0) },
   uHaze: { value: 0 },
   uCut: { value: 0 },
-  uDrill: { value: new THREE.Vector4() },
+  uDrill: { value: new THREE.Vector3() },
+  uStrike: { value: new THREE.Vector3() },
   uHere: { value: new THREE.Vector3() },
   uLeft: { value: new THREE.Vector3(1, 0, 0) },
   uUp: { value: new THREE.Vector3(0, 1, 0) },

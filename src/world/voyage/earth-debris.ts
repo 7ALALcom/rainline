@@ -11,16 +11,19 @@ import { litByVoyage } from './voyage-light.ts';
 
 export const DEBRIS = {
   chips: { seed: 77, sides: 11, count: 230, cycle: 27, ends: 23, from: 0.7, size: [0.03, 0.2], far: [1.95, 4.5], most: 5.3, back: [1, 1.5], fling: [0.01, 0.16], spin: 0.85, eye: [0.9, 2.8], squash: [0.45, 1] },
-  sparks: { count: 420, cycle: 11, from: 0.5, back: [0.9, 1.9], fling: [0.3, 1.05], near: 0.45, long: [0.16, 0.85], wide: 0.0065, pixel: 0.0009, bright: 6.5, eye: [1.4, 5], fades: 0.55 },
-  dust: { from: -7.6, to: 5.1, wide: [3.1, 5.35], rings: 14, around: 40, broad: [2, 0.031], fine: [5, 0.083], drift: 0.35, thin: [0.4, 0.86], most: 0.8, ends: [2.4, 0.7], lit: 3.6, litAhead: true, eye: [0.6, 3] },
+  sparks: { count: 270, cycle: 11, from: 0.36, back: [0.9, 1.9], fling: [0.3, 1.05], near: 0.2, long: [0.16, 0.85], wide: 0.0065, pixel: 0.0009, bright: 4.4, eye: [1.4, 5], fades: 0.55 },
+  dust: { from: -7.6, to: 5.1, wide: [3.1, 5.35], rings: 14, around: 40, broad: [2, 0.031], fine: [5, 0.083], drift: 0.35, thin: [0.4, 0.86], most: 0.54, ends: [2.4, 0.7], lit: 2.3, litAhead: true, eye: [0.6, 3] },
   bite: { chips: 1.5, dust: [0.52, 1], hot: [0.2, 0.075, 0.02] },
 } as const;
 
 const { chips, sparks, dust, bite } = DEBRIS;
 
 const PLACE_GLSL = `uniform float uDrilling, uBite;
-uniform vec4 uDrill;
-uniform vec3 uHere, uLeft, uUp, uForward;`;
+uniform vec3 uDrill;
+uniform vec3 uHere, uLeft, uUp, uForward;
+vec3 cutOrigin(float behind){
+  return uHere + uLeft * uDrill.x + uUp * uDrill.y + uForward * (uDrill.z - behind);
+}`;
 
 const chipVertexPars = `${GRAIN_GLSL}
 ${PLACE_GLSL}
@@ -29,9 +32,9 @@ varying vec3 vChip;`;
 
 const CHIP_VERTEX = `float chipRun = uMetres + aSeed.x * ${n(chips.cycle)}, chipAge = mod(chipRun, ${n(chips.cycle)}), chipTurn = floor(chipRun / ${n(chips.cycle)});
 vec2 chipDice = speck2(vec2(aSeed.y * 91.7, chipTurn * 3.1)), chipMore = speck2(vec2(chipTurn * 5.3 + 2.0, aSeed.z * 57.1));
-float chipAlong = ${n(BORE.reach - chips.from)} - chipAge * mix(${n(chips.back[0])}, ${n(chips.back[1])}, chipDice.x);
+float chipBehind = ${n(chips.from)} + chipAge * mix(${n(chips.back[0])}, ${n(chips.back[1])}, chipDice.x);
 float chipFar = min(mix(${n(chips.far[0])}, ${n(chips.far[1])}, chipDice.y) + chipAge * mix(${n(chips.fling[0])}, ${n(chips.fling[1])}, chipMore.x), ${n(chips.most)}), chipRound = (aSeed.y + chipMore.y) * 6.2832;
-vec3 chipAt = uHere + uForward * chipAlong + uLeft * (cos(chipRound) * chipFar) + uUp * (sin(chipRound) * chipFar);
+vec3 chipAt = cutOrigin(chipBehind) + uLeft * (cos(chipRound) * chipFar) + uUp * (sin(chipRound) * chipFar);
 float chipSize = mix(${n(chips.size[0])}, ${n(chips.size[1])}, aSeed.w * aSeed.w * aSeed.w) * (1.0 + uBite * ${n(bite.chips)}) * smoothstep(0.0, 0.9, chipAge) * (1.0 - smoothstep(${n(chips.ends)}, ${n(chips.cycle)}, chipAge)) * smoothstep(${n(chips.eye[0])}, ${n(chips.eye[1])}, distance(chipAt, cameraPosition)) * smoothstep(aSeed.z * 0.8, aSeed.z * 0.8 + 0.2, uDrilling);
 vec3 chipAxis = normalize(vec3(chipDice - 0.5, chipMore.x - 0.5) + vec3(0.001, 0.0, 0.002));
 float chipSpin = chipAge * ${n(chips.spin)} + chipMore.y * 40.0, chipCos = cos(chipSpin), chipSin = sin(chipSpin);
@@ -88,7 +91,7 @@ void main(){
   vec2 dice = speck2(vec2(aSeed.y * 71.3, turn * 2.7)), more = speck2(vec2(turn * 4.1 + 1.0, aSeed.z * 33.7));
   float around = (dice.x + aSeed.y) * 6.2832, back = mix(${n(sparks.back[0])}, ${n(sparks.back[1])}, more.x), fling = mix(${n(sparks.fling[0])}, ${n(sparks.fling[1])}, dice.y * dice.y), life = age / ${n(sparks.cycle)};
   vec3 beside = uLeft * cos(around) + uUp * sin(around), way = beside * fling - uForward * back;
-  vec3 at = uHere + uLeft * uDrill.x + uUp * uDrill.y + uForward * ${n(BORE.reach - sparks.from)} + beside * ${n(sparks.near)} + way * age;
+  vec3 at = cutOrigin(${n(sparks.from)}) + beside * ${n(sparks.near)} + way * age;
   float reach = mix(${n(sparks.long[0])}, ${n(sparks.long[1])}, more.y) * min(age, 1.0);
   vec3 place = at - normalize(way) * reach * (0.5 - position.y);
   vec4 eye = viewMatrix * vec4(place, 1.0), ahead = viewMatrix * vec4(way, 0.0);
@@ -133,7 +136,7 @@ export function createDebris(uniforms: EarthUniforms, light: boolean): Debris {
       biting.value = burst;
       dusty.value = amount * (bite.dust[0] + (bite.dust[1] - bite.dust[0]) * burst);
       group.visible = amount > 0;
-      layerToneAt(at + BORE.reach, dark.value, pale.value);
+      layerToneAt(at + uniforms.uDrill.value.z, dark.value, pale.value);
       smoke.tone.copy(dark.value).lerp(pale.value, 0.55).multiplyScalar(0.8);
     },
   };

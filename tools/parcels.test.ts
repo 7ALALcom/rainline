@@ -79,7 +79,7 @@ test('packing a model keeps every corner, every triangle and every picture', asy
 });
 
 test('the build packs the models and data of the coast and leaves every other file alone', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'rainline-parcels-')), packed = ['circuit/axle.glb', 'models/rival.bin', 'models/craft-lids.bin', 'mirage/flora/grass.bin'], left = ['models/scenery/delineator.glb', 'mirage/first/wide.webp'];
+  const folder = mkdtempSync(join(tmpdir(), 'rainline-parcels-')), packed = ['circuit/axle.glb', 'voyage/kit/forms.glb', 'mirage/voyage-light.bin', 'models/rival.bin', 'models/craft-lids.bin', 'mirage/flora/grass.bin'], left = ['models/scenery/delineator.glb', 'mirage/first/wide.webp'];
   for (const name of [...packed, ...left]) {
     mkdirSync(dirname(join(folder, name)), { recursive: true });
     copyFileSync(`public/${name}`, join(folder, name));

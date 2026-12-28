@@ -9,7 +9,7 @@ import { ADDS_LIGHT } from './space-lights-on.ts';
 export const GLARE = {
   distance: 60,
   wide: 74,
-  bright: [[2600, 0], [3370, 0], [3398, 1.25], [3450, 1], [3560, 0.72], [3900, 0.5], [4060, 0]],
+  bright: [[2600, 0], [3370, 0], [3398, 0.86], [3450, 0.76], [3560, 0.57], [3900, 0.38], [4060, 0]],
   seen: [-0.75, 0.55],
   body: { ahead: -0.2, up: 0.75, radius: [0.55, 1.9] },
   core: { size: 0.0016, bright: 0.09 },

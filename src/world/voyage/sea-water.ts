@@ -3,17 +3,18 @@ import { SEA_LEVEL } from '../../../sim/mirage/sky-way.ts';
 import { glslList, glslNumber as number, glslVector as vector } from '../mirage/glsl.ts';
 import type { RealmTools } from './realm.ts';
 import { MOTTLE_GLSL } from './sea-glsl.ts';
-import { SEA_SUN, type WaterTints } from './sea-light.ts';
+import type { WaterTints } from './sea-light.ts';
+import { CAUSTIC_NET, NET } from './sea-optics.ts';
 import { GLOWS, litByVoyage, VOYAGE_LIGHT_PARS, type VoyageShader, type VoyageUniforms } from './voyage-light.ts';
 
 export const WATER = {
   picture: 'voyage/sea/caustics.webp',
   mottle: 'voyage/sea/mottle.webp',
-  net: { one: 23, other: 17.6, turn: [0.81, 0.59], drift: [0.026, 0.017], against: [-0.019, 0.024], mean: 0.379, stored: 5, blurs: [34, 96], walls: 0.22, cap: 1.6 },
+  net: NET,
   shaft: {
     full: { at: [3.4, 8, 14.5, 24, 37, 55, 82], wide: [4.6, 5.2, 7.4, 11, 15, 21, 32] },
     light: { at: [7, 24, 60], wide: [12, 20, 44] },
-    one: 43, other: 29, drift: [0.011, 0.007], against: [-0.009, 0.012], crisp: 0.2, base: 0.17, gain: 2.1, fades: 46, starts: [0, 2.5], near: 0.0105, phase: [0.62, 0.9, 5, 0.3],
+    one: 51, other: 37, drift: [0.011, 0.007], against: [-0.009, 0.012], crisp: 0.128, focus: [0.41, 0.79], gain: 1.15, fades: 59, starts: [0, 2.5], near: 0.015, close: [1.8, 7.5], phase: [0.57, 1.15, 1.45, 0.64], elevation: [-0.45, 0.35],
   },
   air: { level: [-0.8, 0.06], rise: [-0.08, 0.98], lobe: [7, 60, 0.6] },
   mist: { at: [7, 11, 16, 23, 32, 44], wide: [4, 4.4, 6, 8, 10.5, 14], lamp: 0.00007, glow: 0.03 },
@@ -27,35 +28,30 @@ const { net, shaft, air, mist, dome, hazed, flood } = WATER;
 
 const waterPars = (light: boolean): string => {
   const { at, wide } = light ? shaft.light : shaft.full;
-  return `${MOTTLE_GLSL}uniform sampler2D tCaustics;
+  return `${MOTTLE_GLSL}${CAUSTIC_NET}
 uniform vec3 uWaterUp, uWaterMid, uWaterDown, uWaterLobe, uWaterTake, uShafts;
 uniform float uWaterThick, uCaustic, uMist;
 float seaCap = ${number(net.cap)};
-const vec3 SEA_SUN = ${vector(SEA_SUN)};
 ${glslList('SHAFT_AT', at)}
 ${glslList('SHAFT_WIDE', wide)}
 ${glslList('MIST_AT', mist.at)}
 ${glslList('MIST_WIDE', mist.wide)}
-vec2 seaEntry(vec3 place){ return place.xz + SEA_SUN.xz * ((${number(SEA_LEVEL)} - place.y) / SEA_SUN.y); }
-vec3 causticNet(vec3 place, float metres){
-  vec2 at = seaEntry(place), turned = vec2(at.x * ${number(net.turn[0])} - at.y * ${number(net.turn[1])}, at.x * ${number(net.turn[1])} + at.y * ${number(net.turn[0])});
-  vec3 one = texture2D(tCaustics, at / ${number(net.one)} + ${vector(net.drift)} * uVoyageTime).rgb, other = texture2D(tCaustics, turned / ${number(net.other)} + ${vector(net.against)} * uVoyageTime).rgb;
-  vec3 least = min(one, other);
-  return mix(least * least * ${number(Number((net.stored / net.mean).toFixed(3)))}, vec3(1.0), smoothstep(${net.blurs.map(number).join(', ')}, metres));
-}
 float shaftAt(vec2 at, float blur){
   float one = textureLod(tCaustics, at / ${number(shaft.one)} + ${vector(shaft.drift)} * uVoyageTime, blur).g, other = textureLod(tCaustics, at.yx / ${number(shaft.other)} + ${vector(shaft.against)} * uVoyageTime, blur + 0.6).g;
-  return max(one * other - ${number(shaft.base)}, 0.0) * ${number(shaft.gain)};
+  float focus = smoothstep(${shaft.focus.map(number).join(', ')}, one * 0.68 + other * 0.32 + 0.09 * abs(one - other));
+  return focus * focus * ${number(shaft.gain)};
 }
 float seaShafts(vec3 eye, vec3 way, float metres){
   vec2 from = seaEntry(eye), slide = way.xz - SEA_SUN.xz * (way.y / SEA_SUN.y);
   float run = length(slide), sum = 0.0, facing = dot(way, SEA_SUN);
   for (int i = 0; i < ${at.length}; i++) {
     float at = SHAFT_AT[i], wide = SHAFT_WIDE[i], under = ${number(SEA_LEVEL)} - eye.y - way.y * at, dim = at * uWaterThick;
-    float share = clamp((metres - at) / wide + 0.5, 0.0, 1.0) * smoothstep(${shaft.starts.map(number).join(', ')}, under) * exp(-max(under, 0.0) / ${number(shaft.fades)} - dim * dim);
+    float nearClear = smoothstep(${shaft.close.map(number).join(', ')}, at);
+    float share = nearClear * clamp((metres - at) / wide + 0.5, 0.0, 1.0) * smoothstep(${shaft.starts.map(number).join(', ')}, under) * exp(-max(under, 0.0) / ${number(shaft.fades)} - dim * dim);
     sum += share * wide * shaftAt(from + slide * at, log2(max(wide * run * ${number(Number((WATER.texels / shaft.one * shaft.crisp).toFixed(3)))}, 1.0)));
   }
-  return sum * ${number(shaft.near)} * (${number(shaft.phase[0])} + ${number(shaft.phase[1])} * pow(max(facing, 0.0), ${number(shaft.phase[2])}) + ${number(shaft.phase[3])} * max(-facing, 0.0));
+  float phase = ${number(shaft.phase[0])} + ${number(shaft.phase[1])} * pow(max(facing, 0.0), 2.5) + ${number(shaft.phase[2])} * pow(max(facing, 0.0), 10.0) + ${number(shaft.phase[3])} * max(-facing, 0.0);
+  return sum * ${number(shaft.near)} * phase * mix(0.28, 1.32, smoothstep(${shaft.elevation.map(number).join(', ')}, way.y));
 }
 vec3 waterColour(vec3 way){
   vec3 colour = mix(uWaterDown, uWaterMid, smoothstep(${air.level.map(number).join(', ')}, way.y));

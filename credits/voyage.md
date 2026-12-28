@@ -52,7 +52,6 @@ The planet is drawn from NASA's own pictures, which are in the public domain; th
 | `public/voyage/space/swirl.webp` | NASA VIIRS on NOAA-20, true colour of 14 August 2023 over the South Atlantic, from NASA GIBS, turned into cloud cover | Public domain |
 | `public/voyage/space/milky.webp` | NASA Goddard Space Flight Center Scientific Visualization Studio, Deep Star Maps 2020, with data of ESA Gaia DR2, shrunk and regraded | Public domain |
 | `public/voyage/space/moon.webp` | NASA Goddard Space Flight Center Scientific Visualization Studio, Moon Phase and Libration 2024, from Lunar Reconnaissance Orbiter data, cropped | Public domain |
-| `public/voyage/space/dusk.webp` | [Evening Road 01 (Pure Sky)](https://polyhaven.com/a/evening_road_01_puresky) by Poly Haven, upper half, unrolled and regraded | CC0 |
 | `public/voyage/space/billow.webp` | Height of boiling ash, computed for Rainline | MIT, own work |
 | `public/voyage/space/cumulus.webp` | Height of fair weather clouds, computed for Rainline | MIT, own work |
 | `public/voyage/space/deck.webp` | A flat layer of cloud seen from below, with its light from one side and from the sky, computed for Rainline | MIT, own work |
@@ -62,11 +61,14 @@ The planet is drawn from NASA's own pictures, which are in the public domain; th
 | `public/voyage/space/solar.webp` | Solar cells of the space station, cell mask in the alpha, computed for Rainline | MIT, own work |
 | `public/voyage/space/foil.webp` | Crinkled foil, height only, computed for Rainline | MIT, own work |
 
-## The parts that turn the car into a submarine, a drill and a spaceship
+## The vehicles
 
-We designed these parts for Rainline. The measures and the hinges live in `src/world/voyage/kit-plan.ts`; `cad/voyage_kit.py` (CadQuery, with the helpers in `cad/voyage_shapes.py`) reads them and builds the solids, `blender/voyage_kit.py` rounds their edges, bakes the soft shadow in their corners, drops the faces nobody can see and writes both sizes, and `packModel` in `tools/parcels.ts` packs them. The hatches are cut from the car's own deck and floats when the game loads the parts.
+Rainline’s five hulls use original lofts, lathed parts and swept surfaces from `cad/voyage_forms.py`. The helical cutter follows the playable profile in `sim/mirage/auger.ts`. The Blender pass in `blender/voyage_forms.py` sets the hard edges, computes tangents, samples 18 rays for local occlusion per vertex and authors a shared 1024 × 1024 panel finish with base color, tangent normal and packed roughness and metalness maps. The hulls move through the scene’s directional light field. To rebuild the hulls, write the JSON value of the exported `DRILL` profile to `auger.json`, run `blender -b --factory-startup --python-exit-code 1 -P blender/voyage_forms.py -- auger.json forms.glb` with Blender 4.4.3 and pass the resulting bytes through `packModel` in `tools/parcels.ts`.
+
+The rocket gimbals follow `src/world/voyage/kit-plan.ts`. CadQuery builds the parts from `cad/voyage_kit.py` and `cad/voyage_shapes.py`. The Blender pass in `blender/voyage_kit.py` bakes local occlusion and produces two levels of detail. All models use Meshopt compression from `tools/parcels.ts`.
 
 | File | Source | Licence |
 |---|---|---|
-| `public/voyage/kit/voyage-kit.glb` | Designed and built for Rainline in CAD and Blender by the scripts above | Own work, MIT |
-| `public/voyage/kit/voyage-kit-light.glb` | The same parts with fewer faces, for phones and tablets | Own work, MIT |
+| `public/voyage/kit/forms.glb` | Aircraft, hydrofoil, submarine, borer and orbital glider with moving assemblies and panel textures | Own work, MIT |
+| `public/voyage/kit/voyage-kit.glb` | Rocket motors, gimbals and sliding skirts | Own work, MIT |
+| `public/voyage/kit/voyage-kit-light.glb` | Rocket assembly with fewer faces for phones and tablets | Own work, MIT |

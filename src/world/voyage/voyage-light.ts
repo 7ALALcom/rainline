@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { litVoyageField } from './field-light.ts';
 
 export const CRAFT_LAMP = {
   ahead: 2.4,
@@ -125,5 +126,5 @@ export function litByVoyage<Finish extends THREE.MeshStandardMaterial>(material:
     shader.fragmentShader = fragment;
   };
   material.customProgramCacheKey = () => `voyage-${own.key}`;
-  return material;
+  return litVoyageField(material);
 }

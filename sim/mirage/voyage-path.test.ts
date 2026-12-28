@@ -35,6 +35,15 @@ test('every metre of the path moves one metre on, with square axes and no sudden
   }
 });
 
+test('the drill banks through two switchbacks and enters the geode and lava rooms on axis', () => {
+  for (const [start, end] of [[790, 892], [2300, 2402]] as const) {
+    assert.ok(dot(path.frame(start, halfOf(start), frame).forward, path.frame(end, halfOf(end), next).forward) < Math.cos(Math.PI / 4));
+  }
+  for (const [start, end] of [MARK.crystals, MARK.lava]) {
+    for (let v = start; v <= end; v++) assert.ok((path.frame(v, 'down', frame).forward[1] ?? 0) < -0.999);
+  }
+});
+
 test('the centre of the earth is a straight run on both sides, so the change of frames cannot show', () => {
   for (const half of ['down', 'home'] as const) {
     const heading = freshFrame();

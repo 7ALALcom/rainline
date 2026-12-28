@@ -4,13 +4,23 @@ import * as THREE from 'three';
 import type { VoyagePath } from '../../../sim/mirage/voyage-path.ts';
 import { skyMix } from '../../render/sky-environment.ts';
 import { MOODS } from './earth-light.ts';
-import { createTools } from './realm.ts';
+import { fieldSize } from './field-light.ts';
+import { createTools, disposeGroup } from './realm.ts';
 import { SEA_SKIES } from './sea-light.ts';
 import { SPACE_LIGHT } from './space-light.ts';
 import { createVoyageUniforms } from './voyage-light.ts';
 
 const path: VoyagePath = { heights: { from: 0, to: 0 }, floor: () => 0, frame: (_v, _half, into) => into };
 const skyCount = Object.keys(SEA_SKIES).length + Object.keys(MOODS).length + SPACE_LIGHT.scenes.length + 1;
+
+test('leaving orbit frees the dome and shared cloud textures exactly once', () => {
+  const group = new THREE.Group(), globe = new THREE.Texture(), clouds = new THREE.Texture(), freed: THREE.Texture[] = [];
+  for (const texture of [globe, clouds]) texture.addEventListener('dispose', () => freed.push(texture));
+  group.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ uniforms: { tGlobe: { value: globe }, tBillow: { value: clouds } } })));
+  group.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map: clouds })));
+  disposeGroup(group, [globe]);
+  assert.deepEqual(freed, [globe, clouds]);
+});
 
 function studio() {
   const kept = new Set<THREE.WebGLCubeRenderTarget>(), copies: number[] = [];
@@ -55,7 +65,8 @@ test('phone voyage lighting keeps every blur level but releases the full cube af
   assert.equal(kept.size, skyCount);
   assert.equal(peak(), 1);
   assert.deepEqual(copies, skies.flatMap(() => [64, 32, 16, 8, 4, 2].flatMap((size) => Array<number>(6).fill(size))));
-  assert.ok(bytes(kept) < 7 * 1024 ** 2);
+  const fieldBytes = fieldSize[0] * fieldSize[1] * fieldSize[2] * 4 * Uint16Array.BYTES_PER_ELEMENT;
+  assert.ok(bytes(kept) + fieldBytes < 7 * 1024 ** 2);
   const [from, to] = skies;
   assert.ok(from && to);
   const mixed = skyMix(renderer, from);

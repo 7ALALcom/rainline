@@ -1,3 +1,5 @@
+import { litVoyageCraft } from './voyage/field-light.ts';
+import { FORMS_FILE, freeForm, mountForms, poseOf, withdraw, type Forms } from './voyage/forms.ts';
 import { softenGlints } from './car-glint.ts';
 import { CHASSIS, wheelAt } from '../../sim/chassis.ts';
 import { articulateBody } from './crash-body.ts';
@@ -383,6 +385,14 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   };
   applyPaint(initialPaintId);
 
+  const stock = new THREE.Group(), gear = new THREE.Group(), form = freeForm();
+  stock.name = 'Road body';
+  gear.name = 'Road running gear';
+  stock.add(...chassis.children.filter((node) => node !== veils), createCowl());
+  gear.add(...root.children.filter((node) => node !== chassis));
+  chassis.add(stock);
+  root.add(gear);
+  let forms: Forms | null = null;
   const lamps: THREE.SpotLight[] = [];
   const cones: THREE.Mesh[] = [];
   const coneGeometry = lightConeGeometry(CAR_LOOK.beamConeRadius, CAR_LOOK.beamConeLength).rotateX(-Math.PI / 2);
@@ -405,25 +415,31 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
   brakeGlow.position.set(0, CAR_LOOK.brakeGlowHeight, -CAR_LOOK.brakeGlowBehind);
   chassis.add(brakeGlow);
 
-  const fitCraft = (settleIn: (part: THREE.Object3D) => Promise<void>): Promise<void> => craftFitting ??= loadCraftKits(holdsLess(ownDevice()) ? 'light' : 'full', [CRAFT_KIT.own]).then(async (models) => {
+  const fitCraft = (settleIn: (part: THREE.Object3D) => Promise<void>): Promise<void> => craftFitting ??= Promise.all([
+    loadCraftKits(holdsLess(ownDevice()) ? 'light' : 'full', [CRAFT_KIT.own]), loadModel(FORMS_FILE),
+  ]).then(async ([models, hulls]) => {
     const model = models.get(CRAFT_KIT.own);
     if (!model) return;
     const kit = ownCraft(model, craftCloth, coatUniforms, { root, view: OWN_SHADOW });
-    chassis.add(kit.group);
+    for (const material of kit.made.values()) litVoyageCraft(material);
+    const fleet = mountForms(hulls.scene, root, OWN_SHADOW, debrisPaint, kit.made.get('Titanium'));
+    chassis.add(kit.group, fleet.group);
     try {
       await settleIn(kit.group);
+      await settleIn(fleet.group);
     } catch (error: unknown) {
-      chassis.remove(kit.group);
+      chassis.remove(kit.group, fleet.group);
       throw error;
     }
     craft = kit;
+    forms = fleet;
   }).catch((error: unknown) => {
     craftFitting = null;
     throw error;
   });
   const nitroGlow = new THREE.PointLight(CAR_LOOK.nitroGlowColour, 0, CAR_LOOK.nitroGlowReach, 2);
   nitroGlow.position.set(...CAR_LOOK.nitroGlowPosition);
-  chassis.add(nitroGlow, createCowl());
+  chassis.add(nitroGlow);
 
   const backfire = createExhaustBackfire(outlets), embers = createExhaustEmbers(outlets), boost = createBoostFeel(), overrun = createOverrun(), loads = createTyreLoads();
 
@@ -527,6 +543,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       const lacquer = lerp(CAR_LOOK.sunGlint, 1, coatUniforms.uCarNight.value);
       softenSun(ceiling, lacquer);
       craft?.soften(ceiling, lacquer);
+      forms?.soften(ceiling, lacquer);
     },
     fitCraft,
     fitVoyage(settleIn) {
@@ -574,6 +591,11 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       aloft = 0;
     },
     update(car, input, wallAheadMetres, dt, ride) {
+      const shape = ride?.craft, parts = shape?.parts ?? stowed, kit = shape?.kit ?? unfitted;
+      if (forms) {
+        poseOf(parts, kit, form);
+        withdraw(stock, gear, form);
+      }
       const open = clamp(wallAheadMetres / CAR_LOOK.headlampNearWallMetres, CAR_LOOK.headlampNearWallShare, 1);
       const lampSurface = car.wallContact ? CAR_LOOK.wallContactLampShare : car.onRoad ? 1 : CAR_LOOK.offRoadLampShare;
       const beamSurface = car.wallContact ? CAR_LOOK.wallContactBeamShare : car.onRoad ? 1 : CAR_LOOK.offRoadBeamShare;
@@ -585,24 +607,25 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       const targetConeScale = clamp((wallAheadMetres - CAR_LOOK.headlampZ) / CAR_LOOK.beamConeLength, CAR_LOOK.coneMinScale, 1);
       beamLengthScale = Math.min(damp(beamLengthScale, targetBeamScale, CAR_LOOK.beamDampRate, dt), targetBeamScale);
       coneLengthScale = Math.min(damp(coneLengthScale, targetConeScale, CAR_LOOK.beamDampRate, dt), targetConeScale);
-      for (const lamp of lamps) lamp.intensity = CAR_LOOK.headlampIntensity * lampScale * daylightBeam;
+      for (const lamp of lamps) lamp.intensity = CAR_LOOK.headlampIntensity * lampScale * daylightBeam * form.lamps;
       poolLevel = damp(poolLevel, ride?.grounded === false ? 0 : 1, CAR_LOOK.poolFadeRate, dt);
       beam.visible = !receiver && beamLengthScale > CAR_LOOK.beamHideThreshold;
       beam.scale.z = beamLengthScale;
       beam.position.z = CAR_LOOK.beamStartZ + (CAR_LOOK.beamSize[1] * beamLengthScale) / 2;
-      beamMaterial.opacity = CAR_LOOK.beamOpacity * beamAlpha * daylightBeam * poolLevel * headlightOnRoad.share * roomPools() * smoothstep(0, CAR_LOOK.beamHideThreshold, beamLengthScale);
+      beamMaterial.opacity = CAR_LOOK.beamOpacity * form.lamps * beamAlpha * daylightBeam * poolLevel * headlightOnRoad.share * roomPools() * smoothstep(0, CAR_LOOK.beamHideThreshold, beamLengthScale);
       if (receiver) aimBeam(receiver, root, beam, ride?.ahead);
       else if (ride?.ahead) layPool(beam, ride.ahead);
       const wet = clamp((1 - headlightOnRoad.share) / (1 - HEADLIGHT_ON_WATER.share), 0, 1);
       rain.value = rained ? damp(rain.value, wet, CAR_LOOK.rainRate, dt) : wet;
       rained = true;
-      const showCones = coneLengthScale > CAR_LOOK.beamHideThreshold;
+      glow.material.opacity = CAR_LOOK.underglowOpacity * form.lamps;
+      const showCones = form.lamps > 0 && coneLengthScale > CAR_LOOK.beamHideThreshold;
       for (const cone of cones) {
         cone.visible = showCones;
         cone.scale.z = coneLengthScale;
       }
       const coneStrength = coneMaterial.uniforms['uStrength'];
-      if (coneStrength) coneStrength.value = CAR_LOOK.beamConeStrength * lampScale * daylightBeam;
+      if (coneStrength) coneStrength.value = CAR_LOOK.beamConeStrength * lampScale * daylightBeam * form.lamps;
       if (car.gear > lastGear && car.forwardSpeed > OVERRUN.minSpeed && input.throttle > OVERRUN.shiftThrottle) {
         shiftSquat = -CAR_LOOK.shiftSquatPitch;
       }
@@ -610,7 +633,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       warmBay(bay, boost.burn, input.throttle, dt);
       const { fireWind } = CAR_LOOK, lateral = car.vx * Math.cos(car.yaw) - car.vz * Math.sin(car.yaw), sideways = lateral + car.yawRate * (exhausts[0]?.z ?? 0);
       const wind = { speed: car.speed, aside: -fireWind.share * sideways / Math.max(fireWind.slowest, car.forwardSpeed) };
-      const pipes = pipesBehind(ride?.craft ? powerOf(ride.craft.parts) : 0, boost), pop = overrun.step(car.gear, input.throttle, car.rpm, car.forwardSpeed, dt);
+      const pipes = pipesBehind(Math.max(1 - form.lamps, powerOf(parts)), boost), pop = overrun.step(car.gear, input.throttle, car.rpm, car.forwardSpeed, dt);
       backfire.update(pipes === boost ? pop : null, dt, pipes, wind);
       embers.update(pipes, backfire.started, car.forwardSpeed, dt);
       lastGear = car.gear;
@@ -620,7 +643,7 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       layFoot(contactShadow, wheelPoints, ride?.bodyY === undefined ? [] : ride.offsets, CAR_LOOK.shadowHeight);
       aloft = damp(aloft, clamp(ride?.bodyY === undefined ? 0 : -Math.max(...ride.offsets), 0, COAT.aloft.most), CAR_LOOK.aloftRate, dt);
       coatUniforms.uCarAloft.value = aloft;
-      foot.setDown(1 - smoothstep(0, CAR_LOOK.shadowGone, aloft));
+      foot.setDown((1 - smoothstep(0, CAR_LOOK.shadowGone, aloft)) * form.road);
       const { nitroSquat } = CAR_LOOK, nitroDrop = nitroSquat.drop * boost.push * poolLevel;
       const squat = suspension.pitch.x + shiftSquat - (nitroSquat.pitch * boost.push + nitroSquat.kick * boost.flash) * poolLevel;
       chassis.rotation.set(Math.max(squat, Math.min(suspension.pitch.x, nitroSquat.deepest)), 0, suspension.roll.x);
@@ -634,17 +657,19 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       damage.bind(car.structure);
       articulate?.(car.structure);
       chassis.updateMatrix();
+      stock.updateMatrix();
       exhausts.forEach((point, index) => {
         const outlet = outlets[index];
-        if (outlet) point.copy(outlet.position).applyMatrix4(chassis.matrix);
+        if (outlet) point.copy(outlet.position).applyMatrix4(stock.matrix).applyMatrix4(chassis.matrix);
       });
       pilot(car.wheelAngle, car.slip, car.latAccel);
-      const { craftTrim } = CAR_LOOK, shape = ride?.craft, parts = shape?.parts ?? stowed, wheelsOut = 1 - parts.wheels;
+      const { craftTrim } = CAR_LOOK, v = voyageAlong(car.progress), wheelsOut = 1 - parts.wheels;
       trim.steer = damp(trim.steer, shape ? clamp(input.steer, -1, 1) : 0, craftTrim.rate, dt);
       trim.climb = damp(trim.climb, shape ? clamp(-shape.pitch / craftTrim.climb, -1, 1) : 0, craftTrim.rate, dt);
       craft?.follow();
-      craft?.pose(parts, shape?.thrust ?? 0, trim, car.distance);
-      voyage?.update({ kit: shape?.kit ?? unfitted, parts, v: voyageAlong(car.progress), speed: car.speed, steer: trim.steer, pitch: trim.climb, dt });
+      craft?.pose(form.parts, shape?.thrust ?? 0, trim, car.distance);
+      forms?.update(form, kit, v, car.speed, dt, trim.steer, trim.climb);
+      voyage?.update({ kit, v, steer: trim.steer, pitch: trim.climb, dt });
       for (const [i, wheel] of wheels.entries()) {
         const radius = wheel.restY || CAR_LOOK.fallbackWheelRadius, travel = suspension.travel[i]?.x ?? 0;
         wheel.pivot.position.x = wheel.restX;
@@ -675,15 +700,15 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
       const reversing = car.forwardSpeed < -CAR_LOOK.reverseLampSpeed;
       const braking = input.brake > CAR_LOOK.stopPedalThreshold && !reversing ? 1 : 0;
       brakeLevel = damp(brakeLevel, braking, 18, dt);
-      coatUniforms.uCarBrake.value = brakeLevel;
+      coatUniforms.uCarBrake.value = brakeLevel * form.lamps;
       coatUniforms.uCarTravel.value = car.distance % COAT.street.spacing;
       if (stops.length === 0) {
-        for (const material of tails) material.emissiveIntensity = CAR_LOOK.tailEmissive + (CAR_LOOK.brakeEmissive - CAR_LOOK.tailEmissive) * brakeLevel;
+        for (const material of tails) material.emissiveIntensity = (CAR_LOOK.tailEmissive + (CAR_LOOK.brakeEmissive - CAR_LOOK.tailEmissive) * brakeLevel) * form.lamps;
       }
-      const lampGain = lerp(TAIL_LAMP.night, TAIL_LAMP.day, daylightFinish);
+      const lampGain = lerp(TAIL_LAMP.night, TAIL_LAMP.day, daylightFinish) * form.lamps;
       for (const material of tailCores) material.emissiveIntensity = (TAIL_LAMP.core + TAIL_LAMP.coreBrake * brakeLevel) * lampGain;
       if (stops.length > 0) for (const material of tails) material.emissiveIntensity = (TAIL_LAMP.lens + TAIL_LAMP.lensBrake * brakeLevel) * lampGain;
-      for (const material of stops) material.emissiveIntensity = CAR_LOOK.brakeEmissive * brakeLevel;
+      for (const material of stops) material.emissiveIntensity = CAR_LOOK.brakeEmissive * brakeLevel * form.lamps;
       const cargoShare = (hatch?.pivot.rotation.x ?? 0) / HATCH_MOTION.openRadians;
       const cargoLight = HATCH_MOTION.cargoLight;
       for (const material of cargoLenses) material.emissiveIntensity = cargoLight.lensGlow * cargoShare;
@@ -696,13 +721,14 @@ export async function loadCar(initialPaintId: string | null = null, coastReflect
         else brakeGlow.position.set(0, CAR_LOOK.brakeGlowHeight, -CAR_LOOK.brakeGlowBehind);
       }
       brakeGlow.intensity = lightCargo ? cargoLight.intensity * cargoShare : CAR_LOOK.brakeGlowIntensity * lerp(1, CAR_LOOK.brakeGlowByDay, daylightFinish) * brakeLevel;
-      tailSplashMaterial.opacity = (CAR_LOOK.tailSplashIdleOpacity + (CAR_LOOK.tailSplashBrakeOpacity - CAR_LOOK.tailSplashIdleOpacity) * brakeLevel)
+      brakeGlow.intensity *= form.lamps;
+      tailSplashMaterial.opacity = form.lamps * (CAR_LOOK.tailSplashIdleOpacity + (CAR_LOOK.tailSplashBrakeOpacity - CAR_LOOK.tailSplashIdleOpacity) * brakeLevel)
         * (car.onRoad ? 1 : CAR_LOOK.tailSplashOffRoadShare) * poolLevel * lerp(CAR_LOOK.tailSplashAtNight, CAR_LOOK.tailSplashByDay, daylightFinish) * lerp(1, CAR_LOOK.tailSplashInRain, wet);
 
       reverseLevel = damp(reverseLevel, reversing ? 1 : 0, 16, dt);
-      for (const material of reverses) material.emissiveIntensity = CAR_LOOK.reverseEmissive * reverseLevel;
+      for (const material of reverses) material.emissiveIntensity = CAR_LOOK.reverseEmissive * reverseLevel * form.lamps;
 
-      nitroGlow.intensity = CAR_LOOK.nitroGlowIntensity * lerp(1, CAR_LOOK.nitroGlowByDay, daylightFinish) * backfire.glow;
+      nitroGlow.intensity = CAR_LOOK.nitroGlowIntensity * lerp(1, CAR_LOOK.nitroGlowByDay, daylightFinish) * backfire.glow * form.lamps;
       voyage?.warm(nitroGlow, CAR_LOOK.nitroGlowPosition);
       for (const material of tipMetals) material.emissiveIntensity = CAR_LOOK.tipGlow.gain * backfire.heat ** 2;
     },

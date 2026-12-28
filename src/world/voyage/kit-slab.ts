@@ -6,7 +6,7 @@ export const RECORD = { wide: 16, way: 3, rest: 6, note: 9, shade: 13, thread: 1
 export const ASIDE = CRAFT_COAT.aside;
 const WAY_RANGE = 32767, FULL = 255, MOST = 0xffff, { wide, way, rest, note, shade, thread } = RECORD;
 
-export type Skin = 'machine' | 'paint' | 'accent';
+export type Skin = 'machine' | 'paint';
 export type Read = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 
 export interface View {
@@ -86,8 +86,6 @@ export function shapeOf({ count, used, points, rests, notes, ways, threads, shad
   shape.boundingSphere = around;
   return shape;
 }
-
-export const cornersIn = (loop: ArrayLike<number>): number => loop.length / wide;
 
 export function* handBack(pacer: Pacer): Generator<void, void> {
   yield;

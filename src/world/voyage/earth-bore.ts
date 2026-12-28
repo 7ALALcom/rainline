@@ -106,7 +106,7 @@ export interface FaceMesh {
   update(v: number): void;
 }
 
-const DISC = { rings: 26, around: 72, wide: 8.2, bowl: 1.5, rough: 1.15, noise: 0.085, octave: 9, twist: 0.42, layers: 3, rest: { broad: [0.021, 1.1], fine: [0.09, 0.4] }, heat: { core: [1.75, 0.35], gain: 1.15 }, soot: 0.5, broken: { cells: 0.052, radial: 0.42 } } as const;
+const DISC = { rings: 44, around: 108, wide: BORE.wide + 2.2, bowl: 0.78, bite: 0.32, biteRadius: [0.28, 1.55], rough: 1.02, noise: 0.085, octave: 9, twist: 0.42, layers: 3, rest: { broad: [0.021, 1.1], fine: [0.09, 0.4] }, heat: { core: [0.98, 0.14], gain: 0.88 }, soot: 0.5, broken: { cells: 0.052, radial: 0.42 } } as const;
 
 function discGeometry(): THREE.BufferGeometry {
   const { rings, around, wide } = DISC, places: number[] = [0, 0, 0], index: number[] = [];
@@ -133,6 +133,7 @@ function discGeometry(): THREE.BufferGeometry {
 const { heat } = DISC;
 
 const ZOOM_GLSL = `uniform vec4 uFace;
+uniform vec3 uStrike;
 vec3 zoomStep(int i, out float weight){
   float phase = uFace.x / ${n(DISC.octave)}, at = float(i) - fract(phase), who = floor(phase) + float(i);
   weight = clamp((at + 1.0) / 1.2, 0.0, 1.0) * clamp((${n(DISC.layers - 1)} - at) / 1.2, 0.0, 1.0);
@@ -154,7 +155,8 @@ float dugAt(vec2 at){
   }
   float far = length(at) / ${n(BORE.wide)}, bite = ${n(DISC.bowl)} * (1.0 - far * far) + (sum / max(whole, 0.01) - 0.4) * ${n(DISC.rough)};
   float still = (textureLod(tGrain, at * ${n(DISC.rest.broad[0])} + 0.3, 2.0).r - 0.4) * ${n(DISC.rest.broad[1])} + (textureLod(tGrain, at * ${n(DISC.rest.fine[0])}, 1.0).b - 0.4) * ${n(DISC.rest.fine[1])};
-  return mix(bite, still, uFace.w);
+  float cut = smoothstep(${n(DISC.biteRadius[0])}, ${n(DISC.biteRadius[1])}, length(at - uStrike.xy));
+  return mix(mix(uStrike.z - ${n(DISC.bite)}, bite - ${n(DISC.bowl)}, cut), still, uFace.w);
 }`;
 
 const FACE_VERTEX = `float dug = dugAt(position.xy), dugX = dugAt(position.xy + vec2(0.25, 0.0)), dugY = dugAt(position.xy + vec2(0.0, 0.25));
@@ -189,7 +191,7 @@ if (uFace.w > 0.0) {
   rock.tilt = vec2(dot(lean, uLeft), dot(lean, uUp));
   stone = mixStones(stone, rock, uFace.w);
 }
-float fromDrill = length(vFace.xy - uDrill.xy);
+float fromDrill = length(vFace.xy - uStrike.xy);
 diffuseColor.rgb = stone.colour * mix(1.0, ${n(DISC.soot)}, (1.0 - smoothstep(1.5, 4.5, fromDrill)) * uFace.z);`;
 
 const FACE_GLOW = `totalEmissiveRadiance += ember((1.0 - smoothstep(${n(heat.core[1])}, ${n(heat.core[0])}, fromDrill + (1.0 - stone.high) * 0.9 - 0.4)) * ${n(heat.gain)} * uFace.z);`;
@@ -201,7 +203,7 @@ export function faceMaterial(uniforms: EarthUniforms, rocks: RockPictures, { fac
     uniforms: { ...uniforms, ...rocks, uFace: face, uLamps: uniforms.uRockLamps, uLean: lean },
     vertexPars: FACE_VERTEX_PARS,
     vertex: FACE_VERTEX,
-    fragmentPars: `varying vec3 vFace;\nuniform vec4 uDrill;\nuniform vec3 uLeft, uUp;\n${COMMON_GLSL}\n${GROUND[ground]}\n${CRACK_GLSL}\n${ZOOM_GLSL}`,
+    fragmentPars: `varying vec3 vFace;\nuniform vec3 uLeft, uUp;\n${COMMON_GLSL}\n${GROUND[ground]}\n${CRACK_GLSL}\n${ZOOM_GLSL}`,
     colour: FACE_COLOUR,
     rough: 'roughnessFactor = stone.rough;\nmetalnessFactor = stone.metal;',
     normal: 'normal = normalize(surfaceFrame(-vViewPosition, normal, vFace.xy) * vec3(stone.tilt, 1.0));',

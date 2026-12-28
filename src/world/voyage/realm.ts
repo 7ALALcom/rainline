@@ -176,13 +176,18 @@ export const freshLight = (look: GradeLook): RealmLight => ({
   fog: new THREE.Color(0, 0, 0), fogDensity: 0, background: new THREE.Color(0, 0, 0), exposure: 1, look, bloomCeiling: 2, lampDay: 0,
 });
 
-export function disposeGroup(group: THREE.Object3D): void {
+export function disposeGroup(group: THREE.Object3D, extra: readonly THREE.Texture[] = []): void {
+  const textures = new Set(extra);
   group.traverse((object) => {
     if (!(object instanceof THREE.Mesh || object instanceof THREE.Points)) return;
     object.geometry.dispose();
     for (const material of [object.material].flat()) {
-      for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();
+      for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value);
+      if (material instanceof THREE.ShaderMaterial) {
+        for (const { value } of Object.values(material.uniforms)) if (value instanceof THREE.Texture) textures.add(value);
+      }
       material.dispose();
     }
   });
+  for (const texture of textures) texture.dispose();
 }

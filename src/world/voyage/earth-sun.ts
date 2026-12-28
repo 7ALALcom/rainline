@@ -8,16 +8,16 @@ const degrees = (value: number): number => value * Math.PI / 180;
 export const SUN = {
   shells: [[15, 1, 96], [25, 2, 130], [42, 2, 190], [72, 3, 260], [120, 4, 380]],
   lighter: [0, 2, 4],
-  tones: [[0.2, 0.006, 0.0005], [0.62, 0.052, 0.003], [1, 0.2, 0.014], [1.25, 0.52, 0.07], [2.3, 1.75, 1.05]],
+  tones: [[0.048, 0.004, 0.003], [0.31, 0.025, 0.004], [0.84, 0.115, 0.008], [1.18, 0.4, 0.038], [1.85, 1.12, 0.39]],
   steps: [[0, 0.3], [0.25, 0.55], [0.5, 0.8], [0.8, 1.12]],
   offset: [0.37, 0.21],
-  bend: { tall: 0.8, lod: 5, flow: 0.012 },
-  cell: { bend: [0.42, 0.36], flow: 0.02, lod: [1.5, 6.4], edge: [0.2, 0.46], share: 0.5 },
-  silk: { bend: [0.6, 0.45], tall: 0.55, lod: [0.8, 3.8], edge: [0.3, 0.7] },
+  bend: { tall: 0.8, lod: 4.1, flow: 0.022 },
+  cell: { bend: [0.42, 0.36], flow: 0.02, lod: [0.5, 4.45], edge: [0.2, 0.46], share: 0.5 },
+  silk: { bend: [0.6, 0.45], tall: 0.55, lod: [0.4, 2.8], edge: [0.3, 0.7] },
   cover: { edge: [0.12, 0.8], most: [0.7, 0.95], near: [18, 1.15], far: [60, 4.6] },
-  heat: { shell: [0.06, 0.4], body: [0.56, 0.4], lane: 0.3, wide: [12, 64] },
-  glow: { heat: [0.36, 0.72], wide: [24, 64], middle: 0.36, cone: [3, 30], power: 1.3, opens: 26 },
-  nearer: { from: 66, to: 8, power: 2, heat: 0.4, gain: 0.6 },
+  heat: { shell: [0.06, 0.4], body: [0.84, 0.48], lane: 0.11, wide: [12, 64] },
+  glow: { heat: [0.26, 0.56], wide: [24, 64], middle: 0.35, cone: [0.4, 19], power: 1.3, opens: 9 },
+  nearer: { from: 66, to: 8, power: 2, heat: 0.14, gain: 0.16 },
   cools: { from: 2060, to: 2168, heat: 0.17 },
   picture: 512,
   farthest: 900,
@@ -59,6 +59,8 @@ void throughShell(vec3 eye, vec3 way, vec4 shell, float share, vec2 seen, inout 
   float cells = textureLod(tLava, vec2(chart.x * shell.y + shell.w * ${n(offset[0])}, chart.y + uVoyageTime * ${n(cell.flow)}) + swirl * vec2(${pair(cell.bend)}), max(level + ${n(cell.lod[0])}, ${n(cell.lod[1])})).g;
   float silks = textureLod(tGrain, vec2(chart.x * shell.y + shell.w * ${n(offset[1])}, chart.y * ${n(silk.tall)}) + swirl.yx * vec2(${pair(silk.bend)}), max(level + ${n(silk.lod[0])}, ${n(silk.lod[1])})).r;
   float body = mix(smoothstep(${pair(silk.edge)}, silks), smoothstep(${pair(cell.edge)}, cells), ${n(cell.share)});
+  float filament = 1.0 - smoothstep(0.0, 0.085 + min(level, 4.0) * 0.012, abs(cells + 0.28 * silks - 0.51));
+  body = mix(body * 0.84, 1.0, filament * 0.36);
   float held = smoothstep(${pair(cover.edge)}, body) * (1.0 - smoothstep(${n(cover.near[0])} + shell.x * ${n(cover.near[1])}, ${n(cover.far[0])} + shell.x * ${n(cover.far[1])}, far)) * mix(${pair(cover.most)}, share);
   light += clear * held * sunTone(mix(${pair(heat.shell)}, share) + (body - ${n(heat.body[1])}) * ${n(heat.body[0])} + seen.y);
   clear *= 1.0 - held;

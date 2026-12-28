@@ -3,14 +3,15 @@ import { loadLandmark, shapeOf } from '../mirage/landmark-skin.ts';
 import { basisAt, disposeGroup, freshBasis, freshLight, mirrored, type Realm, type RealmTools } from './realm.ts';
 import { ARCH, buildArch, loadStones } from './sea-arch.ts';
 import { createSeaBed } from './sea-bed.ts';
-import { buildSchool } from './sea-fish.ts';
-import { buildBubbles, buildSnow } from './sea-drift.ts';
+import { buildSchool, FISH } from './sea-fish.ts';
+import { buildBubbles, buildSnow, buildWash } from './sea-drift.ts';
 import { buildGardens } from './sea-gardens.ts';
 import { buildGround } from './sea-ground.ts';
 import { createPacer } from './sea-grid.ts';
 import { buildKelp } from './sea-kelp.ts';
 import { lightTheSea, paintSky, SEA_SKIES } from './sea-light.ts';
 import { nearby } from './sea-near.ts';
+import { clearHull, projectOnHull } from './sea-optics.ts';
 import { buildPlumes, PLUME } from './sea-plumes.ts';
 import { buildShafts } from './sea-shafts.ts';
 import { buildBoulders, buildPosts, buildRails } from './sea-street.ts';
@@ -69,7 +70,7 @@ export async function* buildSea(tools: RealmTools): AsyncGenerator<void, Realm> 
   const [puffLight, puffShade] = await Promise.all([picture(PLUME.pictures[0], { tiles: false }), picture(PLUME.pictures[1], { tiles: false })]), plumes = buildPlumes(sea, vents.vents, puffLight, puffShade);
   yield;
   pacer.rest();
-  const snow = buildSnow(sea), bubbles = yield* buildBubbles(tools, sea, pacer), surface = buildSurface(tools, sea), shafts = buildShafts(tools, sea);
+  const snow = buildSnow(sea), wash = buildWash(sea), bubbles = yield* buildBubbles(tools, sea, pacer), surface = buildSurface(tools, sea), shafts = buildShafts(tools, sea);
   yield;
   pacer.rest();
   const town = yield* buildHouses(sea, bed, pictures, pacer);
@@ -86,19 +87,21 @@ export async function* buildSea(tools: RealmTools): AsyncGenerator<void, Realm> 
   yield;
   const kelp = yield* buildKelp(sea, bed);
   yield;
-  const schools = [buildSchool(tools, sea, 'ball'), buildSchool(tools, sea, 'stripes')];
+  const photo = await picture(FISH.lyretail, { colour: true, tiles: false, anisotropy: 16 });
   yield;
   const [growth, brain, cups] = await Promise.all([picture('voyage/sea/growth.webp', { colour: true, tiles: false, anisotropy: 8 }), picture('voyage/sea/brain.webp'), picture('voyage/sea/cups.webp')]);
   yield;
   pacer.rest();
   const whales = yield* buildWhales(tools, sea, cups, pacer);
   yield;
+  const schools = [buildSchool(tools, sea, 'sunrise', photo), buildSchool(tools, sea, 'stripes'), buildSchool(tools, sea, 'ball'), buildSchool(tools, sea, 'sunset', photo, whales.mesh)];
+  yield;
   const turtle = yield* buildTurtle(tools, sea, pacer);
   yield;
   pacer.rest();
   const gardens = yield* buildGardens(sea, bed, { ...pictures, growth, brain, cups }, town.anchors, (v) => basisAt(tools.path, v, 'down', basis).point.y, pacer);
   group.add(ground, trench, vents.group, town.group, arch, wreck, posts, rails, boulders, gardens.solid);
-  for (const part of [kelp, whales.mesh, whales.breath, turtle.mesh, gardens.thin, plumes, snow.mesh, bubbles.mesh, surface.mesh, shafts.mesh, ...schools.map(({ mesh }) => mesh)]) {
+  for (const part of [kelp, whales.mesh, whales.breath, turtle.mesh, gardens.thin, plumes, snow.mesh, wash.mesh, bubbles.mesh, surface.mesh, shafts.mesh, ...schools.map(({ mesh }) => mesh)]) {
     group.add(part);
     overlays.push(part);
   }
@@ -108,13 +111,15 @@ export async function* buildSea(tools: RealmTools): AsyncGenerator<void, Realm> 
   lightTheSea(0, light, sea.water);
   return {
     group, light, overlays,
-    update({ v, eye, speed }) {
+    update({ v, eye, speed, dt, kit }) {
       lightTheSea(v, light, sea.water);
+      projectOnHull(sea.water.tCaustics.value, sea.voyage.uVoyageTime.value, sea.water.uCaustic.value);
       dome.follow(eye);
       near.update(eye, sea.water.uWaterThick.value);
       whales.update(v);
       turtle.update(v);
       snow.update(v, speed);
+      wash.update(v, speed, dt, kit);
       bubbles.update(v, speed);
       surface.update(v);
       shafts.update(v);
@@ -123,10 +128,8 @@ export async function* buildSea(tools: RealmTools): AsyncGenerator<void, Realm> 
       for (const school of schools) school.update(v);
     },
     dispose() {
-      disposeGroup(group);
-      for (const texture of textures) texture.dispose();
-      light.from?.dispose();
-      light.to?.dispose();
+      clearHull(sea.water.tCaustics.value);
+      disposeGroup(group, textures);
     },
   };
 }

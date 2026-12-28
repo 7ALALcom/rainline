@@ -1,13 +1,17 @@
 import * as THREE from 'three';
-import { smoothAt, type Keys } from '../../../sim/mirage/voyage.ts';
+import { DRILL } from '../../../sim/mirage/auger.ts';
+import { smoothAt, type Keys, type VoyageKit } from '../../../sim/mirage/voyage.ts';
+import { clamp, lerp, smoothstep } from '../../../sim/math.ts';
 import { HOLDS_VEIL } from '../../fx/craft-light.ts';
 import { glslNumber as number, glslVector as vector } from '../mirage/glsl.ts';
 import { between, seededRandom } from '../random.ts';
+import { FORMS } from './forms.ts';
 import { basisAt, besidePath, freshBasis, type RealmTools } from './realm.ts';
 import type { Pacer } from './sea-grid.ts';
 import { drawnInWater, WATER, type Sea } from './sea-water.ts';
 
 export const DRIFT = {
+  wash: { seed: 5197, blades: 7, count: 336, light: 196, size: [0.005, 0.021], stern: -2.92, inner: 0.24, outer: 0.416, spread: 0.65, high: 0.17, trail: 3.25, fresh: 0.065, starts: [5, 42], shown: [0.72, 0.98], fades: [390, 575], alpha: 0.38, streak: 0.0014 },
   snow: { seed: 5113, count: 3400, light: 1100, box: 38, ahead: 13, size: [0.009, 0.04], streak: 0.0085, colour: [0.86, 0.82, 0.72], lamp: 0.34, sparkle: 5, flood: 0.34, glow: 1.6, sky: [0.05, 0.115, 0.12], near: [0.9, 3.2], order: 40, least: 0.75, amount: [[46, 0], [90, 0.55], [430, 0.6], [520, 1], [655, 1]] as Keys },
   breath: { seed: 5171, count: 260, size: [0.012, 0.085], blowhole: [0, 0.062, 0.325], back: 9.5, up: 3.6, spread: 0.75, life: 3.4 },
   bubbles: { seed: 5147, count: 3900, light: 1100, from: 28, to: 128, fades: 2.1, out: [2.4, 15], size: [0.014, 0.11], big: 0.022, bigger: [0.13, 0.27], rise: 1.1, climb: 5, fresh: 0.7, surface: [-8.4, -7.5], wobble: 0.16, streak: 0.0075, order: 41, near: [0.7, 2.4], least: 0.8 },
@@ -154,6 +158,46 @@ void main(){
     update(v, speed) {
       reach.value = speed * bubbles.streak;
       mesh.visible = v < bubbles.to + 12;
+    },
+  };
+}
+
+export function buildWash(sea: Sea): { readonly mesh: THREE.Mesh; update(v: number, speed: number, dt: number, kit: VoyageKit): void } {
+  const { wash } = DRIFT, { sub } = FORMS, count = sea.light ? wash.light : wash.count;
+  const random = seededRandom(wash.seed), looks = new Float32Array(count * 4), flow = new THREE.Vector4();
+  for (let i = 0; i < count; i++) {
+    const turn = Math.PI * 2 * (i % wash.blades) / wash.blades + between(random, -0.18, 0.18);
+    looks.set([random(), turn, random(), lerp(...wash.size, random() ** 2)], i * 4);
+  }
+  const mesh = new THREE.Mesh(quads(count, { aLook: looks }), drawnInWater(sea, {
+    uniforms: { uFlow: { value: flow } },
+    vertex: `attribute vec4 aLook; uniform vec4 uFlow; varying vec2 vAt; varying vec2 vShow;
+${STRETCH}
+void main(){
+  float age = fract(aLook.x + uFlow.x), swirl = aLook.y + uFlow.y - age * (1.25 + aLook.z);
+  float radius = mix(${number(wash.inner)}, ${number(wash.outer)}, aLook.z) + ${number(wash.spread)} * age * (aLook.z - 0.24);
+  vec3 up = cross(uCraftAhead, uCraftSide);
+  vec3 stream = uCraftSide * cos(swirl) + up * sin(swirl);
+  vVoyage = uCraft + uCraftAhead * (${number(wash.stern)} - age * ${number(wash.trail)}) + up * (${number(DRILL.axis)} + age * age * ${number(wash.high)}) + stream * radius;
+  float alive = smoothstep(0.0, ${number(wash.fresh)}, age) * (1.0 - smoothstep(0.23, 1.0, age));
+  vShow = vec2(uFlow.z * alive * smoothstep(1.1, 2.7, distance(cameraPosition, vVoyage)), aLook.x);
+  gl_Position = projectionMatrix * streaked(vVoyage, aLook.w * (0.84 + 0.52 * age), position.xy, uFlow.w, 0.62, vAt);
+}`,
+    fragment: BUBBLE,
+  }, { ...HOLDS_VEIL, depthWrite: false }));
+  mesh.name = 'Impeller bubbles';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = bubbles.order;
+  return {
+    mesh,
+    update(v, speed, dt, kit) {
+      const turning = smoothstep(...FORMS.plunge, kit.screws) * (1 - smoothstep(...FORMS.bore, kit.head));
+      const pace = clamp(speed / sub.run, 0, 1), pressure = smoothstep(...wash.starts, speed) * (1 - smoothstep(...wash.fades, v));
+      flow.x = (flow.x + dt * Math.max(speed, 0) / wash.trail) % 1;
+      flow.y = (flow.y + dt * turning * lerp(...sub.spin, pace)) % (Math.PI * 2);
+      flow.z = pressure * smoothstep(...wash.shown, turning) * wash.alpha;
+      flow.w = speed * wash.streak;
+      mesh.visible = flow.z > 0.001;
     },
   };
 }
