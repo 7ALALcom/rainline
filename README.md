@@ -95,6 +95,10 @@ Settings open from the lobby and from the pause screen: speed units (mph or km/h
 
 Point your AI agent at this repository and tell it what you want, for example "remix this game, but make the rival cars cats". [REMIX.md](REMIX.md) tells it how the game is built, where the fun values are and how to swap the cars, with a complete worked example. [Remixes of Rainline](https://openwebarcade.com/games/rainline/remix) are published on Open Web Arcade as their own games.
 
+Try a quicker barrel roll. In [`sim/mirage/craft.ts`](sim/mirage/craft.ts), change `FLY.roll.seconds` from `0.95` to `0.65` and launch off the Mirage Coast drawbridge. Once the wings are fully open, steer left or right in the air and tap Space to roll.
+
+Mergestorm’s optional [<img src="docs/game-dev-kits.svg" width="16" height="16" alt=""> Game Dev Kits](https://gamedevkits.com/?via=github#mirage) includes this edit as a reversible preset in a separate solo project. The bundle also includes a [private Malibu server](https://gamedevkits.com/?via=github#projects) with source. Invite a friend to meet at the garage and compare paint jobs. Each browser runs its own traffic. The six-game bundle costs $29 once. The game and source here are free.
+
 ## How to drift
 
 - **Handbrake turn:** turn in, tap Space for about a quarter second, then release it. Keep the throttle down and let the angle build. Let go of the steering to straighten, or briefly countersteer to catch the tail sooner.
