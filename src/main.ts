@@ -611,7 +611,11 @@ async function boot(): Promise<void> {
       if (!canFire) hud.toast(road.ammo <= 0 ? 'Out of ammo' : 'Weapon reloading', 'bad');
       else {
         audio.weapon(road.weapon);
-        if (hit && road.weapon === 'missile') audio.play('impact-heavy', 0.82, 0.88 + Math.random() * 0.12);
+        const missileShot = road.weapon === 'missile';
+        const muzzleY = groundHeight() + FX.impactContactHeight;
+        burst(glow, car.x, muzzleY, car.z, missileShot ? 22 : 9, missileShot ? 8 : 4.5, SCRAPE.colour, car);
+        if (missileShot) camera.shake(0.16);
+        if (hit && missileShot) audio.play('impact-heavy', 0.82, 0.88 + Math.random() * 0.12);
         else if (hit) audio.play('impact', 0.46, 0.94 + Math.random() * 0.12);
         hud.toast(`${road.weapon === 'gun' ? 'Machine gun' : 'Missile'} · ${hit ? 'Target hit' : 'Shot fired'} · Ammo ${road.ammo}`, hit ? 'good' : 'bad');
       }
