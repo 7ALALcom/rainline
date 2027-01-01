@@ -601,9 +601,13 @@ async function boot(): Promise<void> {
     settingKeys();
     if (controls.consume('KeyH')) audio.play('horn', 0.7);
     if (controls.consume('KeyF') && racing && active.info.id === 'mirage') {
+      const hadAmmo = road.ammo > 0;
       const hit = road.fire(car.distance, car.lateral);
-      audio.play('impact-light', hit ? 0.48 : 0.16);
-      hud.toast(hit ? 'Target hit' : 'No target in range', hit ? 'good' : 'bad');
+      if (!hadAmmo) hud.toast('Out of ammo', 'bad');
+      else {
+        audio.play('impact-light', hit ? 0.48 : 0.16);
+        hud.toast(hit ? `Target hit · Ammo ${road.ammo}` : `Shot fired · Ammo ${road.ammo}`, hit ? 'good' : 'neutral');
+      }
     }
     if (controls.consume('KeyV') && racing) { const next = camera.cycleView(); hud.setCamera(next); stage.resetShutter(); hud.toast(`Camera  ${chaseViewLabel(next)}`, 'good'); }
     const tuneKey = controls.consume('KeyQ'), skipKey = controls.consume('KeyE');
