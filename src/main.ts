@@ -10,7 +10,6 @@ import { wheelSurface } from '../sim/track-surface.ts';
 import { sampleAt } from '../sim/track.ts';
 import { createCourseDrive, type CourseDrive } from '../sim/mirage/course-drive.ts';
 import { drivenTrack } from '../sim/mirage/swell.ts';
-
 import { createAudio, MIX } from './audio/audio.ts';
 import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADIO_STORAGE_KEY, stationDisplay } from './audio/radio.ts';
 import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
@@ -88,7 +87,6 @@ const FX = {
   impactContactHeight: 0.5,
   skidMaxHeight: 0.8,
 } as const;
-
 async function boot(): Promise<void> {
   installSpringVariables(document.documentElement.style);
   let portal: PortalSdk = NO_PORTAL;
@@ -128,10 +126,8 @@ async function boot(): Promise<void> {
   let booted = false, opened = false, settlingMs = SETTLING_MS;
   const alive = createComingAlive(capture === null);
   const drives = new Map<VenueId, CourseDrive>();
-
   const revealScene = sceneRevealer(document.body, nextFrame);
   await openMenu(hud, portalStarted, afterMs);
-
   const session = createVenueSession({
     stage, hud, hudRoot, controls, smoke, sparks, debris,
     captureActive: capture !== null,
@@ -163,7 +159,6 @@ async function boot(): Promise<void> {
       resetVenueState();
     },
   });
-
   const driveFor = async (info: VenueInfo): Promise<CourseDrive> => {
     const kept = drives.get(info.id) ?? await createCourseDrive(drivenTrack(info.layout), info.id === ROAD_RACE.venue);
     drives.set(info.id, kept);
@@ -180,7 +175,6 @@ async function boot(): Promise<void> {
   if (!mounted) return;
   let active: ActiveVenue = mounted;
   activeVenue = mounted;
-
   const settleCamera = (): void => {
     camera.floats = active.track.relief !== undefined;
     camera.startView(stage.camera.aspect < 1 ? 'far' : active.info.view ?? 'far');
@@ -193,14 +187,12 @@ async function boot(): Promise<void> {
     return confineToRoad(position, drive, car);
   };
   camera.floor = (x, z) => floorUnder(x, z, drive, car) + road.roofAt(x, z, car);
-
   function applyQuality(): void {
     applyQualityTier(stage, active, tierAt(governor.level));
   }
   const chooseQuality = (choice: QualityChoice): void => { setManualLevel(governor, choice === 'auto' ? null : choice); applyQuality(); };
   chooseQuality(hud.quality);
   hud.onQuality(chooseQuality);
-
   audio.setVolume(hud.audio.volume, hud.audio.muted);
   hud.onAudio((setting) => audio.setVolume(setting.volume, setting.muted));
   const radio = createRadio(readStorage(RADIO_STORAGE_KEY));
@@ -217,7 +209,6 @@ async function boot(): Promise<void> {
   const skipRadio = (): void => { if (!nextTrack(radio)) return; playVaried('radio-static', RADIO_STATICS, SFX_PACE.radioStaticCooldown, 0.35); syncRadio(true); };
   hud.onRadioStation(tuneRadio);
   hud.onRadioNext(skipRadio);
-
   let car = createCar(active.track);
   let race = createRace();
   let previous = { x: car.x, z: car.z, yaw: car.yaw };
@@ -263,7 +254,6 @@ async function boot(): Promise<void> {
   let wrongWaySeconds = 0;
   let perfDue = 0;
   let drawnAt = { x: car.x, z: car.z, yaw: car.yaw };
-
   function mend(): void {
     repairCar(car);
     drive.reset(car);
@@ -273,7 +263,6 @@ async function boot(): Promise<void> {
     debris.clear();
     nearbyExhaust.clear();
   }
-
   function resetVenueState(): void {
     wreckedUntil = 0;
     car = createCar(active.track);
@@ -296,13 +285,11 @@ async function boot(): Promise<void> {
     camera.setMode('orbit', car);
     for (let i = 0; i < active.carVisual.wheels.length; i++) active.skids.lift(i);
   }
-
   function enterLobby(): void {
     mode = 'lobby';
     resetVenueState();
     hud.setMode('lobby');
   }
-
   function startCountdown(): void {
     camera.setMode('chase', car);
     camera.open(window);
@@ -312,7 +299,6 @@ async function boot(): Promise<void> {
     countdown.reset();
     hud.setMode('countdown');
   }
-
   const advance = (): void => {
     if (venueChange.busy || road.changing || !opened) return;
     if (mode === 'boot' || mode === 'lobby') { audio.unlock(); audio.play('ui-click', MIX.uiClick); startCountdown(); }
