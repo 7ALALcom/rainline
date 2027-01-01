@@ -145,6 +145,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
 
   interface WeaponProjectile { readonly mesh: THREE.Group; distance: number; readonly lateral: number; readonly speed: number; readonly damage: number; readonly missile: boolean; }
   const projectiles: WeaponProjectile[] = [];
+  let weaponHits = 0;
   const projectileRoot = new THREE.Group();
   stage.scene.add(projectileRoot);
   const projectileFrame = { x: 0, z: 0, tx: 0, tz: 0, nx: 0, nz: 0 };
@@ -179,7 +180,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       const p = projectiles[i]; if (!p) continue;
       const previous = p.distance; p.distance += p.speed * dt;
       const target = racing.rivals.filter((r) => r.way !== 'sky' && r.distance >= previous - 1 && r.distance <= p.distance + 1 && Math.abs(r.lateral - p.lateral) < (p.missile ? 3.8 : 2.1)).sort((a, b) => Math.abs(a.distance - p.distance) - Math.abs(b.distance - p.distance))[0];
-      if (target) { racing.weaponHit(target, p.damage); projectileRoot.remove(p.mesh); p.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); projectiles.splice(i, 1); }
+      if (target) { weaponHits += 1; racing.weaponHit(target, p.damage); projectileRoot.remove(p.mesh); p.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); projectiles.splice(i, 1); }
       else if (p.distance > (last?.car.distance ?? p.distance) + 190) { projectileRoot.remove(p.mesh); p.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); projectiles.splice(i, 1); }
       else placeProjectile(p);
     }
@@ -321,6 +322,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     get weapon(): 'gun' | 'missile' { return selectedWeapon; },
     get ammo(): number { return weaponAmmo[selectedWeapon]; },
     get weaponReady(): boolean { return Boolean(racing) && !over && weaponAmmo[selectedWeapon] > 0 && weaponCooldown <= 0; },
+    get hits(): number { return weaponHits; },
     switchWeapon(): 'gun' | 'missile' {
       selectedWeapon = selectedWeapon === 'gun' ? 'missile' : 'gun';
       weaponCooldown = 0;
