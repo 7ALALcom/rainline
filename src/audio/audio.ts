@@ -277,7 +277,7 @@ export function createAudio(): GameAudio {
       const buffer = context.createBuffer(1, length, context.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < length; i++) {
-        const fade = Math.max(0, 1 - i / length) ** kind === 'missile' || kind === 'explosion' ? 1.1 : 2.8);
+        const fade = Math.max(0, 1 - i / length) ** (kind === 'missile' || kind === 'explosion' ? 1.1 : 2.8);
         data[i] = (Math.random() * 2 - 1) * fade;
       }
       const source = context.createBufferSource();
