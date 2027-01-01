@@ -443,7 +443,7 @@ async function boot(): Promise<void> {
     if (road.hits !== heardWeaponHits) {
       const newHits = road.hits - heardWeaponHits;
       heardWeaponHits = road.hits;
-      audio.play('impact-heavy', Math.min(0.9, 0.48 + newHits * 0.12), 0.82 + Math.random() * 0.12);
+      audio.weapon('explosion');
       camera.shake(0.12);
     }
     plunge.step(drive.ride, camera.currentView === 'cockpit' || camera.currentView === 'hood');
