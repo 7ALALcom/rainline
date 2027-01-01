@@ -600,13 +600,17 @@ async function boot(): Promise<void> {
     }
     settingKeys();
     if (controls.consume('KeyH')) audio.play('horn', 0.7);
+    if (controls.consume('KeyX') && racing && active.info.id === 'mirage') {
+      const weapon = road.switchWeapon();
+      hud.toast(weapon === 'gun' ? `Machine gun · Ammo ${road.ammo}` : `Missile launcher · Ammo ${road.ammo}`, 'good');
+    }
     if (controls.consume('KeyF') && racing && active.info.id === 'mirage') {
       const hadAmmo = road.ammo > 0;
       const hit = road.fire(car.distance, car.lateral);
       if (!hadAmmo) hud.toast('Out of ammo', 'bad');
       else {
         audio.play('impact-light', hit ? 0.48 : 0.16);
-        hud.toast(hit ? `Target hit · Ammo ${road.ammo}` : `Shot fired · Ammo ${road.ammo}`, hit ? 'good' : 'bad');
+        hud.toast(`${road.weapon === 'gun' ? 'Machine gun' : 'Missile'} · ${hit ? 'Target hit' : 'Shot fired'} · Ammo ${road.ammo}`, hit ? 'good' : 'bad');
       }
     }
     if (controls.consume('KeyV') && racing) { const next = camera.cycleView(); hud.setCamera(next); stage.resetShutter(); hud.toast(`Camera  ${chaseViewLabel(next)}`, 'good'); }
