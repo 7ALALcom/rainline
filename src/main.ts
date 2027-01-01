@@ -256,7 +256,7 @@ async function boot(): Promise<void> {
   combatHud.className = 'combat-readout';
   combatHud.setAttribute('aria-live', 'off');
   hudRoot.append(combatHud);
-  let heardWeaponHits = road.hits;
+  let heardWeaponHits = road.hits, heardHostileHits = road.hostileHits;
   const wallScrape = new WallScrape();
   let smokeDebt = 0;
   let nextSmokeWheel = 0;
@@ -444,6 +444,13 @@ async function boot(): Promise<void> {
       heardWeaponHits = road.hits;
       audio.weapon('explosion');
       camera.shake(0.12);
+    }
+    if (road.hostileHits !== heardHostileHits) {
+      heardHostileHits = road.hostileHits;
+      audio.weapon('explosion');
+      camera.shake(0.2);
+      combatHud.dataset['underFire'] = 'true';
+      window.setTimeout(() => { delete combatHud.dataset['underFire']; }, 260);
     }
     plunge.step(drive.ride, camera.currentView === 'cockpit' || camera.currentView === 'hood');
     const jumped = jumpMeter(drive.ride.flight !== null, drive.ride.rescued, car.distance);
