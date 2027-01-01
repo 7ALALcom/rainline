@@ -625,7 +625,7 @@ async function boot(): Promise<void> {
     }
     if (controls.consume('KeyF') && racing && active.info.id === 'mirage') {
       const canFire = road.weaponReady;
-      const hit = road.fire(car.distance, car.lateral);
+      road.fire(car.distance, car.lateral);
       if (!canFire) hud.toast(road.ammo <= 0 ? 'Out of ammo' : 'Weapon reloading', 'bad');
       else {
         audio.weapon(road.weapon);
