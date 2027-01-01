@@ -14,7 +14,7 @@ import { START_SOUNDS, engineMix, LOOP_SOUNDS, soundUrls, type LoopSound, type S
 
 export const MIX = {
   master: 0.85,
-  music: 0,
+  music: 0.46,
   engine: 0.5,
   skid: 0.55,
   rain: 0.3,
@@ -277,7 +277,7 @@ export function createAudio(): GameAudio {
       const buffer = context.createBuffer(1, length, context.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < length; i++) {
-        const fade = Math.pow(1 - i / length, kind === 'missile' || kind === 'explosion' ? 1.1 : 2.8);
+        const fade = Math.pow(Math.max(0, 1 - i / length), kind === 'missile' || kind === 'explosion' ? 1.1 : 2.8);
         data[i] = (Math.random() * 2 - 1) * fade;
       }
       const source = context.createBufferSource();
@@ -311,7 +311,6 @@ export function createAudio(): GameAudio {
     };
 
     if (kind === 'gun') {
-      // Layered short report: low receiver impulse, dense powder crack and a restrained tail.
       for (const delay of [0, 0.055, 0.11]) {
         makeThump(118, 42, 0.085, 0.72, delay);
         makeNoise(0.14, 420, 5200, 0.76, delay);
@@ -319,7 +318,6 @@ export function createAudio(): GameAudio {
       }
       makeNoise(0.11, 1200, 6400, 0.18, 0.19);
     } else if (kind === 'missile') {
-      // Heavy launcher kick followed by a sustained, filtered motor ignition.
       makeThump(82, 29, 0.28, 1.0);
       makeNoise(0.72, 95, 2100, 0.82);
       makeNoise(0.42, 680, 3900, 0.28);
@@ -395,7 +393,7 @@ export function createAudio(): GameAudio {
     ambience.connect(roadside.cabinWeather).connect(master);
 
     const music = context.createGain();
-    music.gain.value = MIX.music;
+    music.gain.value = 0;
     music.connect(master);
 
     const player = new Audio();
@@ -463,7 +461,7 @@ export function createAudio(): GameAudio {
       const now = rig.context.currentTime;
       const targetRadioHz = Math.min(trip.radioHz, MIX.openRadioHz + (MIX.tunnelRadioHz - MIX.openRadioHz) * shelter);
       const targetEngineDb = engineToneGain(shelter, frame.boosting, frame.racing, frame.throttle);
-      const targetMusicGain = musicDuckGain(frame.boosting, pursuit) * trip.radio;
+      const targetMusicGain = 0;
       rig.radioFilter.frequency.setTargetAtTime(targetRadioHz, now, MIX.filterSmoothing);
       rig.engineTone.gain.setTargetAtTime(targetEngineDb, now, MIX.filterSmoothing);
       rig.music.gain.setTargetAtTime(targetMusicGain, now, MIX.filterSmoothing);
