@@ -33,6 +33,8 @@ test('V8 combat touch layout adds a fire control only when combat is enabled', (
   assert.deepEqual(fire && { label: fire.label, action: fire.action, cluster: fire.cluster }, { label: 'Fire weapon', action: 'tap', cluster: 'kick' });
   const switcher = touchLayout(false, true).find((button) => button.code === 'KeyX');
   assert.deepEqual(switcher && { label: switcher.label, action: switcher.action, cluster: switcher.cluster }, { label: 'Switch weapon', action: 'tap', cluster: 'kick' });
+  const mine = touchLayout(false, true).find((button) => button.code === 'KeyG');
+  assert.deepEqual(mine && { label: mine.label, action: mine.action, cluster: mine.cluster }, { label: 'Drop mine', action: 'tap', cluster: 'kick' });
 });
 
 function touchRig() {
