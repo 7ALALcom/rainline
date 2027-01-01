@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, 'mq-batch-**']
+    branches: [main, 'mq-batch-**', 'v8-conversion']
 
 permissions:
   contents: read
