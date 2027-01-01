@@ -620,7 +620,7 @@ async function boot(): Promise<void> {
     }
     if (controls.consume('KeyG') && racing && active.info.id === 'mirage') {
       if (road.plantMine(car.distance, car.lateral)) {
-        audio.weapon('switch');
+        audio.weapon('mine');
         hud.toast(`Mine deployed · ${road.mineAmmo} remaining`, 'good');
       } else hud.toast(road.mineAmmo <= 0 ? 'No mines left' : 'Cannot deploy mine now', 'bad');
     }
