@@ -612,6 +612,12 @@ async function boot(): Promise<void> {
       audio.weapon('switch');
       hud.toast(weapon === 'gun' ? `Machine gun · Ammo ${road.ammo}` : `Missile launcher · Ammo ${road.ammo}`, 'good');
     }
+    if (controls.consume('KeyG') && racing && active.info.id === 'mirage') {
+      if (road.plantMine(car.distance, car.lateral)) {
+        audio.weapon('switch');
+        hud.toast(`Mine deployed · ${road.mineAmmo} remaining`, 'good');
+      } else hud.toast(road.mineAmmo <= 0 ? 'No mines left' : 'Cannot deploy mine now', 'bad');
+    }
     if (controls.consume('KeyF') && racing && active.info.id === 'mirage') {
       const canFire = road.weaponReady;
       const hit = road.fire(car.distance, car.lateral);
