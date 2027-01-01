@@ -277,7 +277,7 @@ export function createAudio(): GameAudio {
       const buffer = context.createBuffer(1, length, context.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < length; i++) {
-        const fade = Math.pow(Math.max(0, 1 - i / length), kind === 'missile' || kind === 'explosion' ? 1.1 : 2.8);
+        const fade = Math.max(0, 1 - i / length) ** kind === 'missile' || kind === 'explosion' ? 1.1 : 2.8);
         data[i] = (Math.random() * 2 - 1) * fade;
       }
       const source = context.createBufferSource();
@@ -322,23 +322,20 @@ export function createAudio(): GameAudio {
       makeNoise(0.72, 95, 2100, 0.82);
       makeNoise(0.42, 680, 3900, 0.28);
     } else if (kind === 'switch') {
-      // Dry metal selector and latch movement; deliberately no synthetic UI chime.
       makeThump(420, 145, 0.045, 0.22);
       makeNoise(0.065, 1800, 7200, 0.22);
     } else if (kind === 'mine') {
-      // Heavy mine casing set down with a restrained metal latch rattle.
       makeThump(96, 48, 0.14, 0.52);
       makeNoise(0.16, 260, 3200, 0.42);
       makeNoise(0.045, 1800, 6800, 0.18);
     } else {
-      // Deep pressure impulse, dense debris crack and a low, filtered decay.
       makeThump(68, 24, 0.48, 1.0);
       makeNoise(0.58, 70, 1850, 0.92);
       makeNoise(0.92, 48, 760, 0.42);
       makeNoise(0.22, 900, 5200, 0.28, 0.035);
     }
     window.setTimeout(() => {
-      try { master.disconnect(); } catch { /* already disconnected */ }
+      try { master.disconnect(); } catch {}
     }, kind === 'missile' || kind === 'explosion' ? 1200 : kind === 'mine' ? 420 : 320);
   }
 
