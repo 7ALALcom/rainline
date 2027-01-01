@@ -758,6 +758,13 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     return again;
   }
 
+  function weaponHit(rival: Rival, force: number): void {
+    rival.harm.total = Math.min(1, rival.harm.total + force * 0.045);
+    rival.stagger = Math.min(RIVALS.staggerMax, Math.max(rival.stagger, RIVALS.staggerBase + force * RIVALS.staggerPerPush));
+    rival.speed = Math.max(0, rival.speed - force * 0.42);
+    if (rival.harm.total > 0.62) letLoose(rival, 2.4, true);
+  }
+
   function absorb(rival: Rival, start: Pick<RoadBody, 'vx' | 'vz' | 'turn'>, force: number): void {
     const { body } = rival, road = trackOf(rival), { distance, lateral } = spotOf(road, body.x, body.z, metresOf(rival)), dx = body.vx - start.vx, dz = body.vz - start.vz;
     frameAlong(road, distance, frame);
@@ -792,7 +799,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     goal = metres;
   }
 
-  return { rivals, line, reset, step, retire, project, letLoose, absorb, nudge, aloft, lift, grazes, get lead(): number { return front - rode; }, get split(): number { return split - rode; } };
+  return { rivals, line, reset, step, retire, project, letLoose, weaponHit, absorb, nudge, aloft, lift, grazes, get lead(): number { return front - rode; }, get split(): number { return split - rode; } };
 }
 
 export type Rivals = ReturnType<typeof createRivals>;
