@@ -88,7 +88,7 @@ export interface GameAudio {
   film(search: string): void;
   frame(frame: AudioFrame): void;
   play(name: ShotSound, volume?: number, rate?: number, pan?: number): void;
-  weapon(kind: 'gun' | 'missile' | 'switch' | 'mine'): void;
+  weapon(kind: 'gun' | 'missile' | 'switch' | 'mine' | 'explosion'): void;
   setRadioTrack(track: RadioTrack | null, onEnded: () => void): void;
   setVolume(volume: number, muted: boolean): void;
   hold(held: boolean): void;
@@ -264,11 +264,11 @@ export function createAudio(): GameAudio {
     source.start();
   }
 
-  function weapon(kind: 'gun' | 'missile' | 'switch' | 'mine'): void {
+  function weapon(kind: 'gun' | 'missile' | 'switch' | 'mine' | 'explosion'): void {
     if (!rig || muted || held) return;
     const context = rig.context, now = context.currentTime;
     const master = context.createGain();
-    master.gain.setValueAtTime(kind === 'missile' ? 0.72 : kind === 'gun' ? 0.52 : kind === 'mine' ? 0.34 : 0.24, now);
+    master.gain.setValueAtTime(kind === 'missile' ? 0.72 : kind === 'explosion' ? 0.82 : kind === 'gun' ? 0.52 : kind === 'mine' ? 0.34 : 0.24, now);
     master.connect(rig.sfx);
 
     const makeNoise = (duration: number, highpass: number, lowpass: number, peak: number, delay = 0): void => {
@@ -277,7 +277,7 @@ export function createAudio(): GameAudio {
       const buffer = context.createBuffer(1, length, context.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < length; i++) {
-        const fade = Math.pow(1 - i / length, kind === 'missile' ? 1.1 : 2.8);
+        const fade = Math.pow(1 - i / length, kind === 'missile' || kind === 'explosion' ? 1.1 : 2.8);
         data[i] = (Math.random() * 2 - 1) * fade;
       }
       const source = context.createBufferSource();
@@ -327,15 +327,21 @@ export function createAudio(): GameAudio {
       // Dry metal selector and latch movement; deliberately no synthetic UI chime.
       makeThump(420, 145, 0.045, 0.22);
       makeNoise(0.065, 1800, 7200, 0.22);
-    } else {
+    } else if (kind === 'mine') {
       // Heavy mine casing set down with a restrained metal latch rattle.
       makeThump(96, 48, 0.14, 0.52);
       makeNoise(0.16, 260, 3200, 0.42);
       makeNoise(0.045, 1800, 6800, 0.18);
+    } else {
+      // Deep pressure impulse, dense debris crack and a low, filtered decay.
+      makeThump(68, 24, 0.48, 1.0);
+      makeNoise(0.58, 70, 1850, 0.92);
+      makeNoise(0.92, 48, 760, 0.42);
+      makeNoise(0.22, 900, 5200, 0.28, 0.035);
     }
     window.setTimeout(() => {
       try { master.disconnect(); } catch { /* already disconnected */ }
-    }, kind === 'missile' ? 1000 : kind === 'mine' ? 420 : 320);
+    }, kind === 'missile' || kind === 'explosion' ? 1200 : kind === 'mine' ? 420 : 320);
   }
 
   function surround(active: Rig, frame: AudioFrame, front: number): void {
