@@ -605,9 +605,9 @@ async function boot(): Promise<void> {
       hud.toast(weapon === 'gun' ? `Machine gun · Ammo ${road.ammo}` : `Missile launcher · Ammo ${road.ammo}`, 'good');
     }
     if (controls.consume('KeyF') && racing && active.info.id === 'mirage') {
-      const hadAmmo = road.ammo > 0;
+      const canFire = road.weaponReady;
       const hit = road.fire(car.distance, car.lateral);
-      if (!hadAmmo) hud.toast('Out of ammo', 'bad');
+      if (!canFire) hud.toast(road.ammo <= 0 ? 'Out of ammo' : 'Weapon reloading', 'bad');
       else {
         audio.play('impact-light', hit ? 0.48 : 0.16);
         hud.toast(`${road.weapon === 'gun' ? 'Machine gun' : 'Missile'} · ${hit ? 'Target hit' : 'Shot fired'} · Ammo ${road.ammo}`, hit ? 'good' : 'bad');
