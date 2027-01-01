@@ -252,6 +252,7 @@ async function boot(): Promise<void> {
     passed: (heavy, intensity) => void playVaried('passby', heavy ? ['passby-3'] : PASSBYS, SFX_PACE.passbyCooldown, 0.25 + 0.35 * intensity),
   });
   road.mount(active);
+  let heardWeaponHits = road.hits;
   const wallScrape = new WallScrape();
   let smokeDebt = 0;
   let nextSmokeWheel = 0;
@@ -433,6 +434,12 @@ async function boot(): Promise<void> {
     ridePose.settle(drive.ride);
     drive.step(car, input, active.track, STEP, ROAD.dryVenues.includes(active.venue.info.id) ? ROAD.circuitWetness : rainStrength, road.fixtures ?? active.venue.fixtures);
     road.step(car, STEP);
+    if (road.hits !== heardWeaponHits) {
+      const newHits = road.hits - heardWeaponHits;
+      heardWeaponHits = road.hits;
+      audio.play('impact-heavy', Math.min(0.9, 0.48 + newHits * 0.12), 0.82 + Math.random() * 0.12);
+      camera.shake(0.12);
+    }
     plunge.step(drive.ride, camera.currentView === 'cockpit' || camera.currentView === 'hood');
     const jumped = jumpMeter(drive.ride.flight !== null, drive.ride.rescued, car.distance);
     const flown = landing(car, groundHeight(), jumped, STEP), filled = fillsBoost(jumped);
