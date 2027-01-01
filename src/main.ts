@@ -600,6 +600,11 @@ async function boot(): Promise<void> {
     }
     settingKeys();
     if (controls.consume('KeyH')) audio.play('horn', 0.7);
+    if (controls.consume('KeyF') && racing && active.info.id === 'mirage') {
+      const hit = road.fire(car.distance, car.lateral);
+      audio.play('impact-light', hit ? 0.48 : 0.16);
+      hud.toast(hit ? 'Target hit' : 'No target in range', hit ? 'good' : 'bad');
+    }
     if (controls.consume('KeyV') && racing) { const next = camera.cycleView(); hud.setCamera(next); stage.resetShutter(); hud.toast(`Camera  ${chaseViewLabel(next)}`, 'good'); }
     const tuneKey = controls.consume('KeyQ'), skipKey = controls.consume('KeyE');
     if (!active.rider && (racing || mode === 'countdown')) { if (tuneKey) tuneRadio(); if (skipKey) skipRadio(); }
