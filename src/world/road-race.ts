@@ -141,7 +141,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
   const helm = new Object3D();
   helm.rotation.order = 'YXZ';
   let over = false, staged: StagedHits | null = null, pools: RivalPools | null = null, fx: RivalFx | null = null;
-  let weaponAmmo = 48, weaponCooldown = 0;
+  let weaponAmmo = { gun: 48, missile: 6 }, selectedWeapon: 'gun' | 'missile' = 'gun', weaponCooldown = 0;
 
   const opens = voyageAsked(search), guide = guideFirstLap(search, opens), waits = capture && !startsOnGrid(search);
   let extended = false, loadingTrip = false;
@@ -199,7 +199,8 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     extended = false;
     loadingTrip = false;
     over = false;
-    weaponAmmo = 48;
+    weaponAmmo = { gun: 48, missile: 6 };
+    selectedWeapon = 'gun';
     weaponCooldown = 0;
     contacts.forget();
     fx?.clear();
@@ -275,16 +276,23 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     get laps(): number | null { return racing && laps; },
     lapMetres,
     get field(): readonly Rival[] { return racing?.rivals ?? []; },
-    get ammo(): number { return weaponAmmo; },
+    get weapon(): 'gun' | 'missile' { return selectedWeapon; },
+    get ammo(): number { return weaponAmmo[selectedWeapon]; },
+    switchWeapon(): 'gun' | 'missile' {
+      selectedWeapon = selectedWeapon === 'gun' ? 'missile' : 'gun';
+      weaponCooldown = 0;
+      return selectedWeapon;
+    },
     fire(distance: number, lateral: number): boolean {
-      if (!racing || over || weaponAmmo <= 0 || weaponCooldown > 0) return false;
-      weaponAmmo -= 1;
-      weaponCooldown = 0.14;
+      const missile = selectedWeapon === 'missile';
+      if (!racing || over || weaponAmmo[selectedWeapon] <= 0 || weaponCooldown > 0) return false;
+      weaponAmmo[selectedWeapon] -= 1;
+      weaponCooldown = missile ? 0.72 : 0.14;
       const target = racing.rivals
-        .filter((rival) => rival.way !== 'sky' && rival.distance > distance + 4 && rival.distance < distance + 72 && Math.abs(rival.lateral - lateral) < 2.5)
+        .filter((rival) => rival.way !== 'sky' && rival.distance > distance + 4 && rival.distance < distance + (missile ? 120 : 72) && Math.abs(rival.lateral - lateral) < (missile ? 3.4 : 2.5))
         .sort((a, b) => a.distance - b.distance)[0];
       if (!target) return false;
-      racing.weaponHit(target, 6.2);
+      racing.weaponHit(target, missile ? 15.5 : 6.2);
       return true;
     },
     get lead(): number { return within(racing?.lead ?? 0); },
