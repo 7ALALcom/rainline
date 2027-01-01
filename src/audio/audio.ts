@@ -271,7 +271,8 @@ export function createAudio(): GameAudio {
     master.gain.setValueAtTime(kind === 'missile' ? 0.72 : kind === 'gun' ? 0.52 : kind === 'mine' ? 0.34 : 0.24, now);
     master.connect(rig.sfx);
 
-    const makeNoise = (duration: number, highpass: number, lowpass: number, peak: number): void => {
+    const makeNoise = (duration: number, highpass: number, lowpass: number, peak: number, delay = 0): void => {
+      const at = now + delay;
       const length = Math.max(1, Math.floor(context.sampleRate * duration));
       const buffer = context.createBuffer(1, length, context.sampleRate);
       const data = buffer.getChannelData(0);
@@ -283,36 +284,40 @@ export function createAudio(): GameAudio {
       source.buffer = buffer;
       const high = context.createBiquadFilter();
       high.type = 'highpass';
-      high.frequency.setValueAtTime(highpass, now);
+      high.frequency.setValueAtTime(highpass, at);
       const low = context.createBiquadFilter();
       low.type = 'lowpass';
-      low.frequency.setValueAtTime(lowpass, now);
+      low.frequency.setValueAtTime(lowpass, at);
       const gain = context.createGain();
-      gain.gain.setValueAtTime(peak, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      gain.gain.setValueAtTime(peak, at);
+      gain.gain.exponentialRampToValueAtTime(0.001, at + duration);
       source.connect(high).connect(low).connect(gain).connect(master);
-      source.start(now);
-      source.stop(now + duration + 0.02);
+      source.start(at);
+      source.stop(at + duration + 0.02);
     };
 
-    const makeThump = (startHz: number, endHz: number, duration: number, peak: number): void => {
+    const makeThump = (startHz: number, endHz: number, duration: number, peak: number, delay = 0): void => {
+      const at = now + delay;
       const osc = context.createOscillator();
       const gain = context.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(startHz, now);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endHz), now + duration);
-      gain.gain.setValueAtTime(peak, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.frequency.setValueAtTime(startHz, at);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endHz), at + duration);
+      gain.gain.setValueAtTime(peak, at);
+      gain.gain.exponentialRampToValueAtTime(0.001, at + duration);
       osc.connect(gain).connect(master);
-      osc.start(now);
-      osc.stop(now + duration + 0.02);
+      osc.start(at);
+      osc.stop(at + duration + 0.02);
     };
 
     if (kind === 'gun') {
       // Layered short report: low receiver impulse, dense powder crack and a restrained tail.
-      makeThump(118, 42, 0.105, 0.9);
-      makeNoise(0.19, 420, 5200, 0.9);
-      makeNoise(0.075, 2100, 9200, 0.34);
+      for (const delay of [0, 0.055, 0.11]) {
+        makeThump(118, 42, 0.085, 0.72, delay);
+        makeNoise(0.14, 420, 5200, 0.76, delay);
+        makeNoise(0.055, 2100, 9200, 0.26, delay);
+      }
+      makeNoise(0.11, 1200, 6400, 0.18, 0.19);
     } else if (kind === 'missile') {
       // Heavy launcher kick followed by a sustained, filtered motor ignition.
       makeThump(82, 29, 0.28, 1.0);
