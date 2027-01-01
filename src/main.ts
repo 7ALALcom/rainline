@@ -441,7 +441,6 @@ async function boot(): Promise<void> {
     combatHud.hidden = !racing || active.venue.info.id !== 'mirage';
     if (!combatHud.hidden) combatHud.textContent = `${road.weapon === 'gun' ? 'MACHINE GUN' : 'MISSILE'}  ${String(road.ammo).padStart(2, '0')}   MINES  ${road.mineAmmo}   HULL  ${Math.max(0, Math.round((1 - car.damage) * 100))}%`;
     if (road.hits !== heardWeaponHits) {
-      const newHits = road.hits - heardWeaponHits;
       heardWeaponHits = road.hits;
       audio.weapon('explosion');
       camera.shake(0.12);
