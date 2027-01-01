@@ -10,5 +10,5 @@ test('the pause screen says where the run was left', () => {
 });
 
 test('the page title names the course that is on', () => {
-  assert.equal(pageTitle('Strada V10 · Mirage Coast'), 'Rainline · Strada V10 · Mirage Coast');
+  assert.equal(pageTitle('Strada V10 · Mirage Coast'), 'V8 · Strada V10 · Mirage Coast');
 });
