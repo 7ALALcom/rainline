@@ -252,6 +252,10 @@ async function boot(): Promise<void> {
     passed: (heavy, intensity) => void playVaried('passby', heavy ? ['passby-3'] : PASSBYS, SFX_PACE.passbyCooldown, 0.25 + 0.35 * intensity),
   });
   road.mount(active);
+  const combatHud = document.createElement('div');
+  combatHud.className = 'combat-readout';
+  combatHud.setAttribute('aria-live', 'off');
+  hudRoot.append(combatHud);
   let heardWeaponHits = road.hits;
   const wallScrape = new WallScrape();
   let smokeDebt = 0;
@@ -434,6 +438,8 @@ async function boot(): Promise<void> {
     ridePose.settle(drive.ride);
     drive.step(car, input, active.track, STEP, ROAD.dryVenues.includes(active.venue.info.id) ? ROAD.circuitWetness : rainStrength, road.fixtures ?? active.venue.fixtures);
     road.step(car, STEP);
+    combatHud.hidden = !racing || active.venue.info.id !== 'mirage';
+    if (!combatHud.hidden) combatHud.textContent = `${road.weapon === 'gun' ? 'MACHINE GUN' : 'MISSILE'}  ${String(road.ammo).padStart(2, '0')}   MINES  ${road.mineAmmo}   HULL  ${Math.max(0, Math.round((1 - car.damage) * 100))}%`;
     if (road.hits !== heardWeaponHits) {
       const newHits = road.hits - heardWeaponHits;
       heardWeaponHits = road.hits;
