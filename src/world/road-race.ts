@@ -146,6 +146,8 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
   interface WeaponProjectile { readonly mesh: THREE.Group; distance: number; readonly lateral: number; readonly speed: number; readonly damage: number; readonly missile: boolean; }
   const projectiles: WeaponProjectile[] = [];
   let weaponHits = 0;
+  interface WeaponBlast { readonly mesh: THREE.Mesh; life: number; }
+  const blasts: WeaponBlast[] = [];
   const projectileRoot = new THREE.Group();
   stage.scene.add(projectileRoot);
   const projectileFrame = { x: 0, z: 0, tx: 0, tz: 0, nx: 0, nz: 0 };
@@ -155,6 +157,8 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
   function removeProjectiles(): void {
     for (const p of projectiles) { projectileRoot.remove(p.mesh); p.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); }
     projectiles.length = 0;
+    for (const blast of blasts) { projectileRoot.remove(blast.mesh); blast.mesh.geometry.dispose(); }
+    blasts.length = 0;
   }
   function placeProjectile(p: WeaponProjectile): void {
     if (!here) return;
@@ -174,13 +178,32 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     const p: WeaponProjectile = { mesh, distance: distance + 4.2, lateral, speed: missile ? 155 : 310, damage: missile ? 15.5 : 6.2, missile };
     projectiles.push(p); projectileRoot.add(mesh); placeProjectile(p);
   }
+  function impactBlast(distance: number, lateral: number): void {
+    if (!here) return;
+    frameAlong(here.track, distance, projectileFrame);
+    const ground = here.track.relief?.height(mod(distance, here.track.length), lateral, 0) ?? 0;
+    const material = new THREE.MeshBasicMaterial({ color: 0xff9a45, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false });
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), material);
+    mesh.position.set(projectileFrame.x + projectileFrame.nx * lateral, ground + 1.05, projectileFrame.z + projectileFrame.nz * lateral);
+    projectileRoot.add(mesh); blasts.push({ mesh, life: 0.42 });
+  }
+  function stepBlasts(dt: number): void {
+    for (let i = blasts.length - 1; i >= 0; i--) {
+      const blast = blasts[i]; if (!blast) continue;
+      blast.life -= dt; const progress = 1 - Math.max(0, blast.life) / 0.42;
+      blast.mesh.scale.setScalar(1 + progress * 5.5);
+      (blast.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.95 * (1 - progress));
+      if (blast.life <= 0) { projectileRoot.remove(blast.mesh); blast.mesh.geometry.dispose(); (blast.mesh.material as THREE.Material).dispose(); blasts.splice(i, 1); }
+    }
+  }
   function stepProjectiles(dt: number): void {
     if (!here || !racing || dt <= 0) return;
+    stepBlasts(dt);
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const p = projectiles[i]; if (!p) continue;
       const previous = p.distance; p.distance += p.speed * dt;
       const target = racing.rivals.filter((r) => r.way !== 'sky' && r.distance >= previous - 1 && r.distance <= p.distance + 1 && Math.abs(r.lateral - p.lateral) < (p.missile ? 3.8 : 2.1)).sort((a, b) => Math.abs(a.distance - p.distance) - Math.abs(b.distance - p.distance))[0];
-      if (target) { weaponHits += 1; racing.weaponHit(target, p.damage); projectileRoot.remove(p.mesh); p.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); projectiles.splice(i, 1); }
+      if (target) { weaponHits += 1; impactBlast(p.distance, p.lateral); racing.weaponHit(target, p.damage); projectileRoot.remove(p.mesh); p.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); projectiles.splice(i, 1); }
       else if (p.distance > (last?.car.distance ?? p.distance) + 190) { projectileRoot.remove(p.mesh); p.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); projectiles.splice(i, 1); }
       else placeProjectile(p);
     }
