@@ -256,7 +256,7 @@ async function boot(): Promise<void> {
   combatHud.className = 'combat-readout';
   combatHud.setAttribute('aria-live', 'off');
   hudRoot.append(combatHud);
-  let heardWeaponHits = road.hits, heardHostileHits = road.hostileHits;
+  let heardWeaponHits = road.hits, heardHostileHits = road.hostileHits, wreckedUntil = 0;
   const wallScrape = new WallScrape();
   let smokeDebt = 0;
   let nextSmokeWheel = 0;
@@ -451,6 +451,23 @@ async function boot(): Promise<void> {
       camera.shake(0.2);
       combatHud.dataset['underFire'] = 'true';
       window.setTimeout(() => { delete combatHud.dataset['underFire']; }, 260);
+    }
+    if (active.info.id === 'mirage' && mode === 'racing' && car.damage >= 1 && wreckedUntil === 0) {
+      wreckedUntil = seconds + 2.4;
+      audio.weapon('explosion');
+      camera.shake(0.65);
+      hud.toast('VEHICLE DESTROYED · RECOVERY IN PROGRESS', 'bad');
+    }
+    if (wreckedUntil > 0) {
+      car.speed = 0;
+      car.vx = 0;
+      car.vz = 0;
+      if (seconds >= wreckedUntil) {
+        mend();
+        camera.snapAfterRespawn(car);
+        wreckedUntil = 0;
+        hud.toast('Vehicle recovered · Back in combat', 'good');
+      }
     }
     plunge.step(drive.ride, camera.currentView === 'cockpit' || camera.currentView === 'hood');
     const jumped = jumpMeter(drive.ride.flight !== null, drive.ride.rescued, car.distance);
