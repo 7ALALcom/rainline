@@ -606,7 +606,7 @@ async function boot(): Promise<void> {
       if (!hadAmmo) hud.toast('Out of ammo', 'bad');
       else {
         audio.play('impact-light', hit ? 0.48 : 0.16);
-        hud.toast(hit ? `Target hit · Ammo ${road.ammo}` : `Shot fired · Ammo ${road.ammo}`, hit ? 'good' : 'neutral');
+        hud.toast(hit ? `Target hit · Ammo ${road.ammo}` : `Shot fired · Ammo ${road.ammo}`, hit ? 'good' : 'bad');
       }
     }
     if (controls.consume('KeyV') && racing) { const next = camera.cycleView(); hud.setCamera(next); stage.resetShutter(); hud.toast(`Camera  ${chaseViewLabel(next)}`, 'good'); }
