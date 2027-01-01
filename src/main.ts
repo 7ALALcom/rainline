@@ -615,9 +615,7 @@ async function boot(): Promise<void> {
         const muzzleY = groundHeight() + FX.impactContactHeight;
         burst(glow, car.x, muzzleY, car.z, missileShot ? 22 : 9, missileShot ? 8 : 4.5, SCRAPE.colour, car);
         if (missileShot) camera.shake(0.16);
-        if (hit && missileShot) audio.play('impact-heavy', 0.82, 0.88 + Math.random() * 0.12);
-        else if (hit) audio.play('impact', 0.46, 0.94 + Math.random() * 0.12);
-        hud.toast(`${road.weapon === 'gun' ? 'Machine gun' : 'Missile'} · ${hit ? 'Target hit' : 'Shot fired'} · Ammo ${road.ammo}`, hit ? 'good' : 'bad');
+        hud.toast(`${road.weapon === 'gun' ? 'Machine gun' : 'Missile'} · Projectile launched · Ammo ${road.ammo}`, 'good');
       }
     }
     if (controls.consume('KeyV') && racing) { const next = camera.cycleView(); hud.setCamera(next); stage.resetShutter(); hud.toast(`Camera  ${chaseViewLabel(next)}`, 'good'); }
