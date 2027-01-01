@@ -602,6 +602,7 @@ async function boot(): Promise<void> {
     if (controls.consume('KeyH')) audio.play('horn', 0.7);
     if (controls.consume('KeyX') && racing && active.info.id === 'mirage') {
       const weapon = road.switchWeapon();
+      audio.weapon('switch');
       hud.toast(weapon === 'gun' ? `Machine gun · Ammo ${road.ammo}` : `Missile launcher · Ammo ${road.ammo}`, 'good');
     }
     if (controls.consume('KeyF') && racing && active.info.id === 'mirage') {
@@ -609,7 +610,9 @@ async function boot(): Promise<void> {
       const hit = road.fire(car.distance, car.lateral);
       if (!canFire) hud.toast(road.ammo <= 0 ? 'Out of ammo' : 'Weapon reloading', 'bad');
       else {
-        audio.play('impact-light', hit ? 0.48 : 0.16);
+        audio.weapon(road.weapon);
+        if (hit && road.weapon === 'missile') audio.play('impact-heavy', 0.82, 0.88 + Math.random() * 0.12);
+        else if (hit) audio.play('impact', 0.46, 0.94 + Math.random() * 0.12);
         hud.toast(`${road.weapon === 'gun' ? 'Machine gun' : 'Missile'} · ${hit ? 'Target hit' : 'Shot fired'} · Ammo ${road.ammo}`, hit ? 'good' : 'bad');
       }
     }
