@@ -88,6 +88,7 @@ export interface GameAudio {
   film(search: string): void;
   frame(frame: AudioFrame): void;
   play(name: ShotSound, volume?: number, rate?: number, pan?: number): void;
+  weapon(kind: 'gun' | 'missile' | 'switch'): void;
   setRadioTrack(track: RadioTrack | null, onEnded: () => void): void;
   setVolume(volume: number, muted: boolean): void;
   hold(held: boolean): void;
@@ -263,6 +264,70 @@ export function createAudio(): GameAudio {
     source.start();
   }
 
+  function weapon(kind: 'gun' | 'missile' | 'switch'): void {
+    if (!rig || muted || held) return;
+    const context = rig.context, now = context.currentTime;
+    const master = context.createGain();
+    master.gain.setValueAtTime(kind === 'missile' ? 0.72 : kind === 'gun' ? 0.52 : 0.24, now);
+    master.connect(rig.sfx);
+
+    const makeNoise = (duration: number, highpass: number, lowpass: number, peak: number): void => {
+      const length = Math.max(1, Math.floor(context.sampleRate * duration));
+      const buffer = context.createBuffer(1, length, context.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        const fade = Math.pow(1 - i / length, kind === 'missile' ? 1.1 : 2.8);
+        data[i] = (Math.random() * 2 - 1) * fade;
+      }
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      const high = context.createBiquadFilter();
+      high.type = 'highpass';
+      high.frequency.setValueAtTime(highpass, now);
+      const low = context.createBiquadFilter();
+      low.type = 'lowpass';
+      low.frequency.setValueAtTime(lowpass, now);
+      const gain = context.createGain();
+      gain.gain.setValueAtTime(peak, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      source.connect(high).connect(low).connect(gain).connect(master);
+      source.start(now);
+      source.stop(now + duration + 0.02);
+    };
+
+    const makeThump = (startHz: number, endHz: number, duration: number, peak: number): void => {
+      const osc = context.createOscillator();
+      const gain = context.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(startHz, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endHz), now + duration);
+      gain.gain.setValueAtTime(peak, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain).connect(master);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    };
+
+    if (kind === 'gun') {
+      // Layered short report: low receiver impulse, dense powder crack and a restrained tail.
+      makeThump(118, 42, 0.105, 0.9);
+      makeNoise(0.19, 420, 5200, 0.9);
+      makeNoise(0.075, 2100, 9200, 0.34);
+    } else if (kind === 'missile') {
+      // Heavy launcher kick followed by a sustained, filtered motor ignition.
+      makeThump(82, 29, 0.28, 1.0);
+      makeNoise(0.72, 95, 2100, 0.82);
+      makeNoise(0.42, 680, 3900, 0.28);
+    } else {
+      // Dry metal selector and latch movement; deliberately no synthetic UI chime.
+      makeThump(420, 145, 0.045, 0.22);
+      makeNoise(0.065, 1800, 7200, 0.22);
+    }
+    window.setTimeout(() => {
+      try { master.disconnect(); } catch { /* already disconnected */ }
+    }, kind === 'missile' ? 1000 : 320);
+  }
+
   function surround(active: Rig, frame: AudioFrame, front: number): void {
     const { course } = frame, away = typeof course?.trip === 'number';
     active.roadside.set(course && !away ? surroundMix(course, frame.speed, frame.rain, frame.onRoad) : NO_SURROUND);
@@ -388,6 +453,7 @@ export function createAudio(): GameAudio {
       rig.music.gain.setTargetAtTime(targetMusicGain, now, MIX.filterSmoothing);
     },
     play,
+    weapon,
     setRadioTrack(track, onEnded) {
       radioWanted = track ? { track, onEnded } : null;
       if (rig) syncPlayer(rig.player, track, document.hidden || held);
