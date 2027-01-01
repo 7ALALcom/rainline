@@ -142,3 +142,17 @@ body:not([data-scene='shown']) #game { opacity: 0; }
   pointer-events: none;
 }
 .combat-readout[hidden] { display: none; }
+
+
+.combat-readout[data-under-fire='true'] {
+  color: #fff1e9;
+  border-color: rgba(239, 78, 52, 0.92);
+  background: rgba(93, 18, 13, 0.88);
+  box-shadow: 0 0 0 2px rgba(239, 78, 52, 0.2), 0 0 24px rgba(239, 78, 52, 0.35);
+  animation: v8-under-fire 130ms ease-out 2 alternate;
+}
+
+@keyframes v8-under-fire {
+  from { transform: translateX(0); }
+  to { transform: translateX(2px); }
+}
