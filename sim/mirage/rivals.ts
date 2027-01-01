@@ -18,7 +18,6 @@ import {
 } from './rival-way.ts';
 import { blankFrame, corridorAt, headingAt, nearTurn, spotOf } from './road-place.ts';
 import { SKY, type ForkWay, type Ways } from './sky-way.ts';
-
 export const RIVALS = {
   grid: [
     { ahead: 25, lateral: -2.6, wish: 24, bias: -1.6, jump: -4.4, fork: 'bridge' },
@@ -119,7 +118,6 @@ export const RIVALS = {
   returnClear: 60,
   retired: { seconds: 6, lane: -4.3, spread: 0.4, wantedCost: 0.2, sideways: 3, nearest: 55, apart: 45, leash: 150, slowest: 0.74, fastest: 1.2, returnBehind: 440 },
 } as const;
-
 export interface Rival {
   readonly seat: number;
   distance: number;
@@ -158,34 +156,28 @@ export interface Rival {
   readonly body: RivalBody;
   readonly direction: 1;
 }
-
 export interface RivalBody extends RoadBody {
   inertia: number;
   low: number;
   corridor: Corridor | null;
 }
-
 export interface Rider {
   readonly distance: number;
   readonly lateral: number;
   readonly speed: number;
   readonly way?: ForkWay | undefined;
 }
-
 interface Leader extends Placed {
   readonly distance: number;
   readonly speed: number;
   readonly pace: number;
   readonly aloft: boolean;
 }
-
 const shiftOf = (seen: { readonly lateral: number } | null, lateral: number): number | null => seen && seen.lateral - lateral;
 const onBridge = (station: number): boolean => station > RACE_LINE.bridgeFrom && station < RACE_LINE.bridgeTo;
-
 export function placeOf(rivals: readonly Rival[], distance: number): number {
   return 1 + rivals.filter((rival) => rival.distance > distance).length;
 }
-
 export function roomOf(hull: CarHull, yaw: number): Pick<Rival, 'halfWidth' | 'halfLength'> {
   const { halfWidth, halfLength, crooked: [from, to] } = RIVALS, share = smoothstep(from, to, Math.abs(yaw));
   if (share === 0) return { halfWidth, halfLength };
@@ -194,7 +186,6 @@ export function roomOf(hull: CarHull, yaw: number): Pick<Rival, 'halfWidth' | 'h
     halfLength: lerp(halfLength, Math.max(reachAlong(hull, yaw, 0, 1), reachAlong(hull, yaw, 0, -1)), share),
   };
 }
-
 export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, models: readonly string[] = [], waysOf: () => Ways | null = () => null) {
   const line = planRaceLine(track), frame = blankFrame();
   const trackOf = (rival: Rival): Track => waysOf()?.[rival.way].track ?? track;
@@ -215,9 +206,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     halfWidth: RIVALS.halfWidth, halfLength: RIVALS.halfLength, loose: null, bank: 0, sunk: false, way: 'bridge', along: 0, bound: null, heads: null, shift: 0, ease: 1, shake: { strength: 0, seconds: 9 }, craft: createCraft(), returns: 0, retired: 0, harm: freshHarm(),
     body: { hull: carHull(models[seat] ?? ''), mass: RIVALS.mass, inertia: RIVALS.mass * RIVALS.spinInertia, heft: RIVALS.ramMass, low: 0, corridor: null, from: { x: 0, z: 0, yaw: 0 }, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, turn: 0 },
   }));
-
   const heading = ({ way, heads, bound }: Rival): boolean => way === 'sky' || ((heads === 'sky' || heads === 'player') && bound !== 'bridge');
-
   function runAhead(from: number): void {
     const furthest = (was: number, field: readonly Rival[]): number => {
       const now = field.reduce((most, { distance }) => Math.max(most, distance), from);
@@ -227,12 +216,10 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     split = furthest(split, rivals.filter(heading));
     rode = from;
   }
-
   function timesOf(ways: Ways): Timetable {
     if (table?.ways !== ways) table = { ways, times: createTimetable(ways, line) };
     return table.times;
   }
-
   function put(rival: Rival, metres: number): void {
     const sky = rival.way === 'sky' ? waysOf()?.sky : null;
     if (sky) {
@@ -244,22 +231,17 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     rival.distance = metres;
     rival.along = mod(metres, track.length);
   }
-
   function align(rival: Rival): void {
     const sky = rival.way === 'sky' ? waysOf()?.sky : null;
     if (sky && Math.abs(around(rival.distance - sky.toMain(rival.along))) > RIVALS.slipped) rival.along = sky.fromMain(mod(rival.distance, track.length));
   }
-
   const roadCorridor = (rival: Rival, margin: number): Corridor => corridorAt(trackOf(rival), reliefOf(rival), metresOf(rival), frame, margin, true, rival.lateral);
-
   function fit(rival: Rival): void {
     const { body, craft } = rival, flown = aloft(rival);
     body.hull = flown || craft.parts.deck > 0 ? craftHull(modelOf(rival), craft.parts) : carHull(modelOf(rival));
     body.inertia = RIVALS.mass * (flown ? RIVALS.craftInertia : RIVALS.spinInertia);
   }
-
   const equip = ({ craft, way, along }: Rival): void => setCraft(craft, way === 'sky' ? along : null);
-
   function stand(rival: Rival): void {
     const { body } = rival, flown = aloft(rival), metres = metresOf(rival), ground = flown ? 0 : heightAt(rival, metres, rival.lateral);
     equip(rival);
@@ -278,7 +260,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     body.low = rival.height;
     body.corridor = flown ? channelCorridor(frame, metres, rival.craft.parts.wings, rival.lateral) : roadCorridor(rival, 0);
   }
-
   function enter(rival: Rival, distance: number, riderWay: ForkWay | undefined): void {
     const ways = waysOf(), station = mod(distance, track.length), { fork } = seatOf(rival);
     rival.way = 'bridge';
@@ -292,7 +273,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     rival.way = 'sky';
     put(rival, along);
   }
-
   function reset(riderDistance: number, riderSpeed: number, riderWay?: ForkWay): void {
     aimDue = 0;
     form = RIVALS.form.start;
@@ -327,14 +307,11 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     front = split = riderDistance;
     runAhead(riderDistance);
   }
-
   function leaderOf({ distance, lateral, speed, way = 'bridge' }: Rider): Leader {
     const ways = waysOf(), station = mod(distance, track.length), sky = ways !== null && way === 'sky', metres = sky ? ways.sky.fromMain(station) : ways ? station : distance, flown = sky && craftKindAt(metres) !== 'car';
     return { way: sky ? 'sky' : 'bridge', metres, lateral, distance, speed, aloft: flown, pace: flown ? Math.min(speed, RIVALS.topSpeed) : speed };
   }
-
   const halfOf = (rival: Rival): number => (rival.way === 'sky' ? Math.max(RIVALS.halfWidth, roomAhead(rival.along)) : RIVALS.halfWidth);
-
   function obstacles(rival: Rival, rider: Leader, traffic: Traffic | null): Obstacle[] {
     const found: Obstacle[] = [], reach = RIVALS.aheadMetres + rival.speed * RIVALS.aheadSeconds * 2, ways = waysOf(), mine = ways && placed(rival);
     const offer = (distance: number, other: () => Placed, speed: number, halfWidth: number, halfLength: number, keen = false): void => {
@@ -352,7 +329,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     }
     return found;
   }
-
   function dangerAt(rival: Rival, lateral: number, ahead: readonly Obstacle[]): number {
     const half = halfOf(rival), sideRoom = aloft(rival) ? RIVALS.craftSide : RIVALS.sideRoom;
     let danger = 0;
@@ -365,7 +341,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     }
     return danger;
   }
-
   function laneFor(rival: Rival): Lane {
     const ways = waysOf(), seat = seatOf(rival), station = mod(rival.distance, track.length), { retired } = RIVALS, resting = smoothstep(0, 1, rival.retired);
     if (ways && rival.way === 'sky') return skyLane(ways, rival.seat, rival.along, rival.speed, rival.craft);
@@ -377,7 +352,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     const { lane, spread } = RIVAL_WAY.mainJoin, joined = ways ? mainJoinShare(ways, station) * (1 - resting) : 0;
     return { wanted: joined > 0 ? lerp(wanted, lane + seat.bias * spread, joined) : wanted, low: -reach, high: reach, firm: joined > 0 ? RIVAL_WAY.firm.join : 0 };
   }
-
   function choose(rival: Rival, ahead: readonly Obstacle[]): void {
     const { wanted, low, high, firm } = laneFor(rival), { retired } = RIVALS, resting = smoothstep(0, 1, rival.retired), wantedCost = Math.max(firm, lerp(RIVALS.wantedCost, retired.wantedCost, resting)), stride = aloft(rival) ? RIVALS.craftStep : RIVALS.aimStep;
     let best = clamp(wanted, low, high), least = Number.POSITIVE_INFINITY;
@@ -388,7 +362,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     }
     rival.aim = best;
   }
-
   function clearOf(rival: Rival, beside: readonly Obstacle[]): number {
     const half = halfOf(rival), extra = aloft(rival) ? RIVALS.craftBeside : RIVALS.besideRoom - RIVALS.halfWidth * 2;
     let low = Number.NEGATIVE_INFINITY, high = Number.POSITIVE_INFINITY;
@@ -402,7 +375,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     }
     return low > high ? (low + high) / 2 : clamp(rival.aim, low, high);
   }
-
   function leashOf(rival: Rival, rider: Leader): number {
     if (goal < Number.POSITIVE_INFINITY) return 1;
     const { wish, fork } = seatOf(rival), ways = waysOf(), ahead = rival.distance - rider.distance;
@@ -412,20 +384,17 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     const times = timesOf(ways);
     return clamp(paceToMeet(times.toJoin(mine.way, mine.metres, form), times.toJoin(rider.way, rider.metres, form), wish / RACE_LINE.top), ...RIVAL_WAY.pace.road);
   }
-
   function ease(rival: Rival, rider: Leader, dt: number): number {
     if (!waysOf()) return leashOf(rival, rider);
     if (rival.airborne && !aloft(rival)) return rival.ease;
     rival.ease += clamp(leashOf(rival, rider) - rival.ease, -easingAt(rival.distance - rider.distance) * dt, risingAt(rival.ease) * dt);
     return rival.ease;
   }
-
   function parade(rival: Rival, rider: Leader): number {
     const { nearest, apart, leash, slowest, fastest } = RIVALS.retired, lead = around(rival.distance - rider.distance), side = lead < 0 ? -1 : 1;
     const nearer = rivals.filter((other) => around(other.distance - rider.distance) * side > 0 && Math.abs(around(other.distance - rider.distance)) < Math.abs(lead)).length;
     return paradeSpeed(mod(rival.distance, track.length)) * clamp(1 - (lead - side * (nearest + nearer * apart)) / leash, slowest, fastest);
   }
-
   function heldUp(rival: Rival, ahead: readonly Obstacle[], wanted: number): number {
     const half = aloft(rival) ? halfOf(rival) : RIVALS.halfWidth;
     let held = wanted;
@@ -436,7 +405,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     }
     return held;
   }
-
   function drive(rival: Rival, rider: Leader, traffic: Traffic | null, thinking: boolean, dt: number): void {
     const ahead = obstacles(rival, rider, traffic), station = mod(rival.distance, track.length), sky = rival.way === 'sky', ways = waysOf();
     if (thinking) choose(rival, ahead);
@@ -464,13 +432,11 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     put(rival, metresOf(rival) + along * dt);
     rival.lateral += drift * dt;
   }
-
   const bendAt = (rival: Rival): number => {
     const road = trackOf(rival), metres = metresOf(rival), at = (reach: number): number => sampleAt(road, Math.round((metres + reach) / road.spacing)).curvature;
     return rival.way === 'sky' ? (at(-RIVALS.bendReach) + at(-RIVALS.bendReach / 2) + at(0) + at(RIVALS.bendReach / 2) + at(RIVALS.bendReach)) / 5 : at(0);
   };
   const steadyYaw = (rival: Rival): number => Math.atan2(rival.latVel, Math.max(rival.speed, RIVALS.yawSpeed)) + clamp(bendAt(rival) * rival.speed * rival.speed * RIVALS.slideYaw, -RIVALS.slideMax, RIVALS.slideMax);
-
   function board(rival: Rival): void {
     const { craft } = rival;
     rival.loose = null;
@@ -479,9 +445,7 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     rival.spin = rival.spinRate = rival.stagger = 0;
     Object.assign(craft, { lead: 0, y: rival.height, climb: rival.climb, pitch: rival.pitch, roll: rival.bank, spin: 0, afloat: 0, splash: 0 });
   }
-
   const place = { along: 0, lateral: 0, speed: 0, drift: 0 };
-
   function fly(rival: Rival, rider: Leader, thinking: boolean, dt: number): void {
     const { body, craft, shake } = rival, { track: road } = waysOf()?.sky ?? { track }, before = rival.height, ahead = obstacles(rival, rider, null), { roll } = RIVAL_WAY;
     if (craft.kind === 'car') board(rival);
@@ -515,7 +479,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     fit(rival);
     if (!aloft(rival)) land(rival);
   }
-
   function land(rival: Rival): void {
     rival.airborne = false;
     rival.climb = rival.craft.climb;
@@ -524,7 +487,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     rival.aim = rival.lateral;
     restCraft(rival.craft, rival.along, 0);
   }
-
   function turnInto(rival: Rival, next: ForkWay, ways: Ways): void {
     if (rival.way === next) return;
     const { body } = rival, before = steadyYaw(rival) + rival.spin, near = next === 'sky' ? ways.sky.fromMain(mod(rival.distance, track.length)) : rival.distance;
@@ -542,7 +504,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     rival.yaw = wrapAngle(rival.yaw + turned);
     if (!rival.loose) rival.spin = wrapAngle(before + turned - steadyYaw(rival));
   }
-
   function takeFork(rival: Rival, rider: Leader, ways: Ways): void {
     if (rival.way === 'sky' && rival.along >= SKY.merges) turnInto(rival, 'bridge', ways);
     const { picks, settles, decides, company } = RIVAL_WAY, along = rival.way === 'sky' ? rival.along : ways.sky.fromMain(mod(rival.distance, track.length));
@@ -565,7 +526,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     }
     turnInto(rival, rival.bound ?? 'bridge', ways);
   }
-
   function hitTheLedge(rival: Rival): void {
     const { body } = rival;
     frameAlong(trackOf(rival), metresOf(rival), frame);
@@ -575,7 +535,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     body.vx -= frame.tx * along;
     body.vz -= frame.tz * along;
   }
-
   function ride(rival: Rival, dt: number): void {
     const from = rival.height, ground = heightAt(rival, metresOf(rival), rival.lateral);
     if (!rival.airborne) {
@@ -615,7 +574,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     rival.yaw = steadyYaw(rival) + rival.spin;
     rival.roll = damp(rival.roll, clamp(-pull * RIVALS.leanPerPull, -RIVALS.leanMax, RIVALS.leanMax), RIVALS.leanRate, dt);
   }
-
   function follow(rival: Rival, dt: number): void {
     const { body } = rival, outward = Math.abs(rival.latVel), road = trackOf(rival);
     frameAlong(road, metresOf(rival), frame);
@@ -638,7 +596,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     body.vz = frame.tz * along + frame.nz * rival.latVel;
     body.turn = (body.yaw - body.from.yaw) / dt;
   }
-
   function project(rival: Rival): void {
     const { body } = rival, road = trackOf(rival), { distance, lateral } = spotOf(road, body.x, body.z, metresOf(rival));
     frameAlong(road, distance, frame);
@@ -649,7 +606,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     rival.yaw = wrapAngle(body.yaw - headingAt(frame));
     body.corridor = roadCorridor(rival, RIVALS.wallRoom);
   }
-
   function tumble(rival: Rival, loose: Loose, dt: number): void {
     const { body } = rival, before = Math.hypot(body.vx, body.vz);
     let gathered = false;
@@ -674,7 +630,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     rival.braking = loose.phase === 'slide' && Math.hypot(body.vx, body.vz) < before - RIVALS.brakeLampFrom * dt;
     if (gathered) rejoin(rival);
   }
-
   function rejoin(rival: Rival): void {
     rival.loose = null;
     rival.aim = clamp(rival.lateral, -RIVALS.aimReach, RIVALS.aimReach);
@@ -682,7 +637,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     rival.spin = wrapAngle(rival.yaw - steadyYaw(rival));
     rival.spinRate = rival.body.turn;
   }
-
   function freeSpot(rival: Rival, traffic: Traffic | null, wanted: number): number {
     const { returnApart: apart, returnClear: clear } = RIVALS, last = waysOf() ? SKY.parts - RIVAL_WAY.settles : STATION.rampFrom - clear * 2;
     const free = (distance: number): boolean => {
@@ -693,7 +647,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     for (let tries = 0; tries < RIVALS.returnTries && !free(distance); tries++) distance -= apart / 2;
     return distance;
   }
-
   function comeBack(rival: Rival, rider: Rider, distance: number): void {
     rival.way = 'bridge';
     rival.bound = rival.heads = null;
@@ -707,7 +660,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     rival.returns += 1;
     stand(rival);
   }
-
   function step(given: Rider, traffic: Traffic | null, dt: number): void {
     const rider = leaderOf(given), ways = waysOf();
     aimDue -= dt;
@@ -744,7 +696,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     }
     runAhead(given.distance);
   }
-
   function letLoose(rival: Rival, strength: number, byPlayer: boolean): Loose {
     const { loose } = rival;
     if (loose?.phase === 'slide') {
@@ -757,14 +708,12 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     rival.loose = again;
     return again;
   }
-
   function weaponHit(rival: Rival, force: number): void {
     rival.harm.total = Math.min(1, rival.harm.total + force * 0.045);
     rival.stagger = Math.min(RIVALS.staggerMax, Math.max(rival.stagger, RIVALS.staggerBase + force * RIVALS.staggerPerPush));
     rival.speed = Math.max(0, rival.speed - force * 0.42);
     if (rival.harm.total > 0.62) letLoose(rival, 2.4, true);
   }
-
   function absorb(rival: Rival, start: Pick<RoadBody, 'vx' | 'vz' | 'turn'>, force: number): void {
     const { body } = rival, road = trackOf(rival), { distance, lateral } = spotOf(road, body.x, body.z, metresOf(rival)), dx = body.vx - start.vx, dz = body.vz - start.vz;
     frameAlong(road, distance, frame);
@@ -777,7 +726,6 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     rival.spinRate = clamp(rival.spinRate + body.turn - start.turn, -RIVALS.spinMax, RIVALS.spinMax);
     if (force > RIVALS.scrapeFrom) rival.stagger = Math.min(RIVALS.staggerMax, Math.max(rival.stagger, RIVALS.staggerBase + force * RIVALS.staggerPerPush));
   }
-
   function nudge(rival: Rival, start: Pick<RoadBody, 'vx' | 'vz'>, force: number): void {
     const { body } = rival, road = trackOf(rival), was = rival.lateral, { distance, lateral } = spotOf(road, body.x, body.z, metresOf(rival)), dx = body.vx - start.vx, dz = body.vz - start.vz;
     frameAlong(road, distance, frame);
@@ -788,18 +736,14 @@ export function createRivals(track: Track, relief: Relief = COURSE_RELIEF, model
     body.yaw = body.from.yaw = nearTurn(headingAt(frame) + rival.yaw, body.from.yaw);
     if (force > RIVALS.scrapeFrom) shakeFrom(rival.shake, force, lateral - was);
   }
-
   function lift(rival: Rival, { y, climb }: Lift): void {
     if (!rival.airborne || aloft(rival)) return;
     rival.height = rival.body.low = y;
     rival.climb = climb;
   }
-
   function retire(metres: number): void {
     goal = metres;
   }
-
   return { rivals, line, reset, step, retire, project, letLoose, weaponHit, absorb, nudge, aloft, lift, grazes, get lead(): number { return front - rode; }, get split(): number { return split - rode; } };
 }
-
 export type Rivals = ReturnType<typeof createRivals>;
