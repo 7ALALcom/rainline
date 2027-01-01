@@ -14,7 +14,7 @@ import { START_SOUNDS, engineMix, LOOP_SOUNDS, soundUrls, type LoopSound, type S
 
 export const MIX = {
   master: 0.85,
-  music: 0.46,
+  music: 0,
   engine: 0.5,
   skid: 0.55,
   rain: 0.3,
