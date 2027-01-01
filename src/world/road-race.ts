@@ -272,6 +272,15 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     get laps(): number | null { return racing && laps; },
     lapMetres,
     get field(): readonly Rival[] { return racing?.rivals ?? []; },
+    fire(distance: number, lateral: number): boolean {
+      if (!racing || over) return false;
+      const target = racing.rivals
+        .filter((rival) => rival.way !== 'sky' && rival.distance > distance + 4 && rival.distance < distance + 72 && Math.abs(rival.lateral - lateral) < 2.5)
+        .sort((a, b) => a.distance - b.distance)[0];
+      if (!target) return false;
+      racing.weaponHit(target, 6.2);
+      return true;
+    },
     get lead(): number { return within(racing?.lead ?? 0); },
     get split(): number { return within(racing?.split ?? 0); },
     get racers(): readonly Racer[] { return [playerRacer(paint()), ...(racing?.rivals ?? []).map(({ seat }) => rivalRacer(seat))]; },
