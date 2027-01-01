@@ -275,6 +275,7 @@ async function boot(): Promise<void> {
   }
 
   function resetVenueState(): void {
+    wreckedUntil = 0;
     car = createCar(active.track);
     drive.enter(car, 'bridge');
     active.venue.fixtures?.reset();
