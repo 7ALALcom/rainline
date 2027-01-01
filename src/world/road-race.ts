@@ -278,6 +278,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     get field(): readonly Rival[] { return racing?.rivals ?? []; },
     get weapon(): 'gun' | 'missile' { return selectedWeapon; },
     get ammo(): number { return weaponAmmo[selectedWeapon]; },
+    get weaponReady(): boolean { return Boolean(racing) && !over && weaponAmmo[selectedWeapon] > 0 && weaponCooldown <= 0; },
     switchWeapon(): 'gun' | 'missile' {
       selectedWeapon = selectedWeapon === 'gun' ? 'missile' : 'gun';
       weaponCooldown = 0;
