@@ -164,9 +164,9 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     projectiles.length = 0;
     for (const blast of blasts) { projectileRoot.remove(blast.mesh); blast.mesh.geometry.dispose(); }
     blasts.length = 0;
-    for (const mine of mines) { projectileRoot.remove(mine.mesh); mine.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); }
+    for (const mine of mines) { projectileRoot.remove(mine.mesh); mine.mesh.traverse((part) => { if (part instanceof THREE.Mesh) { part.geometry.dispose(); (part.material as THREE.Material).dispose(); } }); }
     mines.length = 0;
-    for (const pickup of ammoPickups) { projectileRoot.remove(pickup.mesh); pickup.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); }
+    for (const pickup of ammoPickups) { projectileRoot.remove(pickup.mesh); pickup.mesh.traverse((part) => { if (part instanceof THREE.Mesh) { part.geometry.dispose(); (part.material as THREE.Material).dispose(); } }); }
     ammoPickups.length = 0;
   }
   function placeProjectile(p: WeaponProjectile): void {
@@ -428,6 +428,8 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     get changing(): boolean { return changing; },
     mount(active: ActiveVenue): void {
       here = active.info.id === ROAD_RACE.venue ? active : null;
+      if (!here) removeProjectiles();
+      projectileRoot.visible = Boolean(here);
       road = here && createRoadTraffic(active.track, random);
       field = here && (field ?? createRivals(active.track, active.track.relief, RIVALS.grid.map((_, seat) => fleetCar(seat).id), () => drive().ways));
       hiddenFromAo.clear();
@@ -470,6 +472,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       }
       const available = opens && !over && prepared();
       drive().plan(finishAt(), available, guide && available);
+      projectileRoot.visible = Boolean(here);
       if (!here) {
         stage.setMovers([]);
         return;
