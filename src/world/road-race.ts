@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { InstancedBufferGeometry, Object3D } from 'three';
 import type { CarState } from '../../sim/car.ts';
 import type { Fixtures } from '../../sim/coastline/fixtures.ts';
 import type { CircuitDrive } from '../../sim/coastline/race.ts';
