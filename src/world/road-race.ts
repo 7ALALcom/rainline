@@ -1,4 +1,4 @@
-import { InstancedBufferGeometry, Object3D } from 'three';
+import * as THREE from 'three';
 import type { CarState } from '../../sim/car.ts';
 import type { Fixtures } from '../../sim/coastline/fixtures.ts';
 import type { CircuitDrive } from '../../sim/coastline/race.ts';
@@ -19,7 +19,7 @@ import { MARK, VOYAGE } from '../../sim/mirage/voyage.ts';
 import { voyageAlong } from '../../sim/mirage/voyage-path.ts';
 import { LEAD } from '../../sim/mirage/world.ts';
 import { createPassByTracker } from '../../sim/passby.ts';
-import { sampleAt } from '../../sim/track.ts';
+import { frameAlong, sampleAt } from '../../sim/track.ts';
 import { vehicleBox, type Traffic } from '../../sim/traffic.ts';
 import { roofUnder, type Roof } from '../camera/lens-room.ts';
 import { captureLead, raceLaps, roadCast, stagedHit, startsOnGrid } from '../capture-mode.ts';
@@ -143,6 +143,47 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
   let over = false, staged: StagedHits | null = null, pools: RivalPools | null = null, fx: RivalFx | null = null;
   let weaponAmmo = { gun: 48, missile: 6 }, selectedWeapon: 'gun' | 'missile' = 'gun', weaponCooldown = 0;
 
+  interface WeaponProjectile { readonly mesh: THREE.Group; distance: number; readonly lateral: number; readonly speed: number; readonly damage: number; readonly missile: boolean; }
+  const projectiles: WeaponProjectile[] = [];
+  const projectileRoot = new THREE.Group();
+  stage.scene.add(projectileRoot);
+  const projectileFrame = { x: 0, z: 0, tx: 0, tz: 0, nx: 0, nz: 0 };
+  const gunMaterial = new THREE.MeshBasicMaterial({ color: 0xffc36a, toneMapped: false });
+  const missileMaterial = new THREE.MeshStandardMaterial({ color: 0x343b40, metalness: 0.82, roughness: 0.28, emissive: 0x7b260d, emissiveIntensity: 0.55 });
+  const tipMaterial = new THREE.MeshBasicMaterial({ color: 0xff8b36, toneMapped: false });
+  function removeProjectiles(): void {
+    for (const p of projectiles) { projectileRoot.remove(p.mesh); p.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); }
+    projectiles.length = 0;
+  }
+  function placeProjectile(p: WeaponProjectile): void {
+    if (!here) return;
+    frameAlong(here.track, p.distance, projectileFrame);
+    const ground = here.track.relief?.height(mod(p.distance, here.track.length), p.lateral, 0) ?? 0;
+    p.mesh.position.set(projectileFrame.x + projectileFrame.nx * p.lateral, ground + (p.missile ? 1.05 : 0.82), projectileFrame.z + projectileFrame.nz * p.lateral);
+    p.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(projectileFrame.tx, 0, projectileFrame.tz).normalize());
+  }
+  function launchProjectile(distance: number, lateral: number, missile: boolean): void {
+    const mesh = new THREE.Group();
+    if (missile) {
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.13, 1.18, 8), missileMaterial);
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.34, 8), tipMaterial); nose.position.y = 0.76;
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.1, 0.16, 8), tipMaterial); tail.position.y = -0.62;
+      mesh.add(body, nose, tail);
+    } else mesh.add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.52, 6), gunMaterial));
+    const p: WeaponProjectile = { mesh, distance: distance + 4.2, lateral, speed: missile ? 155 : 310, damage: missile ? 15.5 : 6.2, missile };
+    projectiles.push(p); projectileRoot.add(mesh); placeProjectile(p);
+  }
+  function stepProjectiles(dt: number): void {
+    if (!here || !racing || dt <= 0) return;
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const p = projectiles[i]; if (!p) continue;
+      const previous = p.distance; p.distance += p.speed * dt;
+      const target = racing.rivals.filter((r) => r.way !== 'sky' && r.distance >= previous - 1 && r.distance <= p.distance + 1 && Math.abs(r.lateral - p.lateral) < (p.missile ? 3.8 : 2.1)).sort((a, b) => Math.abs(a.distance - p.distance) - Math.abs(b.distance - p.distance))[0];
+      if (target) { racing.weaponHit(target, p.damage); projectileRoot.remove(p.mesh); p.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); projectiles.splice(i, 1); }
+      else if (p.distance > (last?.car.distance ?? p.distance) + 190) { projectileRoot.remove(p.mesh); p.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); projectiles.splice(i, 1); }
+      else placeProjectile(p);
+    }
+  }
   const opens = voyageAsked(search), guide = guideFirstLap(search, opens), waits = capture && !startsOnGrid(search);
   let extended = false, loadingTrip = false;
   const lapMetres = (length: number): number => lapDistance(length, racing && laps, extended);
@@ -202,6 +243,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     weaponAmmo = { gun: 48, missile: 6 };
     selectedWeapon = 'gun';
     weaponCooldown = 0;
+    removeProjectiles();
     contacts.forget();
     fx?.clear();
     craftFx.clear();
@@ -289,11 +331,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       if (!racing || over || weaponAmmo[selectedWeapon] <= 0 || weaponCooldown > 0) return false;
       weaponAmmo[selectedWeapon] -= 1;
       weaponCooldown = missile ? 0.72 : 0.14;
-      const target = racing.rivals
-        .filter((rival) => rival.way !== 'sky' && rival.distance > distance + 4 && rival.distance < distance + (missile ? 120 : 72) && Math.abs(rival.lateral - lateral) < (missile ? 3.4 : 2.5))
-        .sort((a, b) => a.distance - b.distance)[0];
-      if (!target) return false;
-      racing.weaponHit(target, missile ? 15.5 : 6.2);
+      launchProjectile(distance, lateral, missile);
       return true;
     },
     get lead(): number { return within(racing?.lead ?? 0); },
@@ -315,12 +353,14 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     },
     finish(): void {
       over = true;
+      removeProjectiles();
       road?.close();
       if (here && laps) racing?.retire(laps * lapMetres(here.track.length));
     },
     step(car: CarState, dt: number): void {
       weaponCooldown = Math.max(0, weaponCooldown - dt);
       if (!here) return;
+      stepProjectiles(dt);
       if (guide && away()) extended = true;
       if (traffic) {
         const along = sampleAt(drive().circuit, car.trackIndex), pass = passBys.step(away() ? [] : traffic.vehicles, car.distance, car.lateral, car.vx * along.tx + car.vz * along.tz);
