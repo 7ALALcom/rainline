@@ -150,6 +150,9 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
   const blasts: WeaponBlast[] = [];
   interface WeaponMine { readonly mesh: THREE.Group; readonly distance: number; readonly lateral: number; }
   const mines: WeaponMine[] = [];
+  interface AmmoPickup { readonly mesh: THREE.Group; readonly distance: number; readonly lateral: number; }
+  const ammoPickups: AmmoPickup[] = [];
+  let pickupCount = 0;
   const projectileRoot = new THREE.Group();
   stage.scene.add(projectileRoot);
   const projectileFrame = { x: 0, z: 0, tx: 0, tz: 0, nx: 0, nz: 0 };
@@ -163,6 +166,8 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     blasts.length = 0;
     for (const mine of mines) { projectileRoot.remove(mine.mesh); mine.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); }
     mines.length = 0;
+    for (const pickup of ammoPickups) { projectileRoot.remove(pickup.mesh); pickup.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); }
+    ammoPickups.length = 0;
   }
   function placeProjectile(p: WeaponProjectile): void {
     if (!here) return;
@@ -198,6 +203,28 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       blast.mesh.scale.setScalar(1 + progress * 5.5);
       (blast.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.95 * (1 - progress));
       if (blast.life <= 0) { projectileRoot.remove(blast.mesh); blast.mesh.geometry.dispose(); (blast.mesh.material as THREE.Material).dispose(); blasts.splice(i, 1); }
+    }
+  }
+  function createAmmoPickups(start: number): void {
+    if (!here) return;
+    for (const [offset, lane] of [[150, 0], [340, -3], [530, 3]] as const) {
+      const mesh = new THREE.Group();
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.72, 0.9), new THREE.MeshStandardMaterial({ color: 0x343b3d, metalness: 0.62, roughness: 0.42, emissive: 0x143c42, emissiveIntensity: 0.6 }));
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.12, 0.94), new THREE.MeshBasicMaterial({ color: 0x64c7c2 })); stripe.position.y = 0.12;
+      mesh.add(crate, stripe);
+      const distance = start + offset;
+      frameAlong(here.track, distance, projectileFrame);
+      const ground = here.track.relief?.height(mod(distance, here.track.length), lane, 0) ?? 0;
+      mesh.position.set(projectileFrame.x + projectileFrame.nx * lane, ground + 0.62, projectileFrame.z + projectileFrame.nz * lane);
+      projectileRoot.add(mesh); ammoPickups.push({ mesh, distance, lateral: lane });
+    }
+  }
+  function collectAmmo(car: CarState): void {
+    for (let i = ammoPickups.length - 1; i >= 0; i--) {
+      const pickup = ammoPickups[i]; if (!pickup || Math.abs(car.distance - pickup.distance) > 5.5 || Math.abs(car.lateral - pickup.lateral) > 4.5) continue;
+      weaponAmmo.gun = Math.min(96, weaponAmmo.gun + 24); weaponAmmo.missile = Math.min(12, weaponAmmo.missile + 3); mineAmmo = Math.min(6, mineAmmo + 1); pickupCount += 1;
+      projectileRoot.remove(pickup.mesh); pickup.mesh.traverse((part) => { if (part instanceof THREE.Mesh) { part.geometry.dispose(); (part.material as THREE.Material).dispose(); } }); ammoPickups.splice(i, 1);
+      hud.toast('Combat supplies collected · Ammo replenished', 'good');
     }
   }
   function plantMine(distance: number, lateral: number): boolean {
@@ -294,6 +321,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     over = false;
     weaponAmmo = { gun: 48, missile: 6 };
     mineAmmo = 3;
+    pickupCount = 0;
     selectedWeapon = 'gun';
     weaponCooldown = 0;
     removeProjectiles();
@@ -312,7 +340,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       addToGrid(stage, pools.group).catch((error: unknown) => console.error(error));
     }
     if (traffic) loadCars();
-    if (racing && here) loadRivals(here);
+    if (racing && here) { loadRivals(here); createAmmoPickups(car.distance); }
   }
 
   const ready = async (): Promise<void> => {
@@ -376,6 +404,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     get weaponReady(): boolean { return Boolean(racing) && !over && weaponAmmo[selectedWeapon] > 0 && weaponCooldown <= 0; },
     get hits(): number { return weaponHits; },
     get mineAmmo(): number { return mineAmmo; },
+    get pickups(): number { return pickupCount; },
     plantMine,
     switchWeapon(): 'gun' | 'missile' {
       selectedWeapon = selectedWeapon === 'gun' ? 'missile' : 'gun';
@@ -416,6 +445,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     step(car: CarState, dt: number): void {
       weaponCooldown = Math.max(0, weaponCooldown - dt);
       if (!here) return;
+      collectAmmo(car);
       stepProjectiles(dt);
       if (guide && away()) extended = true;
       if (traffic) {
