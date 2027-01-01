@@ -1,73 +1,38 @@
-import { soundLocked } from './audio/silent.ts';
-import { powerOf } from '../sim/mirage/craft.ts';
-import * as THREE from 'three';
-import { CAR, createCar, IDLE_INPUT, repairCar, resetToTrack, type CarInput } from '../sim/car.ts';
-import { createJumpMeter, fillsBoost } from '../sim/mirage/jump-meter.ts';
-import { createDriftScore, stepDriftScore } from '../sim/drift-score.ts';
-import { clamp, damp, lerp, smoothstep, wrapAngle } from '../sim/math.ts';
-import { createRace, stepRace } from '../sim/race.ts';
-import { wheelSurface } from '../sim/track-surface.ts';
-import { sampleAt } from '../sim/track.ts';
-import { createCourseDrive, type CourseDrive } from '../sim/mirage/course-drive.ts';
-import { drivenTrack } from '../sim/mirage/swell.ts';
-import { createAudio, MIX } from './audio/audio.ts';
-import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADIO_STORAGE_KEY, stationDisplay } from './audio/radio.ts';
-import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts';
-import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, PASSBYS, RADIO_STATICS, TURBO_BLOWOFFS, type ShotSound } from './audio/sounds.ts';
-import { CAPTURE, roadCast, captureCounts, createDriftLap, captureInput, captureModeOf, captureEndMetres, captureStartKmh, captureStartMetres, cruiseInput, startAlong, startWhereAsked } from './capture-mode.ts';
-import { createRoadRig } from './world/road-rig.ts';
-import { CHASE, ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts';
-import { createComingAlive } from './coming-alive.ts';
-import { createCoolDown } from './cool-down.ts';
-import { captureHunts, capturePace, createLapDriver } from './lap-driver.ts';
-import { createWreckSmoke, wheelPuff } from './fx/car-puffs.ts';
-import { Debris } from './fx/debris.ts';
-import { createLanding } from './fx/landing.ts';
-import { createPlunge } from './fx/plunge.ts';
-import { debrisFloor } from './fx/debris-floor.ts';
-import { burst, PARTICLE, Particles } from './fx/particles.ts';
-import { createStorm, stepStorm, STORM } from './fx/storm.ts';
-import { createNearExhaust } from './fx/near-exhaust.ts';
-import { createTyreSmoke, rearSmoke, TYRE_SMOKE } from './fx/tyre-smoke.ts';
-import { createPlayerExhaust, slideShare, tyreSmokeDemand, VAPOUR, VAPOUR_TILE } from './fx/vehicle-vapour.ts';
-import { finishBoot, menuFirst, openMenu, openScene, sceneRevealer } from './hud/boot-flow.ts';
-import { createHud, type GameMode } from './hud/hud.ts';
-import { createLoading } from './hud/loading.ts';
-import { explainStop, showStopped } from './hud/stopped.ts';
-import { clockText } from './hud/race-readout.ts';
-import { nextQualityChoice, qualityLabel, type QualityChoice } from './hud/quality-control.ts';
-import { createFrameLoop } from './frame-loop.ts';
-import { createControls } from './input.ts';
-import { closeEarly, openEarly } from './render/early-files.ts';
-import { createQualityGovernor, fitLevel, observeFrame, QUALITY_TIERS, setManualLevel, tierAt } from './render/quality.ts';
-import { UNREFLECTED_LAYER } from './render/reflection.ts';
-import { createStage } from './render/stage.ts';
-import { NO_PORTAL, type PortalSdk } from './portal/portal.ts';
-import { startVenueOf } from './portal/builds.ts';
-import { startPortal } from './portal/start-portal.ts';
-import './styles/hud.css';
-import { installSpringVariables, springSeconds, UI_SPRINGS } from './ui-spring.ts';
-import { createStartCountdown } from './start-countdown.ts';
-import { tooSlowText } from './jump-speed.ts';
-import { lengthText, UNITS } from './units.ts';
-import { createRidePose } from './ride-pose.ts';
-import { confineToRoad, floorUnder, forkAsked, routeOf, tripOf, wayAsked } from './road-route.ts';
-import { createRaceFinish } from './race-finish.ts';
-import { createRunPause, PAUSED_SOUND } from './run-pause.ts';
-import { startFiles } from './start-files.ts';
-import { createVenueChange } from './venue-change.ts';
-import { createVenueSession, type ActiveVenue } from './venue-session.ts';
-import { afterMs, element, nextFrame, readStorage, writeStorage } from './page.ts';
-import { bodyContact, SCRAPE, WallScrape } from './fx/wall-scrape.ts';
-import { createWaterSpray, SPRAY, type PlacedBody } from './fx/water-spray.ts';
-import { createRoadRace, firstRun, ROAD_RACE } from './world/road-race.ts';
-import { CAR_LOOK, CAR_PAINTS, PAINT_STORAGE_KEY, paintById } from './world/car-model.ts';
-import { radialGlowTexture, smokeTexture } from './world/textures.ts';
-import { chooseVenue, VENUE_STORAGE_KEY, venueInfo, VENUES, type VenueId, type VenueInfo } from './world/venue.ts';
-import { treeDetailMetres } from './render/quality/tree-detail-metres.ts';
-import { applyQualityTier } from './apply-quality.ts';
-import { venueDetail } from './world/venue-detail.ts';
-import { trafficExhaustMetres } from './render/quality/traffic-exhaust-metres.ts';
+import { soundLocked } from './audio/silent.ts'; import { powerOf } from '../sim/mirage/craft.ts';
+import * as THREE from 'three'; import { CAR, createCar, IDLE_INPUT, repairCar, resetToTrack, type CarInput } from '../sim/car.ts';
+import { createJumpMeter, fillsBoost } from '../sim/mirage/jump-meter.ts'; import { createDriftScore, stepDriftScore } from '../sim/drift-score.ts';
+import { clamp, damp, lerp, smoothstep, wrapAngle } from '../sim/math.ts'; import { createRace, stepRace } from '../sim/race.ts';
+import { wheelSurface } from '../sim/track-surface.ts'; import { sampleAt } from '../sim/track.ts';
+import { createCourseDrive, type CourseDrive } from '../sim/mirage/course-drive.ts'; import { drivenTrack } from '../sim/mirage/swell.ts';
+import { createAudio, MIX } from './audio/audio.ts'; import { createRadio, currentStation, currentTrack, nextStation, nextTrack, RADIO_STORAGE_KEY, stationDisplay } from './audio/radio.ts';
+import { createSfxVariator, SFX_PACE } from './audio/sfx-variation.ts'; import { BACKFIRES, BOOST_ENDS, BOOST_STARTS, GEAR_SHIFTS, PASSBYS, RADIO_STATICS, TURBO_BLOWOFFS, type ShotSound } from './audio/sounds.ts';
+import { CAPTURE, roadCast, captureCounts, createDriftLap, captureInput, captureModeOf, captureEndMetres, captureStartKmh, captureStartMetres, cruiseInput, startAlong, startWhereAsked } from './capture-mode.ts'; import { createRoadRig } from './world/road-rig.ts';
+import { CHASE, ChaseCamera, chaseViewLabel } from './camera/chase-camera.ts'; import { createComingAlive } from './coming-alive.ts';
+import { createCoolDown } from './cool-down.ts'; import { captureHunts, capturePace, createLapDriver } from './lap-driver.ts';
+import { createWreckSmoke, wheelPuff } from './fx/car-puffs.ts'; import { Debris } from './fx/debris.ts';
+import { createLanding } from './fx/landing.ts'; import { createPlunge } from './fx/plunge.ts';
+import { debrisFloor } from './fx/debris-floor.ts'; import { burst, PARTICLE, Particles } from './fx/particles.ts';
+import { createStorm, stepStorm, STORM } from './fx/storm.ts'; import { createNearExhaust } from './fx/near-exhaust.ts';
+import { createTyreSmoke, rearSmoke, TYRE_SMOKE } from './fx/tyre-smoke.ts'; import { createPlayerExhaust, slideShare, tyreSmokeDemand, VAPOUR, VAPOUR_TILE } from './fx/vehicle-vapour.ts';
+import { finishBoot, menuFirst, openMenu, openScene, sceneRevealer } from './hud/boot-flow.ts'; import { createHud, type GameMode } from './hud/hud.ts';
+import { createLoading } from './hud/loading.ts'; import { explainStop, showStopped } from './hud/stopped.ts';
+import { clockText } from './hud/race-readout.ts'; import { nextQualityChoice, qualityLabel, type QualityChoice } from './hud/quality-control.ts';
+import { createFrameLoop } from './frame-loop.ts'; import { createControls } from './input.ts';
+import { closeEarly, openEarly } from './render/early-files.ts'; import { createQualityGovernor, fitLevel, observeFrame, QUALITY_TIERS, setManualLevel, tierAt } from './render/quality.ts';
+import { UNREFLECTED_LAYER } from './render/reflection.ts'; import { createStage } from './render/stage.ts';
+import { NO_PORTAL, type PortalSdk } from './portal/portal.ts'; import { startVenueOf } from './portal/builds.ts';
+import { startPortal } from './portal/start-portal.ts'; import './styles/hud.css';
+import { installSpringVariables, springSeconds, UI_SPRINGS } from './ui-spring.ts'; import { createStartCountdown } from './start-countdown.ts';
+import { tooSlowText } from './jump-speed.ts'; import { lengthText, UNITS } from './units.ts';
+import { createRidePose } from './ride-pose.ts'; import { confineToRoad, floorUnder, forkAsked, routeOf, tripOf, wayAsked } from './road-route.ts';
+import { createRaceFinish } from './race-finish.ts'; import { createRunPause, PAUSED_SOUND } from './run-pause.ts';
+import { startFiles } from './start-files.ts'; import { createVenueChange } from './venue-change.ts';
+import { createVenueSession, type ActiveVenue } from './venue-session.ts'; import { afterMs, element, nextFrame, readStorage, writeStorage } from './page.ts';
+import { bodyContact, SCRAPE, WallScrape } from './fx/wall-scrape.ts'; import { createWaterSpray, SPRAY, type PlacedBody } from './fx/water-spray.ts';
+import { createRoadRace, firstRun, ROAD_RACE } from './world/road-race.ts'; import { CAR_LOOK, CAR_PAINTS, PAINT_STORAGE_KEY, paintById } from './world/car-model.ts';
+import { radialGlowTexture, smokeTexture } from './world/textures.ts'; import { chooseVenue, VENUE_STORAGE_KEY, venueInfo, VENUES, type VenueId, type VenueInfo } from './world/venue.ts';
+import { treeDetailMetres } from './render/quality/tree-detail-metres.ts'; import { applyQualityTier } from './apply-quality.ts';
+import { venueDetail } from './world/venue-detail.ts'; import { trafficExhaustMetres } from './render/quality/traffic-exhaust-metres.ts';
 const STEP = 1 / 120;
 const MAX_STEPS_PER_FRAME = 12;
 const SCENE_FADE_MS = springSeconds(UI_SPRINGS.smooth) * 1000;
@@ -303,7 +268,6 @@ async function boot(): Promise<void> {
     if (venueChange.busy || road.changing || !opened) return;
     if (mode === 'boot' || mode === 'lobby') { audio.unlock(); audio.play('ui-click', MIX.uiClick); startCountdown(); }
   };
-
   hud.onStart(advance);
   const leaving = {
     click: () => audio.play('ui-click', MIX.uiClick),
@@ -386,12 +350,10 @@ async function boot(): Promise<void> {
   const endMetres = capture === 'cruise' ? captureEndMetres(window.location.search) : null, captureFrom = car.distance;
   const driftLap = capture === 'drift' ? createDriftLap(active.track) : capture === 'lap' ? createLapDriver(() => drive.circuit, capturePace(window.location.search), () => controls.read(), () => road.others, captureHunts(window.location.search), forkAsked(window.location.search), drive.ways?.sky.track) : null;
   let scripted: CarInput = IDLE_INPUT;
-
   function launchAt(kmh: number): void {
     const speed = kmh / METRES_PER_SECOND_TO_KMH;
     Object.assign(car, { vx: Math.sin(car.yaw) * speed, vz: Math.cos(car.yaw) * speed, speed, forwardSpeed: speed });
   }
-
   function backOnTrack(): void {
     active.carVisual.resetRide?.();
     ridePose.reset(drive.ride);
@@ -400,12 +362,10 @@ async function boot(): Promise<void> {
     wrongWaySeconds = 0;
     previous = { x: car.x, z: car.z, yaw: car.yaw };
   }
-
   function putBack(): void {
     if (active.roam) active.roam.respawn(car); else { resetToTrack(car, drive.circuit); drive.reset(car); }
     backOnTrack();
   }
-
   function crash(): void {
     const impact = car.impact;
     const loudness = MIX.impact * clamp(impact / 16, 0.3, 1);
@@ -486,7 +446,6 @@ async function boot(): Promise<void> {
     lastThrottle = input.throttle;
     if (car.onRoad && !wasOnRoad && car.speed > 10) audio.play('splash', 0.5);
     wasOnRoad = car.onRoad;
-
     const grounded = !active.roam ? drive.ride.grounded : (!active.roam.air.airborne && active.roam.air.surface !== 'water');
     const driftEvent = finish.over ? null : stepDriftScore(drift, { slip: car.slip, speed: car.speed, onRoad: car.onRoad, grounded, impact: car.impact }, STEP);
     if (driftEvent?.kind === 'start') playVaried('chirp', ['tyre-chirp'], SFX_PACE.chirpCooldown, 0.42);
@@ -503,7 +462,6 @@ async function boot(): Promise<void> {
       hud.driftFailed();
       hud.toast('Drift lost', 'bad');
     }
-
     const lapMetres = road.lapMetres(active.track.length);
     const raceEvent = active.roam ? null : stepRace(race, car.distance, lapMetres, STEP);
     if (raceEvent?.kind === 'lap' && !finish.over && road.arcadeRun) active.arcade.lap(raceEvent.seconds, 0, road.arcadeRun);
@@ -515,7 +473,6 @@ async function boot(): Promise<void> {
       if (!drive.voyage) hud.toast(`${raceEvent.best ? 'Best lap' : 'Lap'}  ${clockText(raceEvent.seconds)}${road.lapNote}${repaired ? '  ·  repaired' : ''}`, raceEvent.best ? 'best' : 'good');
     }
   }
-
   function rearWheelPoint(body: PlacedBody, index: number, back: number, height: number): boolean {
     if (active.rearWheels.length === 0) return false;
     const wheel = active.rearWheels[index % active.rearWheels.length];
@@ -523,7 +480,6 @@ async function boot(): Promise<void> {
     body.localToWorld(wheel.x, height, wheel.z - back, point);
     return true;
   }
-
   function emit(dt: number, input: CarInput, rain: number, wetness: number): void {
     const sliding = car.drifting && car.speed > 4 ? clamp((Math.abs(car.slip) - 0.1) * 2.2, 0, 1) : 0;
     const spinning = car.wheelSpin > 0.4 ? 0.6 : 0;
@@ -553,18 +509,15 @@ async function boot(): Promise<void> {
     playerExhaust.emit(car, seated, input.throttle, rain, dt);
     waterSpray.emit({ vx: car.vx, vz: car.vz, wet: car.onRoad && (!active.track.relief || drive.ride.grounded) ? rain * fold.soaks : 0, slide: slideShare(car), daylight: lampDaylight() }, active.rearWheels, seated, dt);
   }
-
   function cycleQuality(): void {
     const next = nextQualityChoice(hud.quality, QUALITY_TIERS.length);
     hud.setQuality(next);
     hud.toast(`Graphics  ${qualityLabel(next, QUALITY_TIERS.map((tier) => tier.name))}`, 'good');
   }
-
   function settingKeys(): void {
     if (controls.consume('KeyM') && !soundLocked(window.location.search)) hud.toast(hud.toggleMute().muted ? 'Muted' : 'Sound on', 'good');
     if (controls.consume('KeyG')) cycleQuality();
   }
-
   function aim(cameraDt: number, dt: number): void {
     camera.cabin = active.cockpit ? fold.cabin(active.carVisual.root) : null;
     camera.ride = active.track.relief ? drive.ride : null;
@@ -581,7 +534,6 @@ async function boot(): Promise<void> {
     stage.rearView.follow(active.cockpit?.root.visible ? active.carVisual.root : null);
     stage.camera.updateMatrixWorld();
   }
-
   function step(frameMs: number): void {
     const passed = Math.min(frameMs / 1000, 0.1) * camera.pace;
     const held = stage.awake && portal.paused();
@@ -603,7 +555,6 @@ async function boot(): Promise<void> {
     malibuDriveStarted ||= Boolean(active.openWorld) && mode === 'racing';
     if (malibuDriveStarted) malibuWeatherTime += dt;
     active.openWorld?.activity.step(seconds, dt, car);
-
     const parked = capture === 'wreck' && seconds > CAPTURE.wreckParkSeconds;
     if (parked) camera.setMode('orbit', car);
     let input: CarInput;
@@ -655,12 +606,10 @@ async function boot(): Promise<void> {
       hud.toast(rainTarget === null ? 'Changing weather' : rainTarget === 1 ? 'Rain on' : 'Rain off', 'good');
     }
     if (controls.consume('KeyR') && racing) putBack();
-
     if (mode === 'countdown' && countdown.step(dt)) {
       mode = 'racing';
       hud.setMode('racing');
     }
-
     let driving = mode === 'racing' ? input : IDLE_INPUT;
     if (mode === 'racing') {
       accumulator += dt;
@@ -733,10 +682,8 @@ async function boot(): Promise<void> {
     const rush = smoothstep(38, CAR.boostTopSpeed, car.speed);
     const lensSpeed = mode === 'racing' && !parked && !active.roam?.inGarage ? car.forwardSpeed : 0;
     stage.setLens(rush, car.boosting, lensSpeed, active.carVisual.root.matrixWorld, dt, active.carVisual.treads, 1 - camera.aside, route.craft?.parts, route.craft?.kit);
-
     const headingAlong = Math.sin(car.yaw) * beside.tx + Math.cos(car.yaw) * beside.tz;
     wrongWaySeconds = !active.roam && racing && car.forwardSpeed > 4 && headingAlong < -0.45 ? wrongWaySeconds + dt : 0;
-
     const effectsTier = tierAt(governor.level);
     nearbyExhaust.begin(stage.camera.position.x, stage.camera.position.z, trafficExhaustMetres(effectsTier));
     const exhaust = trafficExhaustMetres(effectsTier) > 0 ? nearbyExhaust.offer : undefined;
@@ -779,7 +726,6 @@ async function boot(): Promise<void> {
       jumpStation: active.info.id === 'mirage' && headingAlong > 0 && car.forwardSpeed >= 0 && !drive.ride.flight ? car.progress : null,
       laps: finish.laps, ...finish.view,
     }, dt);
-
     audio.frame({
       racing: mode === 'racing',
       rpm: car.rpm,
@@ -797,7 +743,6 @@ async function boot(): Promise<void> {
       course: active.track.relief ? { station: route.station, lateral: car.lateral, craft: route.craft, ahead: route.split, air: camera.air, cabin: camera.boarding, pace: camera.pace, trip: tripOf(route) } : undefined,
       voices: active.venue.voices, eye: stage.camera,
     });
-
     settlingMs = stage.settling ? settlingMs - frameMs : 0;
     if (settlingMs <= 0 && observeFrame(governor, frameMs)) applyQuality();
     perfDue -= dt;
@@ -808,7 +753,6 @@ async function boot(): Promise<void> {
     stage.render(dt);
     if (opened) revealScene();
   }
-
   const loop = createFrameLoop(step, () => showStopped(hudRoot, 'broken'));
   stage.alsoPrime(() => active.vehicleProbe?.prime(stage.reflection.strength));
   await openScene({
@@ -834,11 +778,5 @@ async function boot(): Promise<void> {
   closeEarly();
   opened = true;
   finishBoot(window, hud, audio, enterLobby, capture !== null);
-  if (new URLSearchParams(window.location.search).get('diagnostics') === '1') {
-    console.info(`Rainline ready after ${Math.round(performance.now())} ms`);
-    const files = performance.getEntriesByType('resource').filter((file): file is PerformanceResourceTiming => file instanceof PerformanceResourceTiming && file.name.startsWith(window.location.origin + '/'));
-    console.info(`Rainline transferred ${files.reduce((sum, file) => sum + file.transferSize, 0)} bytes for ${files.filter((file) => file.transferSize > 0).length} of ${files.length} requests by ${Math.round(Math.max(0, ...files.map((file) => file.responseEnd)))} ms`);
-  }
 }
-
 boot().catch((error: unknown) => explainStop(element('#hud', HTMLElement), error));
