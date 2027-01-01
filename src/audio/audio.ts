@@ -88,7 +88,7 @@ export interface GameAudio {
   film(search: string): void;
   frame(frame: AudioFrame): void;
   play(name: ShotSound, volume?: number, rate?: number, pan?: number): void;
-  weapon(kind: 'gun' | 'missile' | 'switch'): void;
+  weapon(kind: 'gun' | 'missile' | 'switch' | 'mine'): void;
   setRadioTrack(track: RadioTrack | null, onEnded: () => void): void;
   setVolume(volume: number, muted: boolean): void;
   hold(held: boolean): void;
@@ -264,11 +264,11 @@ export function createAudio(): GameAudio {
     source.start();
   }
 
-  function weapon(kind: 'gun' | 'missile' | 'switch'): void {
+  function weapon(kind: 'gun' | 'missile' | 'switch' | 'mine'): void {
     if (!rig || muted || held) return;
     const context = rig.context, now = context.currentTime;
     const master = context.createGain();
-    master.gain.setValueAtTime(kind === 'missile' ? 0.72 : kind === 'gun' ? 0.52 : 0.24, now);
+    master.gain.setValueAtTime(kind === 'missile' ? 0.72 : kind === 'gun' ? 0.52 : kind === 'mine' ? 0.34 : 0.24, now);
     master.connect(rig.sfx);
 
     const makeNoise = (duration: number, highpass: number, lowpass: number, peak: number): void => {
@@ -318,14 +318,19 @@ export function createAudio(): GameAudio {
       makeThump(82, 29, 0.28, 1.0);
       makeNoise(0.72, 95, 2100, 0.82);
       makeNoise(0.42, 680, 3900, 0.28);
-    } else {
+    } else if (kind === 'switch') {
       // Dry metal selector and latch movement; deliberately no synthetic UI chime.
       makeThump(420, 145, 0.045, 0.22);
       makeNoise(0.065, 1800, 7200, 0.22);
+    } else {
+      // Heavy mine casing set down with a restrained metal latch rattle.
+      makeThump(96, 48, 0.14, 0.52);
+      makeNoise(0.16, 260, 3200, 0.42);
+      makeNoise(0.045, 1800, 6800, 0.18);
     }
     window.setTimeout(() => {
       try { master.disconnect(); } catch { /* already disconnected */ }
-    }, kind === 'missile' ? 1000 : 320);
+    }, kind === 'missile' ? 1000 : kind === 'mine' ? 420 : 320);
   }
 
   function surround(active: Rig, frame: AudioFrame, front: number): void {
