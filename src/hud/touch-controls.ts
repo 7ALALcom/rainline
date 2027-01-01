@@ -37,6 +37,7 @@ const KICKS: readonly TouchButton[] = [
 
 const WEAPONS: readonly TouchButton[] = [
   { label: 'Fire weapon', code: 'KeyF', action: 'tap', cluster: 'kick', size: 'small' },
+  { label: 'Switch weapon', code: 'KeyX', action: 'tap', cluster: 'kick', size: 'small' },
 ];
 
 export const touchLayout = (kicks: boolean, combat = false): readonly TouchButton[] => [
