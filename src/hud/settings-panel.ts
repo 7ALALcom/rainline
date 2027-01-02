@@ -38,9 +38,10 @@ export interface SettingsPanel {
   onNextSong(handler: () => void): void;
 }
 
-function readFrameRate(storage: Storage | null): boolean {
+function readFrameRate(storage: Storage | null, touch: boolean): boolean {
   try {
-    return frameRateWanted(storage?.getItem(FRAME_RATE_STORAGE_KEY) ?? null);
+    const stored = storage?.getItem(FRAME_RATE_STORAGE_KEY) ?? null;
+    return stored === null ? touch : frameRateWanted(stored);
   } catch {
     return false;
   }
@@ -78,7 +79,7 @@ export function createSettingsPanel({ storage, tiers, touch, moves }: SettingsOp
   const quality = createQualityControl(storage, tiers, defaultQuality(touch));
   const camera = createSegmented(CAMERAS, null, { label: 'Camera' });
   const weather = createSegmented(SWITCH, null, { label: 'Rain' });
-  let frameRate = readFrameRate(storage);
+  let frameRate = readFrameRate(storage, touch);
   const frames = createSegmented(SWITCH, frameRate, { label: 'Frame rate' });
   frames.onPick((on) => {
     frameRate = on;
