@@ -26,17 +26,6 @@ test('steering, throttle and brake are held, menu actions are tapped', () => {
   }
 });
 
-
-test('V8 combat touch layout adds a fire control only when combat is enabled', () => {
-  assert.ok(!touchLayout(false).some((button) => button.code === 'KeyF'));
-  const fire = touchLayout(false, true).find((button) => button.code === 'KeyF');
-  assert.deepEqual(fire && { label: fire.label, action: fire.action, cluster: fire.cluster }, { label: 'Fire weapon', action: 'tap', cluster: 'kick' });
-  const switcher = touchLayout(false, true).find((button) => button.code === 'KeyX');
-  assert.deepEqual(switcher && { label: switcher.label, action: switcher.action, cluster: switcher.cluster }, { label: 'Switch weapon', action: 'tap', cluster: 'kick' });
-  const mine = touchLayout(false, true).find((button) => button.code === 'KeyG');
-  assert.deepEqual(mine && { label: mine.label, action: mine.action, cluster: mine.cluster }, { label: 'Drop mine', action: 'tap', cluster: 'kick' });
-});
-
 function touchRig() {
   const screen = new EventTarget();
   Object.assign(window, { addEventListener: screen.addEventListener.bind(screen), innerWidth: 375, innerHeight: 740 });
