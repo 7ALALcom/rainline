@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { InstancedBufferGeometry, Object3D } from 'three';
 import type { CarState } from '../../sim/car.ts';
 import type { Fixtures } from '../../sim/coastline/fixtures.ts';
@@ -20,7 +19,7 @@ import { MARK, VOYAGE } from '../../sim/mirage/voyage.ts';
 import { voyageAlong } from '../../sim/mirage/voyage-path.ts';
 import { LEAD } from '../../sim/mirage/world.ts';
 import { createPassByTracker } from '../../sim/passby.ts';
-import { frameAlong, sampleAt } from '../../sim/track.ts';
+import { sampleAt } from '../../sim/track.ts';
 import { vehicleBox, type Traffic } from '../../sim/traffic.ts';
 import { roofUnder, type Roof } from '../camera/lens-room.ts';
 import { captureLead, raceLaps, roadCast, stagedHit, startsOnGrid } from '../capture-mode.ts';
@@ -142,172 +141,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
   const helm = new Object3D();
   helm.rotation.order = 'YXZ';
   let over = false, staged: StagedHits | null = null, pools: RivalPools | null = null, fx: RivalFx | null = null;
-  let weaponAmmo = { gun: 48, missile: 6 }, mineAmmo = 3, selectedWeapon: 'gun' | 'missile' = 'gun', weaponCooldown = 0;
 
-  interface WeaponProjectile { readonly mesh: THREE.Group; distance: number; readonly lateral: number; readonly speed: number; readonly damage: number; readonly missile: boolean; }
-  const projectiles: WeaponProjectile[] = [];
-  interface HostileProjectile { readonly mesh: THREE.Mesh; distance: number; readonly lateral: number; readonly direction: -1 | 1; readonly speed: number; readonly damage: number; }
-  const hostileProjectiles: HostileProjectile[] = [];
-  let hostileCooldown = 2.8;
-  let hostileHits = 0;
-  let weaponHits = 0;
-  interface WeaponBlast { readonly mesh: THREE.Mesh; life: number; }
-  const blasts: WeaponBlast[] = [];
-  interface WeaponMine { readonly mesh: THREE.Group; readonly distance: number; readonly lateral: number; }
-  const mines: WeaponMine[] = [];
-  interface AmmoPickup { readonly mesh: THREE.Group; readonly distance: number; readonly lateral: number; }
-  const ammoPickups: AmmoPickup[] = [];
-  let pickupCount = 0;
-  const projectileRoot = new THREE.Group();
-  stage.scene.add(projectileRoot);
-  const projectileFrame = { x: 0, z: 0, tx: 0, tz: 0, nx: 0, nz: 0 };
-  const gunMaterial = new THREE.MeshBasicMaterial({ color: 0xffc36a, toneMapped: false });
-  const missileMaterial = new THREE.MeshStandardMaterial({ color: 0x343b40, metalness: 0.82, roughness: 0.28, emissive: 0x7b260d, emissiveIntensity: 0.55 });
-  const tipMaterial = new THREE.MeshBasicMaterial({ color: 0xff8b36, toneMapped: false });
-  const hostileMaterial = new THREE.MeshBasicMaterial({ color: 0xe34b37, toneMapped: false });
-  function removeProjectiles(): void {
-    for (const p of projectiles) { projectileRoot.remove(p.mesh); p.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); }
-    projectiles.length = 0;
-    for (const p of hostileProjectiles) { projectileRoot.remove(p.mesh); p.mesh.geometry.dispose(); }
-    hostileProjectiles.length = 0;
-    hostileCooldown = 2.8;
-    for (const blast of blasts) { projectileRoot.remove(blast.mesh); blast.mesh.geometry.dispose(); }
-    blasts.length = 0;
-    for (const mine of mines) { projectileRoot.remove(mine.mesh); mine.mesh.traverse((part) => { if (part instanceof THREE.Mesh) { part.geometry.dispose(); (part.material as THREE.Material).dispose(); } }); }
-    mines.length = 0;
-    for (const pickup of ammoPickups) { projectileRoot.remove(pickup.mesh); pickup.mesh.traverse((part) => { if (part instanceof THREE.Mesh) { part.geometry.dispose(); (part.material as THREE.Material).dispose(); } }); }
-    ammoPickups.length = 0;
-  }
-  function placeProjectile(p: WeaponProjectile): void {
-    if (!here) return;
-    frameAlong(here.track, p.distance, projectileFrame);
-    const ground = here.track.relief?.height(mod(p.distance, here.track.length), p.lateral, 0) ?? 0;
-    p.mesh.position.set(projectileFrame.x + projectileFrame.nx * p.lateral, ground + (p.missile ? 1.05 : 0.82), projectileFrame.z + projectileFrame.nz * p.lateral);
-    p.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(projectileFrame.tx, 0, projectileFrame.tz).normalize());
-  }
-  function launchProjectile(distance: number, lateral: number, missile: boolean): void {
-    const mesh = new THREE.Group();
-    if (missile) {
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.13, 1.18, 8), missileMaterial);
-      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.34, 8), tipMaterial); nose.position.y = 0.76;
-      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.1, 0.16, 8), tipMaterial); tail.position.y = -0.62;
-      mesh.add(body, nose, tail);
-    } else mesh.add(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.52, 6), gunMaterial));
-    const p: WeaponProjectile = { mesh, distance: distance + 4.2, lateral, speed: missile ? 155 : 310, damage: missile ? 15.5 : 6.2, missile };
-    projectiles.push(p); projectileRoot.add(mesh); placeProjectile(p);
-  }
-  function impactBlast(distance: number, lateral: number): void {
-    if (!here) return;
-    frameAlong(here.track, distance, projectileFrame);
-    const ground = here.track.relief?.height(mod(distance, here.track.length), lateral, 0) ?? 0;
-    const material = new THREE.MeshBasicMaterial({ color: 0xff9a45, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false });
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), material);
-    mesh.position.set(projectileFrame.x + projectileFrame.nx * lateral, ground + 1.05, projectileFrame.z + projectileFrame.nz * lateral);
-    projectileRoot.add(mesh); blasts.push({ mesh, life: 0.42 });
-  }
-  function stepBlasts(dt: number): void {
-    for (let i = blasts.length - 1; i >= 0; i--) {
-      const blast = blasts[i]; if (!blast) continue;
-      blast.life -= dt; const progress = 1 - Math.max(0, blast.life) / 0.42;
-      blast.mesh.scale.setScalar(1 + progress * 5.5);
-      (blast.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.95 * (1 - progress));
-      if (blast.life <= 0) { projectileRoot.remove(blast.mesh); blast.mesh.geometry.dispose(); (blast.mesh.material as THREE.Material).dispose(); blasts.splice(i, 1); }
-    }
-  }
-  function createAmmoPickups(start: number): void {
-    if (!here) return;
-    for (const [offset, lane] of [[150, 0], [340, -3], [530, 3]] as const) {
-      const mesh = new THREE.Group();
-      const crate = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.72, 0.9), new THREE.MeshStandardMaterial({ color: 0x343b3d, metalness: 0.62, roughness: 0.42, emissive: 0x143c42, emissiveIntensity: 0.6 }));
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.12, 0.94), new THREE.MeshBasicMaterial({ color: 0x64c7c2 })); stripe.position.y = 0.12;
-      mesh.add(crate, stripe);
-      const distance = start + offset;
-      frameAlong(here.track, distance, projectileFrame);
-      const ground = here.track.relief?.height(mod(distance, here.track.length), lane, 0) ?? 0;
-      mesh.position.set(projectileFrame.x + projectileFrame.nx * lane, ground + 0.62, projectileFrame.z + projectileFrame.nz * lane);
-      projectileRoot.add(mesh); ammoPickups.push({ mesh, distance, lateral: lane });
-    }
-  }
-  function collectAmmo(car: CarState): void {
-    for (let i = ammoPickups.length - 1; i >= 0; i--) {
-      const pickup = ammoPickups[i]; if (!pickup || Math.abs(car.distance - pickup.distance) > 5.5 || Math.abs(car.lateral - pickup.lateral) > 4.5) continue;
-      weaponAmmo.gun = Math.min(96, weaponAmmo.gun + 24); weaponAmmo.missile = Math.min(12, weaponAmmo.missile + 3); mineAmmo = Math.min(6, mineAmmo + 1); pickupCount += 1;
-      projectileRoot.remove(pickup.mesh); pickup.mesh.traverse((part) => { if (part instanceof THREE.Mesh) { part.geometry.dispose(); (part.material as THREE.Material).dispose(); } }); ammoPickups.splice(i, 1);
-      hud.toast('Combat supplies collected · Ammo replenished', 'good');
-    }
-  }
-  function plantMine(distance: number, lateral: number): boolean {
-    if (!here || !racing || over || mineAmmo <= 0) return false;
-    const mesh = new THREE.Group();
-    const casing = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.22, 12), new THREE.MeshStandardMaterial({ color: 0x252a2c, metalness: 0.78, roughness: 0.48 }));
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.045, 10), new THREE.MeshBasicMaterial({ color: 0xb54b22 })); cap.position.y = 0.13;
-    mesh.add(casing, cap);
-    const mine: WeaponMine = { mesh, distance: distance - 7, lateral };
-    frameAlong(here.track, mine.distance, projectileFrame);
-    const ground = here.track.relief?.height(mod(mine.distance, here.track.length), lateral, 0) ?? 0;
-    mesh.position.set(projectileFrame.x + projectileFrame.nx * lateral, ground + 0.22, projectileFrame.z + projectileFrame.nz * lateral);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(projectileFrame.tx, 0, projectileFrame.tz).normalize());
-    projectileRoot.add(mesh); mines.push(mine); mineAmmo -= 1; return true;
-  }
-  function stepMines(): void {
-    if (!here || !racing) return;
-    for (let i = mines.length - 1; i >= 0; i--) {
-      const mine = mines[i]; if (!mine) continue;
-      const target = racing.rivals.find((r) => r.way !== 'sky' && Math.abs(r.distance - mine.distance) < 2.8 && Math.abs(r.lateral - mine.lateral) < 3.2);
-      if (!target) continue;
-      weaponHits += 1; impactBlast(mine.distance, mine.lateral); racing.weaponHit(target, 18);
-      projectileRoot.remove(mine.mesh); mine.mesh.traverse((part) => { if (part instanceof THREE.Mesh) { part.geometry.dispose(); (part.material as THREE.Material).dispose(); } }); mines.splice(i, 1);
-    }
-  }
-  function stepHostileFire(car: CarState, dt: number): void {
-    if (!here || !racing || dt <= 0) return;
-    hostileCooldown -= dt;
-    if (hostileCooldown <= 0) {
-      const candidates = racing.rivals.filter((r) => r.way !== 'sky' && Math.abs(r.distance - car.distance) < 115 && Math.abs(r.lateral - car.lateral) < 6.5 && r.harm.total < 0.96);
-      if (candidates.length > 0) {
-        const rival = candidates[Math.floor(random() * candidates.length)];
-        if (rival) {
-          const direction: -1 | 1 = rival.distance < car.distance ? 1 : -1;
-          const lateral = clamp(car.lateral + clamp(rival.lateral - car.lateral, -1.5, 1.5), -ROAD_RACE.awayLateral, ROAD_RACE.awayLateral);
-          const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.68, 6), hostileMaterial);
-          hostileProjectiles.push({ mesh, distance: rival.distance + direction * 3, lateral, direction, speed: 185, damage: 0.075 });
-          projectileRoot.add(mesh);
-        }
-      }
-      hostileCooldown = 2.25 + random() * 2.1;
-    }
-    for (let i = hostileProjectiles.length - 1; i >= 0; i--) {
-      const p = hostileProjectiles[i]; if (!p) continue;
-      const previous = p.distance;
-      p.distance += p.direction * p.speed * dt;
-      if ((car.distance - previous) * p.direction >= -2 && (car.distance - p.distance) * p.direction <= 2 && Math.abs(car.lateral - p.lateral) < 2.7) {
-        car.damage = Math.min(1, car.damage + p.damage);
-        hostileHits += 1;
-        impactBlast(car.distance, car.lateral);
-        projectileRoot.remove(p.mesh); p.mesh.geometry.dispose(); hostileProjectiles.splice(i, 1);
-      } else if (Math.abs(p.distance - car.distance) > 155) {
-        projectileRoot.remove(p.mesh); p.mesh.geometry.dispose(); hostileProjectiles.splice(i, 1);
-      } else {
-        frameAlong(here.track, p.distance, projectileFrame);
-        const ground = here.track.relief?.height(mod(p.distance, here.track.length), p.lateral, 0) ?? 0;
-        p.mesh.position.set(projectileFrame.x + projectileFrame.nx * p.lateral, ground + 0.9, projectileFrame.z + projectileFrame.nz * p.lateral);
-        p.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(projectileFrame.tx * p.direction, 0, projectileFrame.tz * p.direction).normalize());
-      }
-    }
-  }
-  function stepProjectiles(dt: number): void {
-    if (!here || !racing || dt <= 0) return;
-    stepBlasts(dt);
-    stepMines();
-    for (let i = projectiles.length - 1; i >= 0; i--) {
-      const p = projectiles[i]; if (!p) continue;
-      const previous = p.distance; p.distance += p.speed * dt;
-      const target = racing.rivals.filter((r) => r.way !== 'sky' && r.distance >= previous - 1 && r.distance <= p.distance + 1 && Math.abs(r.lateral - p.lateral) < (p.missile ? 3.8 : 2.1)).sort((a, b) => Math.abs(a.distance - p.distance) - Math.abs(b.distance - p.distance))[0];
-      if (target) { weaponHits += 1; impactBlast(p.distance, p.lateral); racing.weaponHit(target, p.damage); projectileRoot.remove(p.mesh); p.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); projectiles.splice(i, 1); }
-      else if (p.distance > (last?.car.distance ?? p.distance) + 190) { projectileRoot.remove(p.mesh); p.mesh.traverse((part) => { if (part instanceof THREE.Mesh) part.geometry.dispose(); }); projectiles.splice(i, 1); }
-      else placeProjectile(p);
-    }
-  }
   const opens = voyageAsked(search), guide = guideFirstLap(search, opens), waits = capture && !startsOnGrid(search);
   let extended = false, loadingTrip = false;
   const lapMetres = (length: number): number => lapDistance(length, racing && laps, extended);
@@ -364,12 +198,6 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     extended = false;
     loadingTrip = false;
     over = false;
-    weaponAmmo = { gun: 48, missile: 6 };
-    mineAmmo = 3;
-    pickupCount = 0;
-    selectedWeapon = 'gun';
-    weaponCooldown = 0;
-    removeProjectiles();
     contacts.forget();
     fx?.clear();
     craftFx.clear();
@@ -385,7 +213,7 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       addToGrid(stage, pools.group).catch((error: unknown) => console.error(error));
     }
     if (traffic) loadCars();
-    if (racing && here) { loadRivals(here); createAmmoPickups(car.distance); }
+    if (racing && here) loadRivals(here);
   }
 
   const ready = async (): Promise<void> => {
@@ -444,27 +272,6 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     get laps(): number | null { return racing && laps; },
     lapMetres,
     get field(): readonly Rival[] { return racing?.rivals ?? []; },
-    get weapon(): 'gun' | 'missile' { return selectedWeapon; },
-    get ammo(): number { return weaponAmmo[selectedWeapon]; },
-    get weaponReady(): boolean { return Boolean(racing) && !over && weaponAmmo[selectedWeapon] > 0 && weaponCooldown <= 0; },
-    get hits(): number { return weaponHits; },
-    get hostileHits(): number { return hostileHits; },
-    get mineAmmo(): number { return mineAmmo; },
-    get pickups(): number { return pickupCount; },
-    plantMine,
-    switchWeapon(): 'gun' | 'missile' {
-      selectedWeapon = selectedWeapon === 'gun' ? 'missile' : 'gun';
-      weaponCooldown = 0;
-      return selectedWeapon;
-    },
-    fire(distance: number, lateral: number): boolean {
-      const missile = selectedWeapon === 'missile';
-      if (!racing || over || weaponAmmo[selectedWeapon] <= 0 || weaponCooldown > 0) return false;
-      weaponAmmo[selectedWeapon] -= 1;
-      weaponCooldown = missile ? 0.72 : 0.14;
-      launchProjectile(distance, lateral, missile);
-      return true;
-    },
     get lead(): number { return within(racing?.lead ?? 0); },
     get split(): number { return within(racing?.split ?? 0); },
     get racers(): readonly Racer[] { return [playerRacer(paint()), ...(racing?.rivals ?? []).map(({ seat }) => rivalRacer(seat))]; },
@@ -474,8 +281,6 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     get changing(): boolean { return changing; },
     mount(active: ActiveVenue): void {
       here = active.info.id === ROAD_RACE.venue ? active : null;
-      if (!here) removeProjectiles();
-      projectileRoot.visible = Boolean(here);
       road = here && createRoadTraffic(active.track, random);
       field = here && (field ?? createRivals(active.track, active.track.relief, RIVALS.grid.map((_, seat) => fleetCar(seat).id), () => drive().ways));
       hiddenFromAo.clear();
@@ -486,16 +291,11 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
     },
     finish(): void {
       over = true;
-      removeProjectiles();
       road?.close();
       if (here && laps) racing?.retire(laps * lapMetres(here.track.length));
     },
     step(car: CarState, dt: number): void {
-      weaponCooldown = Math.max(0, weaponCooldown - dt);
       if (!here) return;
-      collectAmmo(car);
-      stepProjectiles(dt);
-      stepHostileFire(car, dt);
       if (guide && away()) extended = true;
       if (traffic) {
         const along = sampleAt(drive().circuit, car.trackIndex), pass = passBys.step(away() ? [] : traffic.vehicles, car.distance, car.lateral, car.vx * along.tx + car.vz * along.tz);
@@ -519,7 +319,6 @@ export function createRoadRace({ stage, hud, capture, search, drive, paint, bank
       }
       const available = opens && !over && prepared();
       drive().plan(finishAt(), available, guide && available);
-      projectileRoot.visible = Boolean(here);
       if (!here) {
         stage.setMovers([]);
         return;
