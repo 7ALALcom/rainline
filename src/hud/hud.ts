@@ -121,7 +121,7 @@ export function pauseDetail(course: string, view: LapView | null): string {
   return view ? `${course}  ·  Lap ${lapNow(view)}${lapCount(view)}  ·  ${clockText(view.lapSeconds)}` : course;
 }
 
-export const pageTitle = (tagline: string): string => `V8 · ${tagline}`;
+export const pageTitle = (_tagline: string): string => 'Mirage Reign';
 
 function localStorageOrNull(): Storage | null {
   try {
