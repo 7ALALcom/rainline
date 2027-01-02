@@ -6,7 +6,6 @@ import { make, makeButton } from './dom.ts';
 import { FRAME_RATE_STORAGE_KEY, frameRateWanted } from './frame-rate.ts';
 import { createQualityControl, defaultQuality, type QualityControl } from './quality-control.ts';
 import { createSegmented, type SegmentOption } from './segmented.ts';
-import { createSwapText } from './swap-text.ts';
 
 type Page = 'game' | 'controls';
 
@@ -65,7 +64,7 @@ export function createSettingsPanel({ storage, tiers, touch, moves }: SettingsOp
   const element = make('section', 'menu settings');
   element.setAttribute('role', 'dialog');
   element.setAttribute('aria-label', 'Settings');
-  const closeHandlers: (() => void)[] = [], stationHandlers: (() => void)[] = [], songHandlers: (() => void)[] = [];
+  const closeHandlers: (() => void)[] = [];
 
   const back = makeButton({ className: 'icon-button', label: 'Back', icon: 'back' }, () => { for (const handler of closeHandlers) handler(); });
   const head = make('header', 'settings-head');
@@ -85,14 +84,10 @@ export function createSettingsPanel({ storage, tiers, touch, moves }: SettingsOp
     frameRate = on;
     saveFrameRate(storage, on);
   });
-  const stationName = createSwapText('field-text'), songName = createSwapText('field-text');
-  const station = makeButton({ className: 'field', label: 'Change station', icon: 'swap', text: stationName.element, keepFocus: true }, () => { for (const handler of stationHandlers) handler(); });
-  const song = makeButton({ className: 'field', label: 'Next song', icon: 'skip', text: songName.element, keepFocus: true }, () => { for (const handler of songHandlers) handler(); });
-
   const game = make('div', 'settings-page');
   game.append(
     row('Units', units.element), row('Camera', camera.element), row('Rain', weather.element), row('Volume', audio.element),
-    row('Radio', station), row('Song', song), row('Graphics', quality.element), row('Frame rate', frames.element),
+    row('Graphics', quality.element), row('Frame rate', frames.element),
   );
   const controls = make('div', 'settings-page');
   const instructions = (moves: CourseMoves) => touch ? drawControls('controls-list touch-list', touchLines(moves)) : drawControls('controls-list', controlLines(moves));
@@ -120,13 +115,7 @@ export function createSettingsPanel({ storage, tiers, touch, moves }: SettingsOp
       list = fresh;
       controls.append(fresh);
     },
-    setSong(stationText, trackText, hasNext) {
-      stationName.set(stationText);
-      songName.set(trackText || 'No song');
-      station.setAttribute('aria-label', `Change station. Now ${stationText}`);
-      song.setAttribute('aria-label', trackText ? `Next song. Now ${trackText}` : 'Next song');
-      song.disabled = !hasNext;
-    },
+    setSong() {},
     showCamera(view) { camera.show(view); },
     showWeather(wet) { weather.show(wet); },
     focus() { back.focus(); },
@@ -134,7 +123,7 @@ export function createSettingsPanel({ storage, tiers, touch, moves }: SettingsOp
     onFrameRate(handler) { frames.onPick(handler); },
     onCamera(handler) { camera.onPick(handler); },
     onWeather(handler) { weather.onPick(handler); },
-    onStation(handler) { stationHandlers.push(handler); },
-    onNextSong(handler) { songHandlers.push(handler); },
+    onStation() {},
+    onNextSong() {},
   };
 }
