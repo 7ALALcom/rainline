@@ -99,6 +99,7 @@ async function boot(): Promise<void> {
   const initialInfo = venueInfo(chooseVenue(window.location.search, readStorage(VENUE_STORAGE_KEY), startVenueOf(import.meta.env.MODE)));
   let selectedPaint = paintById(readStorage(PAINT_STORAGE_KEY) ?? initialInfo.paint ?? null).id;
   const capture = captureModeOf(window.location.search);
+  const mobileDevice = window.matchMedia('(pointer: coarse)').matches;
   const hudRoot = element('#hud', HTMLDivElement);
   const run = firstRun(initialInfo.id, capture !== null);
   const hud = createHud(hudRoot, { current: initialInfo.id, options: VENUES, tagline: initialInfo.tagline, kicks: initialInfo.id === 'beaver', paints: initialInfo.id === 'beaver' ? [] : CAR_PAINTS, currentPaint: selectedPaint, run });
@@ -109,8 +110,8 @@ async function boot(): Promise<void> {
   const controls = createControls(window);
   const audio = createAudio();
   const anyOf = <T>(list: readonly T[]): T | undefined => list[Math.floor(Math.random() * list.length)];
-  const smoke = new Particles({ capacity: 900, map: smokeTexture(), atlasColumns: VAPOUR.tileColumns, additive: false, gravity: -0.9, drag: 1.2, nearFade: PARTICLE.nearFade, clearOfCar: { tile: VAPOUR_TILE.spray, left: SPRAY.overCar } });
-  const sparks = new Particles({ capacity: 500, map: radialGlowTexture(), additive: true, gravity: 9, drag: 0.6, streakSeconds: FX.sparkStreakSeconds });
+  const smoke = new Particles({ capacity: mobileDevice ? 240 : 900, map: smokeTexture(), atlasColumns: VAPOUR.tileColumns, additive: false, gravity: -0.9, drag: 1.2, nearFade: PARTICLE.nearFade, clearOfCar: { tile: VAPOUR_TILE.spray, left: SPRAY.overCar } });
+  const sparks = new Particles({ capacity: mobileDevice ? 120 : 500, map: radialGlowTexture(), additive: true, gravity: 9, drag: 0.6, streakSeconds: FX.sparkStreakSeconds });
   const fold = createRoadRig(), vapour = fold.onto(smoke), glow = fold.onto(sparks), nearbyExhaust = createNearExhaust((puff) => smoke.spawn(puff));
   const playerExhaust = createPlayerExhaust(vapour.spawn), wreckSmoke = createWreckSmoke(vapour.spawn, CAR_LOOK.hood), waterSpray = createWaterSpray(vapour.spawn);
   const debris = new Debris();
@@ -752,7 +753,8 @@ async function boot(): Promise<void> {
     });
 
     settlingMs = stage.settling ? settlingMs - frameMs : 0;
-    if (settlingMs <= 0 && observeFrame(governor, frameMs)) applyQuality();
+    const qualityChanged = observeFrame(governor, frameMs);
+    if (settlingMs <= 0 && qualityChanged) applyQuality();
     perfDue -= dt;
     if (perfDue <= 0) {
       perfDue = PERF_READOUT_SECONDS;

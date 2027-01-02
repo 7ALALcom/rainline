@@ -1,0 +1,79 @@
+name: V8 Android APK
+
+on:
+  push:
+    branches: [v8-conversion]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'sim/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.ts'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v8-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out V8
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Build web game
+        run: npm run build
+
+      - name: Install Capacitor for Android packaging
+        run: npm install --no-save --package-lock=false @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+
+      - name: Generate Android wrapper
+        run: npx --no-install cap add android
+
+      - name: Install Mirage Reign launcher icon
+        run: |
+          mkdir -p android/app/src/main/res/drawable
+          cp branding/mirage-reign-icon.xml android/app/src/main/res/drawable/mirage_reign_icon.xml
+          sed -i 's|@mipmap/ic_launcher_round|@drawable/mirage_reign_icon|g; s|@mipmap/ic_launcher|@drawable/mirage_reign_icon|g' android/app/src/main/AndroidManifest.xml
+
+      - name: Copy V8 web build into Android
+        run: npx --no-install cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: V8-android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

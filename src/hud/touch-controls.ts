@@ -21,18 +21,18 @@ export interface TouchTarget {
 const DRIVING: readonly TouchButton[] = [
   { label: 'Steer left', code: 'ArrowLeft', action: 'hold', cluster: 'steer', size: 'big', icon: 'left' },
   { label: 'Steer right', code: 'ArrowRight', action: 'hold', cluster: 'steer', size: 'big', icon: 'right' },
-  { label: 'Drift', code: 'Space', action: 'hold', cluster: 'drive', size: 'small' },
-  { label: 'Nitro', code: 'ShiftLeft', action: 'hold', cluster: 'drive', size: 'small' },
-  { label: 'Brake', code: 'ArrowDown', action: 'hold', cluster: 'drive', size: 'small' },
-  { label: 'Gas', code: 'ArrowUp', action: 'hold', cluster: 'drive', size: 'big' },
+  { label: 'Drift', code: 'Space', action: 'hold', cluster: 'drive', size: 'small', icon: 'drift' },
+  { label: 'Nitro', code: 'ShiftLeft', action: 'hold', cluster: 'drive', size: 'small', icon: 'nitro' },
+  { label: 'Brake', code: 'ArrowDown', action: 'hold', cluster: 'drive', size: 'small', icon: 'brake' },
+  { label: 'Gas', code: 'ArrowUp', action: 'hold', cluster: 'drive', size: 'big', icon: 'gas' },
   { label: 'Reset the car', code: 'KeyR', action: 'tap', cluster: 'system', size: 'small', icon: 'reset' },
   { label: 'Camera', code: 'KeyV', action: 'tap', cluster: 'system', size: 'small', icon: 'camera' },
   { label: 'Pause', code: 'Escape', action: 'tap', cluster: 'system', size: 'small', icon: 'pause' },
 ];
 
 const KICKS: readonly TouchButton[] = [
-  { label: 'Bump left', code: 'KeyZ', action: 'tap', cluster: 'kick', size: 'small' },
-  { label: 'Bump right', code: 'KeyC', action: 'tap', cluster: 'kick', size: 'small' },
+  { label: 'Bump left', code: 'KeyZ', action: 'tap', cluster: 'kick', size: 'small', icon: 'left' },
+  { label: 'Bump right', code: 'KeyC', action: 'tap', cluster: 'kick', size: 'small', icon: 'right' },
 ];
 
 export const touchLayout = (kicks: boolean): readonly TouchButton[] => (kicks ? [...DRIVING, ...KICKS] : DRIVING);

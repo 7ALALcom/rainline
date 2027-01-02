@@ -1,0 +1,12 @@
+{
+  "appId": "com.sevenalal.v8",
+  "appName": "Mirage Reign",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

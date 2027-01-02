@@ -1,6 +1,6 @@
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-export type HudIconName = 'nitro' | 'chassis' | 'radio' | 'skip' | 'swap' | 'pin' | 'garage' | 'siren' | 'pause' | 'reset' | 'camera' | 'settings' | 'back' | 'left' | 'right' | 'speaker' | 'plane' | 'boat' | 'sub' | 'drill' | 'ship';
+export type HudIconName = 'gas' | 'brake' | 'drift' | 'nitro' | 'chassis' | 'radio' | 'skip' | 'swap' | 'pin' | 'garage' | 'siren' | 'pause' | 'reset' | 'camera' | 'settings' | 'back' | 'left' | 'right' | 'speaker' | 'plane' | 'boat' | 'sub' | 'drill' | 'ship';
 
 interface SvgShape {
   readonly tag: 'path' | 'circle' | 'rect' | 'line';
@@ -8,6 +8,9 @@ interface SvgShape {
 }
 
 export const SHAPES: Record<HudIconName, readonly SvgShape[]> = {
+  gas: [{ tag: 'path', attrs: { d: 'M4 14h12l3-5H7L4 14zM6 14v4h11v-4M9 18v2M15 18v2' } }],
+  brake: [{ tag: 'circle', attrs: { cx: '12', cy: '12', r: '8' } }, { tag: 'path', attrs: { d: 'M8 12h8M12 8v8' } }],
+  drift: [{ tag: 'path', attrs: { d: 'M3 16h8c4 0 5-8 10-8M4 8l3-3M4 8l3 3M16 18l3-2-3-2' } }],
   nitro: [
     { tag: 'path', attrs: { d: 'M9 3h6M12 3v3' } },
     { tag: 'path', attrs: { d: 'M9.5 6h5a2.5 2.5 0 0 1 2.5 2.5v9.5a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3V8.5A2.5 2.5 0 0 1 9.5 6z' } },

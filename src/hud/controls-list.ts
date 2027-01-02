@@ -18,7 +18,7 @@ const DRIVING: readonly ControlLine[] = [
   line('Throttle', 'W', '↑'), line('Brake, reverse', 'S', '↓'), line('Steer', 'A', 'D', '←', '→'), line('Handbrake', 'Space'), line('Nitro', 'Shift'),
   line('Reset the car', 'R'), line('Horn', 'H'), line('Pause', 'Esc', 'P'),
 ];
-const VIEWING: readonly ControlLine[] = [line('Camera', 'V'), line('Look around', 'Mouse'), line('Rain on or off', 'T'), line('Graphics', 'G'), line('Radio on or off', 'Q'), line('Next song', 'E'), line('Mute', 'M')];
+const VIEWING: readonly ControlLine[] = [line('Camera', 'V'), line('Look around', 'Mouse'), line('Rain on or off', 'T'), line('Graphics', 'G'), line('Mute', 'M')];
 const LOOK_BACK: readonly ControlLine[] = [line('Look back', 'C', 'Right click')];
 const FLYING: readonly ControlLine[] = [line('Barrel roll in flight', 'Space + steer')];
 const KICKS: readonly ControlLine[] = [line('Bump left', 'Z'), line('Bump right', 'C'), line('Look back', 'Right click')];

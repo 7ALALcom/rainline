@@ -9,6 +9,6 @@ test('the pause screen says where the run was left', () => {
   assert.equal(pauseDetail('Mirage Coast', null), 'Mirage Coast');
 });
 
-test('the page title names the course that is on', () => {
-  assert.equal(pageTitle('Strada V10 · Mirage Coast'), 'Rainline · Strada V10 · Mirage Coast');
+test('the page title uses the chosen game name without a course subtitle', () => {
+  assert.equal(pageTitle('Strada V10 · Mirage Coast'), 'Mirage Reign');
 });

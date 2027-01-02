@@ -15,22 +15,7 @@ export interface RadioStation {
 export const RADIO_STORAGE_KEY = 'rainline.radio';
 
 export const RADIO_STATIONS: readonly RadioStation[] = [
-  {
-    id: 'pothole-fm',
-    dial: '98.7',
-    name: 'Pothole FM',
-    tracks: [
-      { id: 'retrofuture-dirty', title: 'RetroFuture Dirty', artist: 'Kevin MacLeod', url: 'audio/radio/retrofuture-dirty.mp3' },
-      { id: 'district-four', title: 'District Four', artist: 'Kevin MacLeod', url: 'audio/radio/district-four.mp3' },
-      { id: 'cut-and-run', title: 'Cut and Run', artist: 'Kevin MacLeod', url: 'audio/radio/cut-and-run.mp3' },
-    ],
-  },
-  {
-    id: 'off',
-    dial: 'OFF',
-    name: 'Radio Off',
-    tracks: [],
-  },
+  { id: 'off', dial: 'OFF', name: 'Radio Off', tracks: [] },
 ];
 
 export interface RadioState {
@@ -40,7 +25,7 @@ export interface RadioState {
 
 export function createRadio(savedStationId: string | null = null): RadioState {
   const index = RADIO_STATIONS.findIndex((station) => station.id === savedStationId);
-  return { stationIndex: index >= 0 ? index : 0, trackIndex: 0 };
+  return { stationIndex: index >= 0 ? index : RADIO_STATIONS.findIndex((station) => station.id === 'off'), trackIndex: 0 };
 }
 
 export function currentStation(radio: RadioState): RadioStation {

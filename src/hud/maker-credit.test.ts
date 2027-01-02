@@ -4,7 +4,7 @@ import { fake, withFakeDom } from '../../test/fake-dom.ts';
 import { PORTAL_BUILDS } from '../portal/builds.ts';
 import { createMakerCredit, MAKER, makerLink } from './maker-credit.ts';
 
-const WORDS = 'Built by Mergestorm';
+const WORDS = 'Built by 7ALALcom';
 
 test('a page of its own opens the maker in a new tab and gives the keyboard back to the game', () => {
   withFakeDom(() => {

@@ -23,7 +23,7 @@ test('phone settings explain one-thumb boost and the flight gesture for Mirage',
 test('every option has a row, and none is a control the browser draws', () => {
   withFakeDom(() => {
     const panel = open();
-    for (const label of ['Units', 'Camera', 'Rain', 'Volume', 'Radio', 'Song', 'Graphics', 'Frame rate']) assert.ok(setting(panel, label), label);
+    for (const label of ['Units', 'Camera', 'Rain', 'Volume', 'Graphics', 'Frame rate', 'Orientation', 'Language']) assert.ok(setting(panel, label), label);
     assert.equal(fake(panel.element).all((element) => element.tag === 'select' || element.tag === 'details').length, 0);
   });
 });
@@ -46,11 +46,15 @@ test('the frame rate, camera and weather tell the game what was picked', () => {
     panel.onFrameRate((on) => told.push(on));
     panel.onCamera((view) => told.push(view));
     panel.onWeather((wet) => told.push(wet));
+    panel.onOrientation((value) => told.push(value));
+    panel.onLanguage((value) => told.push(value));
     assert.equal(panel.frameRate, false);
     press(panel, 'Frame rate', 'On');
     press(panel, 'Camera', 'Cockpit');
     press(panel, 'Rain', 'Off');
-    assert.deepEqual(told, [true, 'cockpit', false]);
+    press(panel, 'Orientation', 'Portrait');
+    press(panel, 'Language', 'العربية');
+    assert.deepEqual(told, [true, 'cockpit', false, 'portrait', 'ar']);
     assert.equal(panel.frameRate, true);
   });
 });

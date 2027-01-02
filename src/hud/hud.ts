@@ -25,6 +25,7 @@ import { clockText, createLapReadout, createScoreReadout, lapCount, lapNow, type
 import { createRivalGap } from './rival-gap.ts';
 import { createRadioToast } from './radio-toast.ts';
 import { createSettingsPanel } from './settings-panel.ts';
+import { applyUiLanguage } from './ui-language.ts';
 import { createSpeedCluster, type ClusterView } from './speed-cluster.ts';
 import type { Route } from '../road-route.ts';
 import { inWhite } from '../world/voyage/seam-plan.ts';
@@ -121,7 +122,7 @@ export function pauseDetail(course: string, view: LapView | null): string {
   return view ? `${course}  ·  Lap ${lapNow(view)}${lapCount(view)}  ·  ${clockText(view.lapSeconds)}` : course;
 }
 
-export const pageTitle = (tagline: string): string => `Rainline · ${tagline}`;
+export const pageTitle = (_tagline: string): string => 'Mirage Reign';
 
 function localStorageOrNull(): Storage | null {
   try {
@@ -152,6 +153,12 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   lobby.paints.fill(tracks.paints ?? [], tracks.currentPaint);
   const pause = createPauseMenu(), results = createResultsPanel();
   const settings = createSettingsPanel({ storage: localStorageOrNull(), tiers: QUALITY_TIERS.map((tier) => tier.name), touch, moves: { kicks: tracks.kicks, flies: flies(tracks.current) } });
+  settings.onOrientation((orientation) => {
+    try { void screen.orientation.lock(orientation).catch(() => undefined); } catch { /* orientation locking is unavailable outside supported fullscreen contexts */ }
+  });
+  settings.onLanguage((language) => applyUiLanguage(root, language === 'system' ? (navigator.language.toLowerCase().startsWith('ar') ? 'ar' : 'en') : language));
+  applyUiLanguage(root, navigator.language.toLowerCase().startsWith('ar') ? 'ar' : 'en');
+  try { void screen.orientation.lock('landscape').catch(() => undefined); } catch { /* browser may require fullscreen before locking */ }
   const cluster = createSpeedCluster(), map = createCourseMap(), lap = createLapReadout(), trip = createTripReadout(), score = createScoreReadout(scoreLabel(tracks.kicks));
   const jump = createJumpGuide(), gap = createRivalGap();
   const hints = createWayHints(touch), callouts = createCallouts(touch, hints.element), craftCalls = createCraftCalls(), radio = createRadioToast(), frameRate = createFrameRate(settings.frameRate);

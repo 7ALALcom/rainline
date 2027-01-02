@@ -19,7 +19,7 @@ export const QUALITY_TIERS: PerTier<QualityTier> = [
   { name: 'High', level: 1, pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2 },
   { name: 'Medium', level: 2, pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2 },
   { name: 'Low', level: 3, pixelBudget: 2_500_000, maxPixelRatio: 1.5 },
-  { name: 'Minimum', level: 4, pixelBudget: 1_100_000, maxPixelRatio: 1 },
+  { name: 'Minimum', level: 4, pixelBudget: 360_000, maxPixelRatio: 0.5 },
 ];
 
 export function tierSetting<T>(values: PerTier<T>): (tier: QualityTier) => T {
@@ -30,7 +30,7 @@ export const START_LEVEL = 0;
 export const LEVELS_AFTER_CRASH = 2;
 export const startLevel = (on: Device = ownDevice(), crashed = crashedLately()): number => (holdsLess(on) ? SMALL.startLevel : START_LEVEL) + (crashed ? LEVELS_AFTER_CRASH : 0);
 export const screenPixelRatio = (ratio: number, on: Device = ownDevice()): number => (on.touch ? Math.min(ratio, SMALL.pixelRatio) : ratio);
-export const MIN_PIXEL_RATIO = 0.6;
+export const MIN_PIXEL_RATIO = 0.4;
 export const PIXEL_RATIO_QUANTUM = 1 / 16;
 
 export function tierAt(level: number): QualityTier {

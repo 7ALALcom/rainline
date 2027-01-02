@@ -6,13 +6,16 @@ import { make, makeButton } from './dom.ts';
 import { FRAME_RATE_STORAGE_KEY, frameRateWanted } from './frame-rate.ts';
 import { createQualityControl, defaultQuality, type QualityControl } from './quality-control.ts';
 import { createSegmented, type SegmentOption } from './segmented.ts';
-import { createSwapText } from './swap-text.ts';
 
 type Page = 'game' | 'controls';
+type Orientation = 'landscape' | 'portrait';
+type Language = 'system' | 'en' | 'ar';
 
 const PAGES: readonly SegmentOption<Page>[] = [{ value: 'game', label: 'Game' }, { value: 'controls', label: 'Controls' }];
 const CAMERAS: readonly SegmentOption<ChaseView>[] = [{ value: 'chase', label: 'Chase' }, { value: 'far', label: 'Far' }, { value: 'hood', label: 'Hood' }, { value: 'cockpit', label: 'Cockpit' }];
 const SWITCH: readonly SegmentOption<boolean>[] = [{ value: false, label: 'Off' }, { value: true, label: 'On' }];
+const ORIENTATIONS: readonly SegmentOption<Orientation>[] = [{ value: 'landscape', label: 'Landscape' }, { value: 'portrait', label: 'Portrait' }];
+const LANGUAGES: readonly SegmentOption<Language>[] = [{ value: 'system', label: 'Device' }, { value: 'en', label: 'English' }, { value: 'ar', label: 'العربية' }];
 
 export interface SettingsOptions {
   readonly storage: Storage | null;
@@ -33,15 +36,18 @@ export interface SettingsPanel {
   focus(): void;
   onClose(handler: () => void): void;
   onFrameRate(handler: (on: boolean) => void): void;
+  onOrientation(handler: (orientation: Orientation) => void): void;
+  onLanguage(handler: (language: Language) => void): void;
   onCamera(handler: (view: ChaseView) => void): void;
   onWeather(handler: (wet: boolean) => void): void;
   onStation(handler: () => void): void;
   onNextSong(handler: () => void): void;
 }
 
-function readFrameRate(storage: Storage | null): boolean {
+function readFrameRate(storage: Storage | null, touch: boolean): boolean {
   try {
-    return frameRateWanted(storage?.getItem(FRAME_RATE_STORAGE_KEY) ?? null);
+    const stored = storage?.getItem(FRAME_RATE_STORAGE_KEY) ?? null;
+    return stored === null ? touch : frameRateWanted(stored);
   } catch {
     return false;
   }
@@ -65,7 +71,7 @@ export function createSettingsPanel({ storage, tiers, touch, moves }: SettingsOp
   const element = make('section', 'menu settings');
   element.setAttribute('role', 'dialog');
   element.setAttribute('aria-label', 'Settings');
-  const closeHandlers: (() => void)[] = [], stationHandlers: (() => void)[] = [], songHandlers: (() => void)[] = [];
+  const closeHandlers: (() => void)[] = [];
 
   const back = makeButton({ className: 'icon-button', label: 'Back', icon: 'back' }, () => { for (const handler of closeHandlers) handler(); });
   const head = make('header', 'settings-head');
@@ -79,20 +85,21 @@ export function createSettingsPanel({ storage, tiers, touch, moves }: SettingsOp
   const quality = createQualityControl(storage, tiers, defaultQuality(touch));
   const camera = createSegmented(CAMERAS, null, { label: 'Camera' });
   const weather = createSegmented(SWITCH, null, { label: 'Rain' });
-  let frameRate = readFrameRate(storage);
+  let frameRate = readFrameRate(storage, touch);
   const frames = createSegmented(SWITCH, frameRate, { label: 'Frame rate' });
+  const orientation = createSegmented(ORIENTATIONS, 'landscape', { label: 'Screen orientation' });
+  const language = createSegmented(LANGUAGES, 'system', { label: 'Language' });
+  const click = typeof Audio === 'undefined' ? null : new Audio('/audio/ui-click.ogg');
+  if (click) { click.preload = 'auto'; click.volume = 0.45; }
+  element.addEventListener('click', () => { try { if (click) { click.currentTime = 0; void click.play().catch(() => undefined); } } catch { /* audio may be locked until the first gesture */ } }, true);
   frames.onPick((on) => {
     frameRate = on;
     saveFrameRate(storage, on);
   });
-  const stationName = createSwapText('field-text'), songName = createSwapText('field-text');
-  const station = makeButton({ className: 'field', label: 'Change station', icon: 'swap', text: stationName.element, keepFocus: true }, () => { for (const handler of stationHandlers) handler(); });
-  const song = makeButton({ className: 'field', label: 'Next song', icon: 'skip', text: songName.element, keepFocus: true }, () => { for (const handler of songHandlers) handler(); });
-
   const game = make('div', 'settings-page');
   game.append(
     row('Units', units.element), row('Camera', camera.element), row('Rain', weather.element), row('Volume', audio.element),
-    row('Radio', station), row('Song', song), row('Graphics', quality.element), row('Frame rate', frames.element),
+    row('Graphics', quality.element), row('Frame rate', frames.element), row('Orientation', orientation.element), row('Language', language.element),
   );
   const controls = make('div', 'settings-page');
   const instructions = (moves: CourseMoves) => touch ? drawControls('controls-list touch-list', touchLines(moves)) : drawControls('controls-list', controlLines(moves));
@@ -120,21 +127,17 @@ export function createSettingsPanel({ storage, tiers, touch, moves }: SettingsOp
       list = fresh;
       controls.append(fresh);
     },
-    setSong(stationText, trackText, hasNext) {
-      stationName.set(stationText);
-      songName.set(trackText || 'No song');
-      station.setAttribute('aria-label', `Change station. Now ${stationText}`);
-      song.setAttribute('aria-label', trackText ? `Next song. Now ${trackText}` : 'Next song');
-      song.disabled = !hasNext;
-    },
+    setSong() {},
     showCamera(view) { camera.show(view); },
     showWeather(wet) { weather.show(wet); },
     focus() { back.focus(); },
     onClose(handler) { closeHandlers.push(handler); },
     onFrameRate(handler) { frames.onPick(handler); },
+    onOrientation(handler) { orientation.onPick(handler); },
+    onLanguage(handler) { language.onPick(handler); },
     onCamera(handler) { camera.onPick(handler); },
     onWeather(handler) { weather.onPick(handler); },
-    onStation(handler) { stationHandlers.push(handler); },
-    onNextSong(handler) { songHandlers.push(handler); },
+    onStation() {},
+    onNextSong() {},
   };
 }

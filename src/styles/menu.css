@@ -216,3 +216,7 @@
   .menu.pause { width: 300px; }
   .pause-list { grid-template-columns: 1fr 1fr; margin-top: 10px; }
 }
+
+/* Respect the selected reading direction while keeping the game camera landscape-first. */
+.hud[dir='rtl'] .settings-head { direction: rtl; }
+.hud[dir='rtl'] .setting { direction: rtl; }

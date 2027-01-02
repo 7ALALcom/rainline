@@ -122,3 +122,37 @@ body:not([data-scene='shown']) #game { opacity: 0; }
 .stopped-detail { margin: 0; color: var(--dim); }
 .hud[data-stopped='on'] .stopped { opacity: 1; transform: translate(-50%, -50%); }
 .hud[data-stopped] :is(.boot-loader, .countdown, .corner) { opacity: 0; visibility: hidden; transition: opacity var(--fade), visibility var(--fade); }
+
+
+.combat-readout {
+  position: absolute;
+  z-index: 12;
+  left: 50%;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  padding: 9px 14px;
+  border: 1px solid rgba(185, 205, 211, 0.28);
+  border-radius: 5px;
+  background: linear-gradient(180deg, rgba(14, 20, 24, 0.9), rgba(5, 8, 11, 0.88));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3), inset 0 1px rgba(255, 255, 255, 0.07);
+  color: #dce5e7;
+  font: 600 10px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
+  letter-spacing: 0.09em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.combat-readout[hidden] { display: none; }
+
+
+.combat-readout[data-under-fire='true'] {
+  color: #fff1e9;
+  border-color: rgba(239, 78, 52, 0.92);
+  background: rgba(93, 18, 13, 0.88);
+  box-shadow: 0 0 0 2px rgba(239, 78, 52, 0.2), 0 0 24px rgba(239, 78, 52, 0.35);
+  animation: v8-under-fire 130ms ease-out 2 alternate;
+}
+
+@keyframes v8-under-fire {
+  from { transform: translateX(0); }
+  to { transform: translateX(2px); }
+}
