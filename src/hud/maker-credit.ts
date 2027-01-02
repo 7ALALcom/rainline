@@ -6,8 +6,8 @@ import { make } from './dom.ts';
 export const MAKER = {
   id: 'maker',
   lead: 'Built by ',
-  name: 'Mergestorm',
-  href: 'https://mergestorm.ai/?utm_source=rainline&utm_medium=game&utm_campaign=built-by',
+  name: '7ALALcom',
+  href: 'https://github.com/7ALALcom',
 } as const;
 
 export type MakerLink =
