@@ -21,7 +21,7 @@
   transition: opacity var(--fade), transform var(--move);
 }
 
-.hud .title { display: block; width: min(330px, 70vw); max-height: 142px; height: auto; object-fit: contain; object-position: left center; margin: 0 0 8px -4px; filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.42)); }
+.hud .title { font: 800 92px/0.8 var(--face); letter-spacing: -0.005em; margin-left: -4px; }
 .menu-title { font: var(--large); }
 .tagline, .menu-detail { min-height: 1.2em; margin-top: 12px; color: var(--dim); }
 
