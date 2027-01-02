@@ -35,17 +35,7 @@ const KICKS: readonly TouchButton[] = [
   { label: 'Bump right', code: 'KeyC', action: 'tap', cluster: 'kick', size: 'small' },
 ];
 
-const WEAPONS: readonly TouchButton[] = [
-  { label: 'Fire weapon', code: 'KeyF', action: 'tap', cluster: 'kick', size: 'small' },
-  { label: 'Switch weapon', code: 'KeyX', action: 'tap', cluster: 'kick', size: 'small' },
-  { label: 'Drop mine', code: 'KeyG', action: 'tap', cluster: 'kick', size: 'small' },
-];
-
-export const touchLayout = (kicks: boolean, combat = false): readonly TouchButton[] => [
-  ...DRIVING,
-  ...(kicks ? KICKS : []),
-  ...(combat ? WEAPONS : []),
-];
+export const touchLayout = (kicks: boolean): readonly TouchButton[] => (kicks ? [...DRIVING, ...KICKS] : DRIVING);
 
 export const TOUCH_CLUSTERS: readonly TouchCluster[] = ['steer', 'drive', 'kick', 'system'];
 
@@ -55,7 +45,7 @@ interface TouchPad {
   readonly pointers: Set<number>;
 }
 
-export function createTouchControls(target: TouchTarget, kicks: boolean, combat = false) {
+export function createTouchControls(target: TouchTarget, kicks: boolean) {
   const root = document.createElement('div');
   root.className = 'touch';
   const clusters = new Map<TouchCluster, HTMLElement>();
@@ -114,7 +104,7 @@ export function createTouchControls(target: TouchTarget, kicks: boolean, combat 
   window.addEventListener('blur', clear, { signal });
   window.addEventListener('pagehide', clear, { signal });
   document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); }, { signal });
-  for (const spec of touchLayout(kicks, combat)) {
+  for (const spec of touchLayout(kicks)) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = `touch-button ${spec.size}`;
