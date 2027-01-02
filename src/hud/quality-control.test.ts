@@ -29,10 +29,10 @@ test('cycling walks every tier from the top, then Auto, then the top again', () 
   assert.deepEqual(seen, ['Ultra', 'High', 'Medium', 'Low', 'Minimum', 'Auto', 'Ultra']);
 });
 
-test('a touch device with nothing saved starts on Auto', () => {
-  assert.equal(defaultQuality(true), 'auto');
+test('a touch device with nothing saved starts on Minimum to protect mobile performance', () => {
+  assert.equal(defaultQuality(true), 4);
   assert.equal(defaultQuality(false), DEFAULT_QUALITY);
-  assert.equal(parseQualityChoice(null, NAMES.length, defaultQuality(true)), 'auto');
+  assert.equal(parseQualityChoice(null, NAMES.length, defaultQuality(true)), 4);
   assert.equal(parseQualityChoice('2', NAMES.length, defaultQuality(true)), 2);
 });
 
