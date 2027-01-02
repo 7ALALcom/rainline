@@ -55,6 +55,12 @@ jobs:
       - name: Generate Android wrapper
         run: npx --no-install cap add android
 
+      - name: Install Mirage Reign launcher icon
+        run: |
+          mkdir -p android/app/src/main/res/drawable
+          cp branding/mirage-reign-icon.xml android/app/src/main/res/drawable/mirage_reign_icon.xml
+          sed -i 's|@mipmap/ic_launcher_round|@drawable/mirage_reign_icon|g; s|@mipmap/ic_launcher|@drawable/mirage_reign_icon|g' android/app/src/main/AndroidManifest.xml
+
       - name: Copy V8 web build into Android
         run: npx --no-install cap sync android
 
