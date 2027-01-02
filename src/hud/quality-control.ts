@@ -5,7 +5,7 @@ export type QualityChoice = 'auto' | number;
 export const QUALITY_STORAGE_KEY = 'rainline.quality';
 export const DEFAULT_QUALITY: QualityChoice = 0;
 
-export const defaultQuality = (touch: boolean): QualityChoice => (touch ? 'auto' : DEFAULT_QUALITY);
+export const defaultQuality = (touch: boolean): QualityChoice => (touch ? 4 : DEFAULT_QUALITY);
 
 export function parseQualityChoice(stored: string | null, tiers: number, fallback: QualityChoice = DEFAULT_QUALITY): QualityChoice {
   if (stored === 'auto') return 'auto';
