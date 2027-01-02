@@ -31,6 +31,7 @@ export function applyUiLanguage(root: HTMLElement, language: UiLanguage): void {
     const observer = new MutationObserver((records) => {
       for (const record of records) {
         if (record.target instanceof Element) translate(record.target);
+        else if (record.target.parentElement) translate(record.target.parentElement);
         for (const node of record.addedNodes) if (node instanceof Element) {
           translate(node);
           for (const child of node.querySelectorAll('*')) translate(child);
