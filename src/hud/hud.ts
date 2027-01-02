@@ -152,6 +152,20 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   lobby.paints.fill(tracks.paints ?? [], tracks.currentPaint);
   const pause = createPauseMenu(), results = createResultsPanel();
   const settings = createSettingsPanel({ storage: localStorageOrNull(), tiers: QUALITY_TIERS.map((tier) => tier.name), touch, moves: { kicks: tracks.kicks, flies: flies(tracks.current) } });
+  settings.onOrientation((orientation) => {
+    try { void screen.orientation.lock(orientation).catch(() => undefined); } catch { /* orientation locking is unavailable outside supported fullscreen contexts */ }
+  });
+  settings.onLanguage((language) => {
+    const selected = language === 'system' ? (navigator.language.toLowerCase().startsWith('ar') ? 'ar' : 'en') : language;
+    document.documentElement.lang = selected;
+    document.documentElement.dir = selected === 'ar' ? 'rtl' : 'ltr';
+    root.dataset['language'] = selected;
+  });
+  const deviceLanguage = navigator.language.toLowerCase().startsWith('ar') ? 'ar' : 'en';
+  document.documentElement.lang = deviceLanguage;
+  document.documentElement.dir = deviceLanguage === 'ar' ? 'rtl' : 'ltr';
+  root.dataset['language'] = deviceLanguage;
+  try { void screen.orientation.lock('landscape').catch(() => undefined); } catch { /* browser may require fullscreen before locking */ }
   const cluster = createSpeedCluster(), map = createCourseMap(), lap = createLapReadout(), trip = createTripReadout(), score = createScoreReadout(scoreLabel(tracks.kicks));
   const jump = createJumpGuide(), gap = createRivalGap();
   const hints = createWayHints(touch), callouts = createCallouts(touch, hints.element), craftCalls = createCraftCalls(), radio = createRadioToast(), frameRate = createFrameRate(settings.frameRate);
