@@ -5,7 +5,6 @@ import { createMakerCredit } from './maker-credit.ts';
 import { createPaintPicker, type PaintPicker } from './paint-picker.ts';
 import { createRunPicker, startText, type Run, type RunPicker } from './run-picker.ts';
 import { createStartButton } from './start-button.ts';
-import { createSwapText } from './swap-text.ts';
 import { createTrackPicker, type TrackOption, type TrackPicker } from './track-picker.ts';
 
 export interface LobbyOptions {
@@ -33,7 +32,7 @@ export interface Lobby {
 }
 
 export function createLobby({ tracks, current, tagline, courseOf, run: first = null }: LobbyOptions): Lobby {
-  const element = make('section', 'menu lobby'), line = createSwapText('tagline', tagline);
+  const element = make('section', 'menu lobby');
   const picker = createTrackPicker(tracks, current, courseOf), paints = createPaintPicker(), runs = createRunPicker(first);
   picker.element.hidden = tracks.length < 2;
   const startHandlers: (() => void)[] = [], settingsHandlers: (() => void)[] = [];
@@ -42,7 +41,7 @@ export function createLobby({ tracks, current, tagline, courseOf, run: first = n
   const settings = makeButton({ className: 'secondary', label: 'Settings', icon: 'settings', text: 'Settings' }, () => { for (const handler of settingsHandlers) handler(); });
   const actions = make('div', 'menu-actions');
   actions.append(start.element, settings);
-  element.append(make('h1', 'title', 'V8'), line.element, picker.element, paints.element, runs.element, actions, drawControls('keys', LOBBY_HINTS), createMakerCredit());
+  element.append(make('h1', 'title', 'V8'), createMakerCredit(), picker.element, paints.element, runs.element, actions, drawControls('keys', LOBBY_HINTS));
   const setRun = (next: Run | null): void => {
     run = next;
     runs.show(next);
@@ -52,7 +51,7 @@ export function createLobby({ tracks, current, tagline, courseOf, run: first = n
   runs.onPick(setRun);
   return {
     element, picker, paints, runs, setRun,
-    setTagline(text) { line.set(text); },
+    setTagline() {},
     setBusy(busy) { paints.element.inert = picker.element.inert = busy; },
     setReady(next) {
       ready = next;
