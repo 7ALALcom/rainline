@@ -41,7 +41,11 @@ export function createLobby({ tracks, current, tagline, courseOf, run: first = n
   const settings = makeButton({ className: 'secondary', label: 'Settings', icon: 'settings', text: 'Settings' }, () => { for (const handler of settingsHandlers) handler(); });
   const actions = make('div', 'menu-actions');
   actions.append(start.element, settings);
-  element.append(make('h1', 'title', 'MIRAGE REIGN'), createMakerCredit(), picker.element, paints.element, runs.element, actions, drawControls('keys', LOBBY_HINTS));
+  const logo = make('img', 'title');
+  logo.setAttribute('src', '/mirage-reign-logo.svg');
+  logo.setAttribute('alt', 'Mirage Reign');
+  logo.setAttribute('draggable', 'false');
+  element.append(logo, createMakerCredit(), picker.element, paints.element, runs.element, actions, drawControls('keys', LOBBY_HINTS));
   const setRun = (next: Run | null): void => {
     run = next;
     runs.show(next);
