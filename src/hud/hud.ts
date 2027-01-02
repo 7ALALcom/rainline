@@ -25,6 +25,7 @@ import { clockText, createLapReadout, createScoreReadout, lapCount, lapNow, type
 import { createRivalGap } from './rival-gap.ts';
 import { createRadioToast } from './radio-toast.ts';
 import { createSettingsPanel } from './settings-panel.ts';
+import { applyUiLanguage } from './ui-language.ts';
 import { createSpeedCluster, type ClusterView } from './speed-cluster.ts';
 import type { Route } from '../road-route.ts';
 import { inWhite } from '../world/voyage/seam-plan.ts';
@@ -155,16 +156,8 @@ export function createHud(root: HTMLElement, tracks: HudTracks): Hud {
   settings.onOrientation((orientation) => {
     try { void screen.orientation.lock(orientation).catch(() => undefined); } catch { /* orientation locking is unavailable outside supported fullscreen contexts */ }
   });
-  settings.onLanguage((language) => {
-    const selected = language === 'system' ? (navigator.language.toLowerCase().startsWith('ar') ? 'ar' : 'en') : language;
-    document.documentElement.lang = selected;
-    document.documentElement.dir = selected === 'ar' ? 'rtl' : 'ltr';
-    root.dataset['language'] = selected;
-  });
-  const deviceLanguage = navigator.language.toLowerCase().startsWith('ar') ? 'ar' : 'en';
-  document.documentElement.lang = deviceLanguage;
-  document.documentElement.dir = deviceLanguage === 'ar' ? 'rtl' : 'ltr';
-  root.dataset['language'] = deviceLanguage;
+  settings.onLanguage((language) => applyUiLanguage(root, language === 'system' ? (navigator.language.toLowerCase().startsWith('ar') ? 'ar' : 'en') : language));
+  applyUiLanguage(root, navigator.language.toLowerCase().startsWith('ar') ? 'ar' : 'en');
   try { void screen.orientation.lock('landscape').catch(() => undefined); } catch { /* browser may require fullscreen before locking */ }
   const cluster = createSpeedCluster(), map = createCourseMap(), lap = createLapReadout(), trip = createTripReadout(), score = createScoreReadout(scoreLabel(tracks.kicks));
   const jump = createJumpGuide(), gap = createRivalGap();
