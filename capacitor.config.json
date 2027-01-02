@@ -1,6 +1,6 @@
 {
-  "appId": "com.sevenalal.v8",
-  "appName": "V8",
+  "appId": "com.sevenalal.miragereign",
+  "appName": "Mirage Reign",
   "webDir": "dist",
   "android": {
     "allowMixedContent": false,
