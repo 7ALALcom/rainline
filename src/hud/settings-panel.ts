@@ -8,10 +8,14 @@ import { createQualityControl, defaultQuality, type QualityControl } from './qua
 import { createSegmented, type SegmentOption } from './segmented.ts';
 
 type Page = 'game' | 'controls';
+type Orientation = 'landscape' | 'portrait';
+type Language = 'system' | 'en' | 'ar';
 
 const PAGES: readonly SegmentOption<Page>[] = [{ value: 'game', label: 'Game' }, { value: 'controls', label: 'Controls' }];
 const CAMERAS: readonly SegmentOption<ChaseView>[] = [{ value: 'chase', label: 'Chase' }, { value: 'far', label: 'Far' }, { value: 'hood', label: 'Hood' }, { value: 'cockpit', label: 'Cockpit' }];
 const SWITCH: readonly SegmentOption<boolean>[] = [{ value: false, label: 'Off' }, { value: true, label: 'On' }];
+const ORIENTATIONS: readonly SegmentOption<Orientation>[] = [{ value: 'landscape', label: 'Landscape' }, { value: 'portrait', label: 'Portrait' }];
+const LANGUAGES: readonly SegmentOption<Language>[] = [{ value: 'system', label: 'Device' }, { value: 'en', label: 'English' }, { value: 'ar', label: 'العربية' }];
 
 export interface SettingsOptions {
   readonly storage: Storage | null;
@@ -32,6 +36,8 @@ export interface SettingsPanel {
   focus(): void;
   onClose(handler: () => void): void;
   onFrameRate(handler: (on: boolean) => void): void;
+  onOrientation(handler: (orientation: Orientation) => void): void;
+  onLanguage(handler: (language: Language) => void): void;
   onCamera(handler: (view: ChaseView) => void): void;
   onWeather(handler: (wet: boolean) => void): void;
   onStation(handler: () => void): void;
@@ -81,6 +87,12 @@ export function createSettingsPanel({ storage, tiers, touch, moves }: SettingsOp
   const weather = createSegmented(SWITCH, null, { label: 'Rain' });
   let frameRate = readFrameRate(storage, touch);
   const frames = createSegmented(SWITCH, frameRate, { label: 'Frame rate' });
+  const orientation = createSegmented(ORIENTATIONS, 'landscape', { label: 'Screen orientation' });
+  const language = createSegmented(LANGUAGES, 'system', { label: 'Language' });
+  const click = new Audio('/audio/ui-click.ogg');
+  click.preload = 'auto';
+  click.volume = 0.45;
+  element.addEventListener('click', () => { try { click.currentTime = 0; void click.play().catch(() => undefined); } catch { /* audio may be locked until the first gesture */ } }, true);
   frames.onPick((on) => {
     frameRate = on;
     saveFrameRate(storage, on);
@@ -88,7 +100,7 @@ export function createSettingsPanel({ storage, tiers, touch, moves }: SettingsOp
   const game = make('div', 'settings-page');
   game.append(
     row('Units', units.element), row('Camera', camera.element), row('Rain', weather.element), row('Volume', audio.element),
-    row('Graphics', quality.element), row('Frame rate', frames.element),
+    row('Graphics', quality.element), row('Frame rate', frames.element), row('Orientation', orientation.element), row('Language', language.element),
   );
   const controls = make('div', 'settings-page');
   const instructions = (moves: CourseMoves) => touch ? drawControls('controls-list touch-list', touchLines(moves)) : drawControls('controls-list', controlLines(moves));
@@ -122,6 +134,8 @@ export function createSettingsPanel({ storage, tiers, touch, moves }: SettingsOp
     focus() { back.focus(); },
     onClose(handler) { closeHandlers.push(handler); },
     onFrameRate(handler) { frames.onPick(handler); },
+    onOrientation(handler) { orientation.onPick(handler); },
+    onLanguage(handler) { language.onPick(handler); },
     onCamera(handler) { camera.onPick(handler); },
     onWeather(handler) { weather.onPick(handler); },
     onStation() {},
