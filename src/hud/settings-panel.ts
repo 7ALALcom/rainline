@@ -89,10 +89,9 @@ export function createSettingsPanel({ storage, tiers, touch, moves }: SettingsOp
   const frames = createSegmented(SWITCH, frameRate, { label: 'Frame rate' });
   const orientation = createSegmented(ORIENTATIONS, 'landscape', { label: 'Screen orientation' });
   const language = createSegmented(LANGUAGES, 'system', { label: 'Language' });
-  const click = new Audio('/audio/ui-click.ogg');
-  click.preload = 'auto';
-  click.volume = 0.45;
-  element.addEventListener('click', () => { try { click.currentTime = 0; void click.play().catch(() => undefined); } catch { /* audio may be locked until the first gesture */ } }, true);
+  const click = typeof Audio === 'undefined' ? null : new Audio('/audio/ui-click.ogg');
+  if (click) { click.preload = 'auto'; click.volume = 0.45; }
+  element.addEventListener('click', () => { try { if (click) { click.currentTime = 0; void click.play().catch(() => undefined); } } catch { /* audio may be locked until the first gesture */ } }, true);
   frames.onPick((on) => {
     frameRate = on;
     saveFrameRate(storage, on);
