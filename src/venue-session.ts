@@ -269,7 +269,7 @@ export function createVenueSession(options: VenueSessionOptions): VenueSession {
         roam = backdrop.roam;
       }
 
-      const touch = createTouchControls(controls, info.id === 'beaver', info.id === 'mirage');
+      const touch = createTouchControls(controls, info.id === 'beaver');
       hudRoot.append(touch.element);
       const arcade = createArcadeScores(captureActive ? null : readArcade(window), info.id);
       const vehicleProbe = carVisual.setReflectionProbe ? backdrop.vehicleProbe : null;
