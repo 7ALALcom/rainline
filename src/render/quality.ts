@@ -19,7 +19,7 @@ export const QUALITY_TIERS: PerTier<QualityTier> = [
   { name: 'High', level: 1, pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2 },
   { name: 'Medium', level: 2, pixelBudget: NATIVE_PIXEL_BUDGET, maxPixelRatio: 2 },
   { name: 'Low', level: 3, pixelBudget: 2_500_000, maxPixelRatio: 1.5 },
-  { name: 'Minimum', level: 4, pixelBudget: 1_100_000, maxPixelRatio: 1 },
+  { name: 'Minimum', level: 4, pixelBudget: 650_000, maxPixelRatio: 0.75 },
 ];
 
 export function tierSetting<T>(values: PerTier<T>): (tier: QualityTier) => T {
