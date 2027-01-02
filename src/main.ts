@@ -752,7 +752,8 @@ async function boot(): Promise<void> {
     });
 
     settlingMs = stage.settling ? settlingMs - frameMs : 0;
-    if (settlingMs <= 0 && observeFrame(governor, frameMs)) applyQuality();
+    const qualityChanged = observeFrame(governor, frameMs);
+    if (settlingMs <= 0 && qualityChanged) applyQuality();
     perfDue -= dt;
     if (perfDue <= 0) {
       perfDue = PERF_READOUT_SECONDS;
